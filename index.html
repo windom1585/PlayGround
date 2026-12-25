@@ -83,7 +83,9 @@ function update(dt){ if(!started)return; missionTime-=dt; if(missionTime<0)missi
   for(const p of peds){p.x+=p.dx*22*dt;p.y+=p.dy*22*dt;if(Math.abs(p.x)>1150||Math.abs(p.y)>1150){p.dx=-p.dx;p.dy=-p.dy}}
   for(let i=bullets.length-1;i>=0;i--){let b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;if(b.life<=0)bullets.splice(i,1)}
   if(Math.hypot(player.x-pink.x,player.y-pink.y)<55&&missionStep===0){missionStep=1;missionTime=0;document.getElementById('missionText').textContent='Find a vehicle and leave the district';player.cash+=500;wanted=1}
-  if(missionStep===1&&player.inCar){document.getElementById('missionText').textContent='Stay on the streets — 01 star wanted'}
+  if(missionStep===1&&player.inCar){missionStep=2;missionTime=60;player.cash+=750;wanted=Math.max(wanted,.5);document.getElementById('missionText').textContent='Escape the district — lose the heat'}
+  if(missionStep===2&&wanted>0){wanted=Math.max(0,wanted-dt*.035)}
+  if(missionStep===2&&wanted<=0){missionStep=3;player.cash+=1250;wanted=0;document.getElementById('missionText').textContent='JOB COMPLETE — $2,500 reward'}
   document.getElementById('cash').textContent='$'+String(player.cash).padStart(6,'0');document.querySelectorAll('#wantedStars span').forEach((s,i)=>s.className=i<Math.ceil(wanted)?'hot':'');document.getElementById('heat').textContent='0'+Math.ceil(missionTime/60)+':'+String(Math.floor(missionTime%60)).padStart(2,'0');
   let near=!player.inCar&&cars.some(c=>Math.hypot(player.x-c.x,player.y-c.y)<70);document.getElementById('prompt').className=near?'show':'';
 }
