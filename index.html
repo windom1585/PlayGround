@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>ねこジャンプ</title>
+  <style>
+    :html,body{height:100%;overflow:hidden}
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    body{margin:0;background:#f7d6a2;font-family:"Yu Gothic","Hiragino Kaku Gothic ProN",sans-serif;touch-action:none;user-select:none}
+    canvas{display:block;width:100vw;height:100vh}
+  </style>
+</head>
+<body>
+<canvas id="game" aria-label="ねこジャンプゲーム"></canvas>
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  let W=0,H=0,DPR=1;
+  let ground=0,state='ready',t=0,last=0,spawnTimer=0,score=0,best=0;
+  let obstacles=[],particles=[],clouds=[];
+  const cat={x:0,y:0,vy:0,r:24,run:0};
+
+  try{ best=Number(localStorage.getItem('neko-best'))||0 }catch(e){}
+
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    W=window.innerWidth; H=window.innerHeight;
+    canvas.width=Math.round(W*DPR); canvas.height=Math.round(H*DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    ground=Math.floor(H*.78);
+    cat.x=Math.max(70,Math.min(W*.18,170));
+    if(state==='ready') cat.y=ground-cat.r;
+  }
+  addEventListener('resize',resize); resize();
+
+  for(let i=0;i<7;i++) clouds.push({x:Math.random()*1200,y:70+Math.random()*180,s:.5+Math.random()*.7});
+
+  function jump(){
+    if(state==='ready'||state==='gameover'){
+      state='playing'; obstacles=[]; particles=[]; score=0; spawnTimer=1.1;
+      cat.y=ground-cat.r; cat.vy=-Math.max(560,Math.min(690,H*.78));
+    }else if(state==='playing' && cat.y>=ground-cat.r-4){
+      cat.vy=-Math.max(560,Math.min(690,H*.78));
+      for(let i=0;i<8;i++) particles.push({x:cat.x-10,y:ground-5,vx:-40-Math.random()*100,vy:-20-Math.random()*50,a:1});
+    }
+  }
+  canvas.addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+  addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp')jump()});
+
+  function roundedRect(x,y,w,h,r){
+    ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();
+  }
+  function drawCloud(c){
+    ctx.fillStyle='rgba(255,255,255,.78)';ctx.beginPath();
+    ctx.arc(c.x,c.y,22*c.s,0,Math.PI*2);ctx.arc(c.x+25*c.s,c.y-8*c.s,28*c.s,0,Math.PI*2);
+    ctx.arc(c.x+55*c.s,c.y,20*c.s,0,Math.PI*2);ctx.fill();
+  }
+  function drawCat(){
+    const x=cat.x,y=cat.y;
+    ctx.save();ctx.translate(x,y);
+    ctx.lineCap='round';
+    // tail
+    ctx.strokeStyle='#c46f37';ctx.lineWidth=7;
+    ctx.beginPath();ctx.moveTo(-20,5);ctx.quadraticCurveTo(-38,-20,-31,-31);ctx.stroke();
+    // body
+    ctx.fillStyle='#f2a15c';ctx.beginPath();ctx.ellipse(-2,8,26,21,-.12,0,Math.PI*2);ctx.fill();
+    // head
+    ctx.beginPath();ctx.arc(15,-14,23,0,Math.PI*2);ctx.fill();
+    // ears
+    ctx.beginPath();ctx.moveTo(-1,-31);ctx.lineTo(-3,-48);ctx.lineTo(10,-38);ctx.closePath();ctx.fill();
+    ctx.beginPath();ctx.moveTo(25,-34);ctx.lineTo(35,-48);ctx.lineTo(39,-29);ctx.closePath();ctx.fill();
+    // face
+    ctx.fillStyle='#3d3028';ctx.beginPath();ctx.arc(7,-16,2.2,0,Math.PI*2);ctx.arc(25,-16,2.2,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.moveTo(16,-9);ctx.lineTo(12,-12);ctx.lineTo(20,-12);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#3d3028';ctx.lineWidth=1.2;
+    ctx.beginPath();ctx.moveTo(12,-8);ctx.quadraticCurveTo(16,-4,20,-8);ctx.stroke();
+    // legs
+    ctx.strokeStyle='#d98947';ctx.lineWidth=7;
+    const run=Math.sin(cat.run)*5;
+    ctx.beginPath();ctx.moveTo(-13,25);ctx.lineTo(-16+run,38);ctx.moveTo(10,25);ctx.lineTo(13-run,38);ctx.stroke();
+    ctx.restore();
+  }
+  function drawObstacle(o){
+    ctx.save();ctx.translate(o.x,o.y);
+    ctx.fillStyle='#7da94e';ctx.beginPath();ctx.moveTo(-o.w/2,0);ctx.quadraticCurveTo(-o.w*.45,-o.h*.55,-o.w*.2,-o.h*.8);ctx.quadraticCurveTo(0,-o.h,0, -o.h*.95);ctx.quadraticCurveTo(o.w*.15,-o.h*.75,o.w*.32,-o.h*.55);ctx.quadraticCurveTo(o.w*.55,-o.h*.15,o.w/2,0);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#5d8438';ctx.beginPath();ctx.ellipse(-o.w*.2,-o.h*.48,o.w*.18,o.h*.12,-.8,0,Math.PI*2);ctx.ellipse(o.w*.24,-o.h*.42,o.w*.16,o.h*.11,.8,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#4a6332';ctx.beginPath();ctx.moveTo(-o.w*.06,-o.h*.9);ctx.lineTo(o.w*.02,-o.h*.02);ctx.lineTo(o.w*.09,-o.h*.02);ctx.closePath();ctx.fill();
+    ctx.restore();
+  }
+  function drawBackground(){
+    const sky=ctx.createLinearGradient(0,0,0,ground);sky.addColorStop(0,'#86b9d8');sky.addColorStop(.75,'#f9dca3');sky.addColorStop(1,'#f0c98a');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+    clouds.forEach(drawCloud);
+    // hills
+    ctx.fillStyle='#9bbd75';ctx.beginPath();ctx.moveTo(0,ground);ctx.quadraticCurveTo(W*.18,ground-100,W*.38,ground);ctx.quadraticCurveTo(W*.58,ground-75,W*.76,ground);ctx.quadraticCurveTo(W*.9,ground-110,W,ground);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+    ctx.fillStyle='#b6ca82';ctx.beginPath();ctx.moveTo(0,ground);ctx.quadraticCurveTo(W*.25,ground-55,W*.45,ground);ctx.quadraticCurveTo(W*.68,ground-50,W,ground);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+  }
+
+  function update(dt){
+    t+=dt;
+    if(state==='playing'){
+      cat.vy+=1450*dt;cat.y+=cat.vy*dt;cat.run+=dt*12;
+      if(cat.y>=ground-cat.r){cat.y=ground-cat.r;cat.vy=0}
+      const speed=Math.min(520,330+score*2.2);
+      spawnTimer-=dt;
+      if(spawnTimer<=0){
+        const h=42+Math.random()*28;obstacles.push({x:W+70,y:ground,w:34+Math.random()*18,h});spawnTimer=Math.max(.78,1.28-Math.min(score/180,.42))+Math.random()*.42;
+      }
+      obstacles.forEach(o=>o.x-=speed*dt);obstacles=obstacles.filter(o=>o.x>-80);
+      for(const o of obstacles){
+        const dx=Math.abs(cat.x-o.x),dy=Math.abs((cat.y+5)-(o.y-o.h*.45));
+        if(dx<(24+o.w*.38)&&dy<(24+o.h*.45)) endGame();
+        if(!o.passed&&o.x<cat.x){o.passed=true;score++}
+      }
+    }else if(state==='gameover'){
+      cat.vy+=1450*dt;cat.y=Math.min(ground-cat.r,cat.y+cat.vy*dt);
+    }
+    particles.forEach(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=500*dt;p.a-=dt*2});particles=particles.filter(p=>p.a>0);
+  }
+  function endGame(){
+    state='gameover';cat.vy=-220;best=Math.max(best,score);try{localStorage.setItem('neko-best',best)}catch(e){}
+  }
+
+  function draw(){
+    drawBackground();
+    // ground
+    ctx.fillStyle='#8f6b46';ctx.fillRect(0,ground,W,H-ground);
+    ctx.fillStyle='#6da85b';ctx.fillRect(0,ground,W,12);
+    ctx.fillStyle='#82c66a';for(let x=-((t*170)%35);x<W;x+=35){ctx.beginPath();ctx.moveTo(x,ground+12);ctx.lineTo(x+10,ground+2);ctx.lineTo(x+20,ground+12);ctx.fill()}
+
+    obstacles.forEach(drawObstacle);
+    particles.forEach(p=>{ctx.globalAlpha=p.a;ctx.fillStyle='#fff7dc';ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1});
+    drawCat();
+
+    ctx.fillStyle='rgba(58,72,54,.9)';ctx.font='700 20px sans-serif';ctx.textAlign='left';ctx.fillText('スコア  '+score,24,42);
+    ctx.textAlign='right';ctx.fillText('ベスト  '+best,W-24,42);
+
+    if(state==='ready'){
+      ctx.fillStyle='rgba(255,248,225,.94)';roundedRect(W/2-155,H*.23,310,112,24);
+      ctx.fillStyle='#5b4535';ctx.textAlign='center';ctx.font='800 30px sans-serif';ctx.fillText('ねこジャンプ',W/2,H*.23+43);
+      ctx.font='700 17px sans-serif';ctx.fillStyle='#826b55';ctx.fillText('画面をタップしてスタート',W/2,H*.23+82);
+      ctx.fillStyle='#fff4ce';ctx.beginPath();ctx.roundRect(W/2-68,ground-88,136,52,26);ctx.fill();ctx.fillStyle='#7a6047';ctx.font='800 18px sans-serif';ctx.fillText('タップでジャンプ',W/2,ground-56);
+    }
+    if(state==='gameover'){
+      ctx.fillStyle='rgba(62,48,39,.38)';ctx.fillRect(0,0,W,H);
+      ctx.fillStyle='#fff8df';roundedRect(W/2-150,H*.31,300,190,28);
+      ctx.fillStyle='#554236';ctx.textAlign='center';ctx.font='800 30px sans-serif';ctx.fillText('ゲームオーバー',W/2,H*.31+48);
+      ctx.font='700 20px sans-serif';ctx.fillText('スコア  '+score,W/2,H*.31+88);
+      ctx.fillStyle='#ed9b55';roundedRect(W/2-92,H*.31+112,184,54,27);ctx.fillStyle='#fff';ctx.font='800 18px sans-serif';ctx.fillText('もう一回あそぶ',W/2,H*.31+147);
+    }
+  }
+
+  function loop(now){
+    const dt=Math.min(.033,(now-last)/1000||0);last=now;update(dt);draw();requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
