@@ -1,18 +1,18 @@
 // 蒼穹のターフ — game application
 import {
-  RACES, FEATURE_RACES, CAREER_WEEKS, GOAL_TEXT, PLAYER_SILKS, DEFAULT_HORSE, STAT_META, TRAININGS, INTENSITIES,
+  FEATURE_RACES, CAREER_WEEKS, GOAL_TEXT, PLAYER_SILKS, DEFAULT_HORSE, STAT_META,
   BREEDING_SIRES, BREEDING_DAMS,
-  getRaceById, getRaceByWeek, getRacesByWeek, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
+  getRaceById, getRaceByWeek, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
 } from './data.js';
 import {
-  STYLE_INFO, buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
-  formatTime, marginLabel, paceForecast, paceLabel, clamp, mulberry32, orderAtTau, gapAtTau,
+  buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
+  formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
   progressAt,
 } from './engine.js';
 import {
-  breedFoal, potentialGrade, getAvailableRaces, getUpcomingRace, computeAutoTraining,
+  breedFoal, getAvailableRaces, getUpcomingRace, computeAutoTraining,
   trainingParams, previewTrainingGain, applyTraining, grantRaceRewards,
-  createArcLive, buildArcLiveResult, arcZoneAt, ARC_TAU_PER_SEC,
+  createArcLive, buildArcLiveResult,
 } from './career.js';
 import { silkSVG } from './silk.js';
 import { sound } from './sound.js';
@@ -1211,7 +1211,7 @@ function startRaceView() {
 
   const loop = (now) => {
     if (!ui.raceRun || ui.raceRun !== run || ui.screen !== 'raceview') return;
-    const dt = Math.min(0.05, Math.max(0, (now - run.lastNow) / 1000));
+    const dt = Math.min(0.25, Math.max(0, (now - run.lastNow) / 1000));
     run.lastNow = now;
     stepRace(run, dt);
     if (!ui.raceRun || ui.raceRun !== run || ui.screen !== 'raceview') return;
