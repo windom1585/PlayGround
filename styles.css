@@ -436,6 +436,7 @@ em { font-style: normal; }
 @keyframes floatUp { 0% { transform: translateY(0); } 50% { transform: translateY(-6px); } 100% { transform: translateY(0); } }
 @keyframes shine { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
 @keyframes callFlash { from { background: rgba(231, 184, 75, .28); } to { background: transparent; } }
+@keyframes fanfareIn { from { opacity: 0; transform: scale(.9); letter-spacing: .4em; } to { opacity: 1; transform: scale(1); letter-spacing: .26em; } }
 
 /* Title screen */
 .title-screen { padding-bottom: 24px; }
@@ -1249,6 +1250,35 @@ em { font-style: normal; }
   letter-spacing: .02em;
 }
 .rv-countdown.is-go span { color: #fff6dd; font-size: clamp(86px, 19vw, 170px); letter-spacing: .06em; text-shadow: 0 0 34px rgba(231, 184, 75, .9), 0 10px 0 rgba(8, 26, 21, .45); }
+.rv-countdown.is-fanfare { background: radial-gradient(circle at 50% 48%, rgba(8, 26, 21, .42), transparent 58%); }
+.rv-countdown.is-fanfare span {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 2vw, 18px);
+  font-family: var(--serif);
+  font-size: clamp(24px, 5vw, 50px);
+  font-weight: 800;
+  letter-spacing: .26em;
+  padding-left: .26em;
+  color: #ffe6a6;
+  text-shadow: 0 4px 0 rgba(8, 26, 21, .5), 0 0 32px rgba(231, 184, 75, .6);
+  animation: fanfareIn .55s cubic-bezier(.2, 1.2, .4, 1) both;
+}
+.rv-countdown.is-fanfare span::before,
+.rv-countdown.is-fanfare span::after {
+  content: "";
+  width: clamp(24px, 7vw, 86px);
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--gold-2));
+}
+.rv-countdown.is-fanfare span::after { transform: scaleX(-1); }
+.rv-countdown.is-fanfare span i {
+  font-style: normal;
+  font-size: 1.2em;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--gold-2);
+}
 
 .rv-call {
   position: absolute;

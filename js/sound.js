@@ -7,6 +7,7 @@ class SoundEngine {
     this.master = null;
     this.noiseBuffer = null;
     this.crowd = null;
+    this.fanfareBus = null;
   }
 
   ensure() {
@@ -37,7 +38,10 @@ class SoundEngine {
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.enabled ? 0.55 : 0, this.ctx.currentTime, 0.04);
     }
-    if (!this.enabled) this.stopCrowd();
+    if (!this.enabled) {
+      this.stopFanfare();
+      this.stopCrowd();
+    }
   }
 
   tone(freq, dur = 0.12, type = 'sine', vol = 0.18, when = 0, slideTo = null) {
@@ -131,6 +135,144 @@ class SoundEngine {
       src.stop(this.ctx.currentTime + 0.8);
     } catch {}
     this.crowd = null;
+  }
+
+  brass(freq, dur = 0.2, vol = 0.08, when = 0, opts = {}) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const out = this.fanfareBus || this.master;
+    const t = ctx.currentTime + when;
+    const bright = opts.bright ?? 2300;
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(bright, t);
+    filt.frequency.exponentialRampToValueAtTime(Math.max(650, bright * 0.52), t + Math.max(0.08, dur));
+    filt.Q.value = 1.1;
+    const g = ctx.createGain();
+    const oscA = ctx.createOscillator();
+    const oscB = ctx.createOscillator();
+    const gainA = ctx.createGain();
+    const gainB = ctx.createGain();
+    oscA.type = 'sawtooth';
+    oscB.type = 'triangle';
+    oscA.frequency.setValueAtTime(freq, t);
+    oscB.frequency.setValueAtTime(freq, t);
+    oscA.detune.setValueAtTime(-4, t);
+    oscB.detune.setValueAtTime(5, t);
+    gainA.gain.value = 0.58;
+    gainB.gain.value = 0.82;
+    oscA.connect(gainA).connect(filt);
+    oscB.connect(gainB).connect(filt);
+    filt.connect(g).connect(out);
+    const attack = Math.min(0.02, Math.max(0.008, dur * 0.14));
+    const hold = Math.max(attack + 0.012, dur * 0.68);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.setValueAtTime(vol, t + hold);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    oscA.start(t);
+    oscB.start(t);
+    oscA.stop(t + dur + 0.06);
+    oscB.stop(t + dur + 0.06);
+  }
+
+  timpani(freq, when = 0, dur = 0.5, vol = 0.16) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const out = this.fanfareBus || this.master;
+    const t = ctx.currentTime + when;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(38, freq * 0.62), t + dur * 0.6);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(out);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+    if (!this.noiseBuffer) return;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(190, t);
+      filt.frequency.exponentialRampToValueAtTime(70, t + 0.1);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, t);
+      ng.gain.exponentialRampToValueAtTime(vol * 0.38, t + 0.006);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      src.connect(filt).connect(ng).connect(out);
+      src.start(t, Math.random() * 0.5, 0.16);
+    } catch {}
+  }
+
+  stopFanfare() {
+    if (!this.fanfareBus || !this.ctx) { this.fanfareBus = null; return; }
+    const bus = this.fanfareBus;
+    this.fanfareBus = null;
+    try {
+      const t = this.ctx.currentTime;
+      bus.gain.cancelScheduledValues(t);
+      bus.gain.setTargetAtTime(0.0001, t, 0.03);
+      setTimeout(() => { try { bus.disconnect(); } catch {} }, 320);
+    } catch {
+      try { bus.disconnect(); } catch {}
+    }
+  }
+
+  /** Race-day post fanfare: an original brass arrangement in the classic JRA fanfare spirit. */
+  postFanfare() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    this.stopFanfare();
+    const bus = ctx.createGain();
+    bus.gain.value = 1;
+    bus.connect(this.master);
+    this.fanfareBus = bus;
+
+    // Three rising triadic calls (Bb - Eb - F) resolving into a broad Bb major chord.
+    const lead = [
+      [466.16, 0.00, 0.115, 0.105], [466.16, 0.13, 0.115, 0.105], [466.16, 0.26, 0.115, 0.105],
+      [587.33, 0.40, 0.30, 0.115],
+      [622.25, 0.72, 0.115, 0.105], [622.25, 0.85, 0.115, 0.105], [622.25, 0.98, 0.115, 0.105],
+      [783.99, 1.12, 0.30, 0.12],
+      [698.46, 1.44, 0.115, 0.105], [698.46, 1.57, 0.115, 0.105], [698.46, 1.70, 0.115, 0.105],
+      [932.33, 1.84, 0.28, 0.10],
+      [932.33, 2.14, 0.78, 0.095],
+    ];
+    for (const [freq, when, dur, vol] of lead) {
+      this.brass(freq, dur, vol, when, { bright: 2500 });
+    }
+
+    const harmony = [
+      // Bb
+      [233.08, 0.40, 0.31, 0.06], [349.23, 0.40, 0.31, 0.045],
+      // Eb
+      [311.13, 1.12, 0.31, 0.06], [466.16, 1.12, 0.31, 0.042],
+      // F
+      [349.23, 1.84, 0.29, 0.06], [440.00, 1.84, 0.29, 0.045],
+      // Final Bb major spread
+      [116.54, 2.14, 0.80, 0.075], [174.61, 2.14, 0.80, 0.06],
+      [233.08, 2.14, 0.80, 0.062], [293.66, 2.14, 0.80, 0.052],
+      [349.23, 2.14, 0.80, 0.048], [466.16, 2.14, 0.80, 0.04],
+    ];
+    for (const [freq, when, dur, vol] of harmony) {
+      this.brass(freq, dur, vol, when, { bright: 1350 });
+    }
+
+    this.timpani(116.54, 0.40, 0.42, 0.15);
+    this.timpani(77.78, 1.12, 0.42, 0.15);
+    this.timpani(87.31, 1.84, 0.34, 0.14);
+    this.timpani(116.54, 2.14, 0.88, 0.19);
+
+    setTimeout(() => {
+      if (this.fanfareBus !== bus) return;
+      try { bus.disconnect(); } catch {}
+      this.fanfareBus = null;
+    }, 3600);
   }
 
   fanfare(win = false) {
