@@ -1140,6 +1140,7 @@ function prepareRace() {
     lastBoardHTML: '',
     boardTimer: 0,
     live: race.id === 'arc' ? createArcLive(sim, playerIdx, state.stats) : null,
+    fanfareTimer: 0,
     holdingKey: false,
     holdingPointer: false,
     raf: 0,
@@ -1159,6 +1160,7 @@ function stopRaceLoop() {
     run.holdingPointer = false;
   }
   ui.raceRun = null;
+  sound.stopFanfare();
   sound.stopCrowd();
 }
 
@@ -1185,7 +1187,16 @@ function startRaceView() {
   run.result = null;
   run.holdingKey = false;
   run.holdingPointer = false;
+  run.fanfareTimer = 2.92;
   sound.startCrowd();
+  sound.postFanfare();
+
+  const countEl = document.getElementById('rv-countdown');
+  if (countEl) {
+    countEl.classList.remove('is-hidden', 'is-go');
+    countEl.classList.add('is-fanfare');
+    countEl.innerHTML = '<span><i>♪</i>FANFARE</span>';
+  }
 
   const pushBtn = document.getElementById('arc-push');
   if (pushBtn) {
@@ -1222,8 +1233,17 @@ function startRaceView() {
 
 function stepRace(run, dt) {
   if (run.phase === 'countdown') {
-    run.countdown -= dt;
     const el = document.getElementById('rv-countdown');
+    if (run.fanfareTimer > 0) {
+      run.fanfareTimer = Math.max(0, run.fanfareTimer - dt);
+      if (run.fanfareTimer > 0) {
+        updateRaceHud(run, dt);
+        renderRaceFrame(run, dt);
+        return;
+      }
+      if (el) el.classList.remove('is-fanfare');
+    }
+    run.countdown -= dt;
     if (run.countdown > 0) {
       const num = Math.min(3, Math.ceil(run.countdown));
       if (num !== run.lastCountNum) {
@@ -1452,6 +1472,14 @@ function setCallText(run, text) {
 }
 
 function updateCall(run) {
+  if (run.phase === 'countdown') {
+    const key = run.fanfareTimer > 0 ? 'fanfare' : 'countdown';
+    if (run.lastCallKey !== key) {
+      run.lastCallKey = key;
+      setCallText(run, key === 'fanfare' ? 'ファンファーレが響く。まもなく発走です。' : 'ゲート入り完了。カウントダウン。');
+    }
+    return;
+  }
   if (run.phase === 'finished' && run.result) {
     if (run.lastCallKey !== 'finish') {
       run.lastCallKey = 'finish';
