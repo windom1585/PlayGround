@@ -85,6 +85,22 @@ function gradeBadge(race) {
   return `<span class="grade-badge grade-${race.gradeKey}">${race.gradeKey === 'arc' ? 'GI' : esc(race.grade)}</span>`;
 }
 
+function raceSurface(race) {
+  return race && race.surface ? race.surface : '芝';
+}
+
+function isDirtRace(race) {
+  return raceSurface(race) === 'ダート';
+}
+
+function horseAgeLabel() {
+  return state && state.week <= 8 ? '2歳牡馬' : '3歳牡馬';
+}
+
+function playerProfileFor(race) {
+  return race && race.age === 2 ? '牡2 55.0kg' : '牡3 57.0kg';
+}
+
 function styleTag(style) {
   return `<span class="style-tag style-${STYLE_KEY[style] || 'senko'}">${esc(style)}</span>`;
 }
@@ -234,7 +250,7 @@ function buildField(race) {
     comment: '',
     silks,
     coat: state.horse.coat,
-    profile: '牡3 57.0kg',
+    profile: playerProfileFor(race),
     isPlayer: true,
     formBoost: formBoostFrom(state.energy, state.condition),
   };
@@ -309,7 +325,7 @@ function helpModalHTML() {
         <li><b>凱旋門賞の操作：</b>SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
         <li><b>蒼穹グランプリ → 凱旋門賞：</b>WEEK 16 の蒼穹グランプリに勝つと、WEEK 18 の凱旋門賞へ招待されます（WEEK 17 は自動調整）。</li>
       </ol>
-      <div class="help-tip"><b>攻略のヒント：</b>2400mのGIではスタミナの重要度が高くなります。生産でスタミナ豊かな両親を選び、レース経験を積んで愛馬を成長させましょう。進行状況は自動保存されます。</div>
+      <div class="help-tip"><b>攻略のヒント：</b>2400mのGIではスタミナの重要度が高くなります。2歳の星霜ジュベナイルステークス（GI）やダートの各レースにも挑戦できます。生産で適性の合う両親を選び、レース経験を積んで愛馬を成長させましょう。進行状況は自動保存されます。</div>
     </div>
     <div class="modal-actions"><button type="button" class="btn btn-dark" data-action="close-modal">とじる</button></div>`;
 }
@@ -351,7 +367,7 @@ function renderTitle() {
     return `<div class="ladder-card${cls}">
       <div class="ladder-top"><span class="ladder-week">WEEK ${String(race.week).padStart(2, '0')}</span><span class="grade-badge grade-${race.gradeKey}">${esc(label)}</span></div>
       <div class="ladder-name">${esc(race.name)}</div>
-      <div class="ladder-dist">芝 ${race.distance}m ／ ${race.course}${i === FEATURE_RACES.length - 1 ? ' ／ 招待制' : ''}</div>
+      <div class="ladder-dist">${race.age}歳 ／ ${raceSurface(race)} ${race.distance}m ／ ${race.course}${i === FEATURE_RACES.length - 1 ? ' ／ 招待制' : ''}</div>
     </div>`;
   }).join('');
 
@@ -381,7 +397,7 @@ function renderTitle() {
       <div class="title-ladder">
         <div class="ladder-head">
           <h2>18週間の栄光ロード</h2>
-          <span>各レース週は出走レースを自分で選択。新馬戦から凱旋門賞まで。</span>
+          <span>各レース週は出走レースを自分で選択。2歳GIやダート戦も含め、新馬戦から凱旋門賞まで。</span>
         </div>
         <div class="ladder-grid">${ladder}</div>
       </div>
@@ -713,7 +729,7 @@ function horseCardHTML(preview) {
       <div>
         <p class="eyebrow">MY HORSE</p>
         <div class="hc-name">${esc(state.horse.name)}</div>
-        <div class="hc-sub">${esc(state.horse.style)} ／ 3歳牡馬 ／ 騎手 ${JOCKEY}</div>
+        <div class="hc-sub">${esc(state.horse.style)} ／ ${horseAgeLabel()} ／ 騎手 ${JOCKEY}</div>
       </div>
     </div>
     <div class="record-row">
@@ -753,7 +769,7 @@ function nextRaceCardHTML() {
   <section class="next-race" aria-label="次のレース">
     <div class="nr-top"><span class="nr-label">NEXT RACE</span><span class="nr-when">WEEK ${race.week} ・ ${when}</span></div>
     <div class="nr-name">${esc(race.name)}</div>
-    <div class="nr-meta">${gradeBadge(race)}<span>芝 ${race.distance}m</span><span class="dot">・</span><span>${esc(race.course)}</span>${note ? `<span class="dot">・</span><span>${esc(note)}</span>` : ''}</div>
+    <div class="nr-meta">${gradeBadge(race)}<span>${raceSurface(race)} ${race.distance}m</span><span class="dot">・</span><span>${esc(race.course)}</span>${note ? `<span class="dot">・</span><span>${esc(note)}</span>` : ''}</div>
   </section>`;
 }
 
@@ -836,13 +852,13 @@ function raceSelectPanelHTML() {
     let note = '';
     if (race.id === 'grand-prix') note = '優勝すれば凱旋門賞（WEEK 18）へ招待';
     if (race.id === 'arc') note = '招待制 ／ あなたが手綱を取り、SPACE・PUSHで仕掛ける';
-    return `<article class="race-option grade-${race.gradeKey}">
+    return `<article class="race-option grade-${race.gradeKey}${isDirtRace(race) ? ' is-dirt' : ''}">
       <div class="ro-top">${gradeBadge(race)}<span class="ro-no">${esc(race.no)}</span><span class="ro-week">WEEK ${race.week}</span></div>
       <h3 class="ro-name">${esc(race.name)}</h3>
       <p class="ro-en">${esc(race.nameEn)}</p>
       <p class="ro-tag">${esc(race.tagline)}</p>
       <div class="ro-meta">
-        <span>芝 ${race.distance}m</span><span>${esc(race.course)}</span><span>${esc(race.weather)}・${esc(race.going)}</span><span>1着 ${esc(formatMoney(firstPrize))}</span>
+        <span>${raceSurface(race)} ${race.distance}m</span><span>${race.age}歳</span><span>${esc(race.course)}</span><span>${esc(race.weather)}・${esc(race.going)}</span><span>1着 ${esc(formatMoney(firstPrize))}</span>
       </div>
       <p class="ro-desc">${esc(race.description)}</p>
       ${note ? `<div class="ro-note">${race.id === 'arc' ? ICON.invite : ICON.trophy}<span>${esc(note)}</span></div>` : ''}
@@ -964,7 +980,7 @@ function renderRaceDay() {
       <section class="race-hero grade-${race.gradeKey}">
         <div class="rh-top">
           ${gradeBadge(race)}
-          <span class="race-no">${esc(race.no)} ／ ${esc(GRADE_LABEL[race.gradeKey] || race.grade)}</span>
+          <span class="race-no">${esc(race.no)} ／ ${race.age}歳 ／ ${esc(GRADE_LABEL[race.gradeKey] || race.grade)}</span>
           <span class="race-week">WEEK ${race.week} ・ RACE DAY</span>
         </div>
         <h2 class="rh-name">${esc(race.name)}</h2>
@@ -972,7 +988,8 @@ function renderRaceDay() {
         <p class="rh-tag">${esc(race.tagline)}</p>
         <p class="rh-desc">${esc(race.description)}</p>
         <div class="rh-meta">
-          <span>距離<b>芝 ${race.distance}m</b></span>
+          <span>距離<b>${raceSurface(race)} ${race.distance}m</b></span>
+          <span>年齢<b>${race.age}歳</b></span>
           <span>コース<b>${esc(race.course)}</b></span>
           <span>天候<b>${esc(race.weather)}・${esc(race.going)}</b></span>
           <span>発走<b>${esc(race.postTime)}</b></span>
@@ -998,7 +1015,7 @@ function renderRaceDay() {
               <span class="silk-box">${silkSVG(activeSilks())}</span>
               <div>
                 <div class="hm-name">${esc(state.horse.name)}</div>
-                <div class="hm-sub">${esc(state.horse.style)} ／ 3歳牡馬 ／ 騎手 ${JOCKEY}</div>
+                <div class="hm-sub">${esc(state.horse.style)} ／ ${horseAgeLabel()} ／ 騎手 ${JOCKEY}</div>
               </div>
             </div>
             <div class="hm-vitals">
@@ -1091,7 +1108,7 @@ function renderRaceView() {
         <div class="rv-title">
           ${gradeBadge(race)}
           <h2>${esc(race.name)}</h2>
-          <span class="rv-meta">WEEK ${race.week} ／ 芝 ${race.distance}m ／ ${esc(race.course)}</span>
+          <span class="rv-meta">WEEK ${race.week} ／ ${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span>
         </div>
         <div class="rv-place" id="rv-place"><b>8</b>番手</div>
       </div>
@@ -1553,6 +1570,8 @@ function finishRace(run) {
     grade: race.grade,
     gradeKey: race.gradeKey,
     distance: race.distance,
+    surface: raceSurface(race),
+    age: race.age,
     course: race.course,
     pos,
     time: result.times[run.playerIdx],
@@ -1570,6 +1589,9 @@ function finishRace(run) {
     } : null,
   };
   state.races.push(entry);
+  if (pos === 1 && race.gradeKey === 'g1' && !state.titles.includes(race.id)) {
+    state.titles.push(race.id);
+  }
   if (race.id === 'grand-prix' && pos === 1) {
     state.arcInvited = true;
     state.g1Result = { pos, time: entry.time };
@@ -1678,7 +1700,7 @@ function renderResult() {
           <div class="res-headline">
             <p class="res-kicker">${esc(kicker)}</p>
             <h2 class="res-title">${esc(title)}</h2>
-            <div class="res-race">${gradeBadge(race)}<b>${esc(race.name)}</b><span>芝 ${race.distance}m ／ ${esc(race.course)}</span>${res.photoFinish ? '<span class="photo-chip">PHOTO FINISH</span>' : ''}</div>
+            <div class="res-race">${gradeBadge(race)}<b>${esc(race.name)}</b><span>${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span>${res.photoFinish ? '<span class="photo-chip">PHOTO FINISH</span>' : ''}</div>
             <div class="res-time">
               <div><span>タイム</span><b>${formatTime(res.time)}</b></div>
               <div><span>上がり3F</span><b>${formatLast3f(res.last3f)}</b></div>
@@ -1774,6 +1796,8 @@ function renderEnding() {
   if (!state) { ui.screen = 'title'; return renderTitle(); }
   const hasG1 = state.titles.includes('grand-prix');
   const hasArc = state.titles.includes('arc');
+  const hasJuvenile = state.titles.includes('seisou-juvenile');
+  const hasDirtG1 = state.titles.includes('sokyu-dirt');
   const races = state.races.length;
   const wins = state.races.filter((r) => r.pos === 1).length;
   const sireName = state.breeding?.sireName || '—';
@@ -1787,6 +1811,7 @@ function renderEnding() {
   let evalLabel = '健闘';
   if (hasArc) evalLabel = '世界制覇';
   else if (hasG1) evalLabel = '国内頂点';
+  else if (hasJuvenile || hasDirtG1) evalLabel = 'GIウィナー';
   else if (wins >= 2) evalLabel = '重賞級';
   else if (wins >= 1) evalLabel = '初勝利';
   const medals = `
@@ -1797,6 +1822,14 @@ function renderEnding() {
     <div class="title-medal${hasArc ? '' : ' is-locked'}">
       <span class="tm-icon">${ICON.trophy}</span>
       <span class="tm-text"><b>凱旋門賞</b><small>${hasArc ? 'GI WINNER' : 'NOT WON'}</small></span>
+    </div>
+    <div class="title-medal${hasJuvenile ? '' : ' is-locked'}">
+      <span class="tm-icon">${ICON.trophy}</span>
+      <span class="tm-text"><b>星霜ジュベナイルS</b><small>${hasJuvenile ? '2歳GI WINNER' : 'NOT WON'}</small></span>
+    </div>
+    <div class="title-medal${hasDirtG1 ? '' : ' is-locked'}">
+      <span class="tm-icon">${ICON.trophy}</span>
+      <span class="tm-text"><b>蒼穹ダートグランプリ</b><small>${hasDirtG1 ? 'DIRT GI WINNER' : 'NOT WON'}</small></span>
     </div>`;
   const sorted = [...state.races].sort((a, b) => a.week - b.week);
   const history = sorted.length
@@ -1804,7 +1837,7 @@ function renderEnding() {
       <div class="history-row${r.pos === 1 ? ' is-won' : ''}">
         <span class="hr-week">W${r.week}</span>
         <span class="hr-grade">${gradeBadge({ gradeKey: r.gradeKey, grade: r.grade })}</span>
-        <span class="hr-race"><b>${esc(r.raceName)}</b><small>${esc(r.course)} 芝${r.distance}m</small></span>
+        <span class="hr-race"><b>${esc(r.raceName)}</b><small>${esc(r.course)} ${esc(r.surface || '芝')}${r.distance}m</small></span>
         <span class="hr-pos">${r.pos}着</span>
         <span class="rr-margin">${r.pos === 1 ? '—' : marginLabel(r.margin)}</span>
         <span class="hr-time">${formatTime(r.time)}</span>
