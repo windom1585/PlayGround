@@ -1,7 +1,7 @@
 // 蒼穹のターフ — game application
 import {
-  FEATURE_RACES, CAREER_WEEKS, GOAL_TEXT, PLAYER_SILKS, DEFAULT_HORSE, STAT_META,
-  BREEDING_SIRES, BREEDING_DAMS,
+  CAREER_WEEKS, PLAYER_SILKS, DEFAULT_HORSE, STAT_META, ROUTE_INFO, getRouteInfo,
+  getSiresForSurface, getDamsForSurface,
   getRaceById, getRaceByWeek, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
 } from './data.js';
 import {
@@ -59,8 +59,8 @@ const COAT_META = [
   { name: '白毛', color: '#e2ddd2' },
 ];
 const PRIZE_SHARE = [0.55, 0.22, 0.12, 0.06, 0.03, 0.015, 0.005, 0];
-const GRADE_LABEL = { maiden: '新馬', one: '1勝クラス', two: '2勝クラス', g2: 'GII', g1: 'GI', arc: 'GI' };
-const GRADE_SHORT = { maiden: '新馬', one: '1勝', two: '2勝', g2: 'GII', g1: 'GI', arc: 'G1' };
+const GRADE_LABEL = { maiden: '新馬', one: '1勝クラス', two: '2勝クラス', g2: 'GII', g1: 'GI', arc: 'GI', dubai: 'GI' };
+const GRADE_SHORT = { maiden: '新馬', one: '1勝', two: '2勝', g2: 'GII', g1: 'GI', arc: 'G1', dubai: 'ドバイ' };
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -82,7 +82,8 @@ function formatLast3f(sec) {
 }
 
 function gradeBadge(race) {
-  return `<span class="grade-badge grade-${race.gradeKey}">${race.gradeKey === 'arc' ? 'GI' : esc(race.grade)}</span>`;
+  const isFinalGrade = race.gradeKey === 'arc' || race.gradeKey === 'dubai';
+  return `<span class="grade-badge grade-${race.gradeKey}">${isFinalGrade ? 'GI' : esc(race.grade)}</span>`;
 }
 
 function raceSurface(race) {
@@ -91,6 +92,22 @@ function raceSurface(race) {
 
 function isDirtRace(race) {
   return raceSurface(race) === 'ダート';
+}
+
+function isFinalRace(race) {
+  return !!race && (race.interactive || race.id === 'arc' || race.id === 'dubai');
+}
+
+function stateRoute() {
+  return getRouteInfo(state?.route || '芝');
+}
+
+function selectedRoute() {
+  return getRouteInfo(ui.route || '芝');
+}
+
+function isFinalInvited() {
+  return !!(state && (state.finalInvited ?? state.arcInvited));
 }
 
 function horseAgeLabel() {
@@ -140,7 +157,11 @@ function normalizeState(s) {
   if (!Array.isArray(s.races)) s.races = [];
   if (!Array.isArray(s.titles)) s.titles = [];
   if (!Array.isArray(s.autoLog)) s.autoLog = [];
-  if (typeof s.arcInvited !== 'boolean') s.arcInvited = false;
+  if (s.route !== '芝' && s.route !== 'ダート') s.route = '芝';
+  if (typeof s.finalInvited !== 'boolean') s.finalInvited = !!s.arcInvited;
+  // Keep the legacy flag in sync so older v4 saves keep loading cleanly.
+  s.arcInvited = !!s.finalInvited;
+  if (!s.finalResult && s.arcResult) s.finalResult = s.arcResult;
   if (typeof s.finished !== 'boolean') s.finished = false;
   if (!Number.isFinite(s.week)) s.week = 1;
   if (s.week > CAREER_WEEKS) { s.week = CAREER_WEEKS; s.finished = true; }
@@ -176,6 +197,7 @@ const ui = {
   lastTraining: null,
   result: null,
   raceRun: null,
+  route: null,
   breeding: null,
   naming: null,
   selectedRaceId: null,
@@ -203,9 +225,11 @@ function createState(naming) {
   const sire = getSireById(b.sireId);
   const dam = getDamById(b.damId);
   const foal = breedFoal(sire, dam, b.seed);
+  const route = selectedRoute();
   return {
     version: SAVE_VERSION,
     seed: randomSeed() >>> 0,
+    route: route.id,
     breeding: {
       seed: b.seed,
       sireId: sire.id,
@@ -228,9 +252,11 @@ function createState(naming) {
     money: 0,
     races: [],
     titles: [],
+    finalInvited: false,
     arcInvited: false,
     finished: false,
     g1Result: null,
+    finalResult: null,
     arcResult: null,
     autoLog: [],
     createdAt: Date.now(),
@@ -316,16 +342,17 @@ function helpModalHTML() {
     <p class="eyebrow">HOW TO PLAY</p>
     <h3 class="modal-title">遊び方</h3>
     <div class="modal-body">
-      <p>あなたは実在の名馬から愛馬を<b>生産</b>し、<b>18週間</b>の競馬キャリアを歩みます。目標は<strong>蒼穹グランプリ（GI）</strong>を制し、招待制の<strong>凱旋門賞（GI）</strong>まで勝ち取ることです。</p>
+      <p>あなたは実在の名馬から愛馬を<b>生産</b>し、<b>18週間</b>の競馬キャリアを歩みます。最初に<b>芝</b>か<b>ダート</b>の路線を選び、WEEK 16 の予選GIを勝って、WEEK 18 の海外決戦へ挑みましょう。</p>
       <ol>
-        <li><b>生産：</b>実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。</li>
+        <li><b>路線選択：</b>キャリア開始時に<b>芝</b>か<b>ダート</b>を選択。芝なら<strong>凱旋門賞</strong>、ダートなら<strong>ドバイワールドカップ</strong>が最終目標になります。</li>
+        <li><b>生産：</b>選択した路線に適した実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。ダート路線ではダート適性の実在馬だけが候補に並びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。</li>
         <li><b>自動調教：</b>調教はすべておまかせ。厩舎スタッフが体力・気合と次の目標距離を見て、メニューと強度を自動で選びます。調教週は「おまかせして次週へ」を押すだけです。</li>
-        <li><b>レース選択：</b>レース週には複数の出走候補が表示されます。あなたが選ぶのは<b>出るレースだけ</b>。出走しない（回避する）こともできます。</li>
-        <li><b>レース：</b>出馬表・オッズ・展開予想を確認して出走します。通常レースは観戦できますが、<b>凱旋門賞はあなたが手綱を取ります</b>。</li>
-        <li><b>凱旋門賞の操作：</b>SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
-        <li><b>蒼穹グランプリ → 凱旋門賞：</b>WEEK 16 の蒼穹グランプリに勝つと、WEEK 18 の凱旋門賞へ招待されます（WEEK 17 は自動調整）。</li>
+        <li><b>レース選択：</b>レース週にはその路線の出走候補が表示されます。あなたが選ぶのは<b>出るレースだけ</b>。出走しない（回避する）こともできます。</li>
+        <li><b>レース：</b>出馬表・オッズ・展開予想を確認して出走します。通常レースは自動観戦ですが、<b>WEEK 18 の海外決戦はあなたが手綱を取ります</b>。</li>
+        <li><b>最終決戦の操作：</b>SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
+        <li><b>予選 → 最終決戦：</b>WEEK 16 の${ROUTE_INFO['芝'].qualifierName}（芝）または${ROUTE_INFO['ダート'].qualifierName}（ダート）に勝つと、WEEK 18 の${ROUTE_INFO['芝'].finalName}／${ROUTE_INFO['ダート'].finalName}へ招待されます（WEEK 17 は自動調整）。</li>
       </ol>
-      <div class="help-tip"><b>攻略のヒント：</b>2400mのGIではスタミナの重要度が高くなります。2歳の星霜ジュベナイルステークス（GI）やダートの各レースにも挑戦できます。生産で適性の合う両親を選び、レース経験を積んで愛馬を成長させましょう。進行状況は自動保存されます。</div>
+      <div class="help-tip"><b>攻略のヒント：</b>2400mの凱旋門賞・2000mのドバイワールドカップではスタミナの重要度が高くなります。芝路線では2歳の星霜ジュベナイルステークス（GI）、ダート路線では2歳の星霜ジュベナイルダート（GII）や各ダート戦にも挑戦できます。生産で路線に合う両親を選び、レース経験を積んで愛馬を成長させましょう。進行状況は自動保存されます。</div>
     </div>
     <div class="modal-actions"><button type="button" class="btn btn-dark" data-action="close-modal">とじる</button></div>`;
 }
@@ -360,14 +387,21 @@ function closeModal() {
 function renderTitle() {
   titleSave = loadSave();
   const cont = titleSave ? `
-    <button type="button" class="btn btn-gold btn-lg" data-action="continue-career">前回の続きから <small>WEEK ${Math.min(titleSave.week, CAREER_WEEKS)}・${esc(titleSave.horse.name)}</small></button>` : '';
-  const ladder = FEATURE_RACES.map((race, i) => {
-    const cls = race.gradeKey === 'arc' ? ' is-arc' : (race.gradeKey === 'g1' ? ' is-goal' : '');
-    const label = race.gradeKey === 'arc' ? 'INVITATION' : race.grade;
+    <button type="button" class="btn btn-gold btn-lg" data-action="continue-career">前回の続きから <small>WEEK ${Math.min(titleSave.week, CAREER_WEEKS)}・${esc(titleSave.horse.name)}・${esc(getRouteInfo(titleSave.route).label)}</small></button>` : '';
+  const road = [
+    ['芝', 'debut'], ['芝', 'seisou-juvenile'], ['芝', 'sokyu-kinen'], ['芝', 'grand-prix'], ['芝', 'arc'],
+    ['ダート', 'debut-dirt'], ['ダート', 'seisou-dirt'], ['ダート', 'sokyu-dirt-kinen'], ['ダート', 'sokyu-dirt'], ['ダート', 'dubai'],
+  ];
+  const ladder = road.map(([route, id]) => {
+    const race = getRaceById(id);
+    if (!race) return '';
+    const isFinal = isFinalRace(race);
+    const cls = `${isFinal ? ' is-final' : (race.gradeKey === 'g1' ? ' is-goal' : '')}${route === 'ダート' ? ' is-dirt' : ''}`;
+    const label = isFinal ? 'INVITATION' : race.grade;
     return `<div class="ladder-card${cls}">
       <div class="ladder-top"><span class="ladder-week">WEEK ${String(race.week).padStart(2, '0')}</span><span class="grade-badge grade-${race.gradeKey}">${esc(label)}</span></div>
       <div class="ladder-name">${esc(race.name)}</div>
-      <div class="ladder-dist">${race.age}歳 ／ ${raceSurface(race)} ${race.distance}m ／ ${race.course}${i === FEATURE_RACES.length - 1 ? ' ／ 招待制' : ''}</div>
+      <div class="ladder-dist">${route} ／ ${race.age}歳 ／ ${race.distance}m ／ ${race.course}${isFinal ? ' ／ 招待制' : ''}</div>
     </div>`;
   }).join('');
 
@@ -381,7 +415,7 @@ function renderTitle() {
             <span class="title-logo-main">蒼穹のターフ</span>
             <span class="title-logo-sub">SKY TURF DERBY</span>
           </h1>
-          <p class="title-lead">実在の名馬から愛馬を生産し、調教はおまかせ。<br>出るレースは自分で選び、<br><em>蒼穹グランプリ</em>、そして<em>凱旋門賞</em>の頂点へ。</p>
+          <p class="title-lead">実在の名馬から愛馬を生産し、調教はおまかせ。<br>最初に<b>芝</b>か<b>ダート</b>を選び、出るレースは自分で選択。<br>芝なら<em>凱旋門賞</em>、ダートなら<em>ドバイワールドカップ</em>の頂点へ。</p>
           <div class="title-actions">
             ${cont}
             <button type="button" class="btn ${titleSave ? 'btn-ghost' : 'btn-gold'} btn-lg" data-action="new-career">${titleSave ? '新しいキャリアを始める' : 'キャリアを始める'}</button>
@@ -397,7 +431,7 @@ function renderTitle() {
       <div class="title-ladder">
         <div class="ladder-head">
           <h2>18週間の栄光ロード</h2>
-          <span>各レース週は出走レースを自分で選択。2歳GIやダート戦も含め、新馬戦から凱旋門賞まで。</span>
+          <span>芝は凱旋門賞、ダートはドバイワールドカップへ。路線ごとの予選GIと海外決戦。</span>
         </div>
         <div class="ladder-grid">${ladder}</div>
       </div>
@@ -405,17 +439,62 @@ function renderTitle() {
       <div class="title-features">
         <div class="feature-card">
           <span class="feature-icon">${ICON.hill}</span>
-          <div><h3>生産</h3><p>実在の種牡馬と繁殖牝馬を自分で選び、愛馬を生産。能力・脚質・毛色を受け継ぐ。</p></div>
+          <div><h3>生産</h3><p>選んだ路線に合う実在の種牡馬と繁殖牝馬から愛馬を生産。ダート路線ではダート適性馬だけが候補に。</p></div>
         </div>
         <div class="feature-card">
           <span class="feature-icon">${ICON.flag}</span>
-          <div><h3>選ぶ</h3><p>調教は自動でおまかせ。出るレースだけは自分で選び、18週間を歩む。</p></div>
+          <div><h3>選ぶ</h3><p>芝かダートかを選択。調教は自動でおまかせ、出るレースだけは自分で選び18週間を歩む。</p></div>
         </div>
         <div class="feature-card">
           <span class="feature-icon">${ICON.trophy}</span>
-          <div><h3>頂点へ</h3><p>蒼穹グランプリ制覇で凱旋門賞へ。最後は自らの手で愛馬を押し上げろ。</p></div>
+          <div><h3>頂点へ</h3><p>WEEK 16 の予選GI制覇で海外決戦へ招待。WEEK 18 は自らの手で愛馬を押し上げろ。</p></div>
         </div>
       </div>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Career route selection (turf / dirt)
+// ---------------------------------------------------------------------------
+function routeCardHTML(route, badge) {
+  const isDirt = route.id === 'ダート';
+  return `
+  <button type="button" class="route-card route-card--${isDirt ? 'dirt' : 'turf'}" data-action="select-route" data-route="${esc(route.id)}">
+    <span class="route-card-top">
+      <span class="route-en">${esc(route.en)} ROUTE</span>
+      <span class="route-surface-badge${isDirt ? ' is-dirt' : ''}">${esc(route.label)}</span>
+    </span>
+    <span class="route-emblem" aria-hidden="true">${badge}</span>
+    <span class="route-title">${esc(route.courseName)}で挑む</span>
+    <span class="route-goal"><small>WEEK 18 最終目標</small><b>${esc(route.finalName)}</b><i>${esc(route.finalNameEn)}</i></span>
+    <span class="route-steps">
+      <span><em>WEEK 16</em>${esc(route.qualifierName)}（GI）を制覇</span>
+      <span><em>WEEK 17</em>自動調整で最終決戦へ</span>
+      <span><em>WEEK 18</em>${esc(route.venue)} ／ ${esc(route.courseName)}</span>
+    </span>
+    <span class="route-breeding"><b>配合候補：</b>${isDirt ? 'ダート適性の実在種牡馬・繁殖牝馬のみ' : '芝適性の実在種牡馬・繁殖牝馬'}</span>
+    <span class="route-cta">この路線ではじめる ${ICON.arrow}</span>
+  </button>`;
+}
+
+function renderRoute() {
+  const turf = getRouteInfo('芝');
+  const dirt = getRouteInfo('ダート');
+  return `
+  <div class="screen screen--paper route-screen">
+    <div class="container">
+      <button type="button" class="back-link" data-action="go-title">← タイトルへ戻る</button>
+      <div class="section-head route-head">
+        <p class="eyebrow">NEW CAREER ／ CHOOSE YOUR SURFACE</p>
+        <h2>どちらの舞台を目指しますか？</h2>
+        <p>キャリア開始時に<b>芝</b>か<b>ダート</b>を選択します。選んだ路線によって、配合候補の実在馬、出走できるレース、WEEK 18 の最終目標が決まります。</p>
+      </div>
+      <div class="route-grid">
+        ${routeCardHTML(turf, ICON.trophy)}
+        ${routeCardHTML(dirt, ICON.flag)}
+      </div>
+      <p class="route-footnote">※ 路線はキャリア開始後に変更できません。生産画面の「路線を変更」から選び直せます。レース・騎手・団体はフィクション、配合候補の実在馬名は事実情報です。</p>
     </div>
   </div>`;
 }
@@ -457,15 +536,19 @@ function startTitleAnimation() {
 // ---------------------------------------------------------------------------
 function parentCardHTML(p, sex, selected, action) {
   const coat = COAT_META[p.coat] || COAT_META[0];
+  const isDirt = p.surface === 'ダート';
   return `
-  <button type="button" class="parent-card${selected ? ' is-selected' : ''}" data-action="${action}" data-id="${esc(p.id)}" aria-pressed="${selected}">
+  <button type="button" class="parent-card${selected ? ' is-selected' : ''}${isDirt ? ' is-dirt' : ''}" data-action="${action}" data-id="${esc(p.id)}" aria-pressed="${selected}">
     <span class="parent-top">
       <span class="parent-sex parent-sex--${sex === '牡' ? 'male' : 'female'}">${sex}</span>
       <span class="parent-name-wrap">
         <strong>${esc(p.name)}</strong>
         <small>${esc(p.nameEn)} ／ ${p.born}年 ／ <i class="coat-dot coat-dot--sm" style="background:${coat.color}"></i>${esc(coat.name)}</small>
       </span>
-      ${styleTag(p.style)}
+      <span class="parent-badges">
+        <span class="parent-surface${isDirt ? ' is-dirt' : ''}">${esc(p.surface)}</span>
+        ${styleTag(p.style)}
+      </span>
     </span>
     <span class="parent-note">${esc(p.note)}</span>
     <span class="parent-stats">
@@ -482,23 +565,24 @@ function foalStatsHTML(stats) {
 }
 
 function breedingPreviewHTML() {
+  const route = selectedRoute();
   const { sire, dam, foal } = currentFoal();
   if (!foal) {
     const picked = [];
     if (sire) picked.push(`父：${esc(sire.name)}`);
     if (dam) picked.push(`母：${esc(dam.name)}`);
     return `
-    <p class="eyebrow">FOAL PREVIEW</p>
+    <p class="eyebrow">FOAL PREVIEW ／ ${esc(route.en)} ROUTE</p>
     <div class="preview-empty">
       <span class="preview-empty-mark">仔</span>
-      <strong>配合相手を選んでください</strong>
-      <p>実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選ぶと、生まれる仔の初期能力・脚質・毛色・素質が表示されます。</p>
+      <strong>${esc(route.label)}路線の配合相手を選んでください</strong>
+      <p>${route.id === 'ダート' ? 'ダート適性の実在種牡馬（牡馬）と繁殖牝馬（牝馬）' : '実在の芝種牡馬（牡馬）と繁殖牝馬（牝馬）'}を1頭ずつ選ぶと、生まれる仔の初期能力・脚質・毛色・素質が表示されます。</p>
     </div>
     ${picked.length ? `<div class="preview-picked">${picked.map((t) => `<span class="preview-chip">${t}</span>`).join('')}</div>` : ''}`;
   }
   const prominent = [...STAT_META].sort((a, b) => foal.stats[b.key] - foal.stats[a.key])[0];
   return `
-    <p class="eyebrow">FOAL PREVIEW</p>
+    <p class="eyebrow">FOAL PREVIEW ／ ${esc(route.en)} ROUTE</p>
     <div class="preview-top">
       <div class="preview-silk preview-silk--foal"><span style="background:${COAT_META[foal.coat].color}"></span></div>
       <div>
@@ -517,39 +601,46 @@ function breedingPreviewHTML() {
       <span>成長補正 <b>×${foal.potential.toFixed(2)}</b></span>
       <span>得意 <b>${esc(prominent.label)}</b></span>
     </div>
-    <p class="preview-note">父：${esc(sire.name)}（${sire.born}年・牡馬）<br>母：${esc(dam.name)}（${dam.born}年・牝馬）<br>配合を決めると、馬名と勝負服を登録できます。</p>`;
+    <p class="preview-note">父：${esc(sire.name)}（${sire.born}年・牡馬）<br>母：${esc(dam.name)}（${dam.born}年・牝馬）<br>${esc(route.goalText)}</p>`;
 }
 
 function renderBreeding() {
+  const route = selectedRoute();
   const b = ensureBreeding();
   const { foal } = currentFoal();
-  const sireCards = BREEDING_SIRES.map((p) => parentCardHTML(p, '牡', b.sireId === p.id, 'select-sire')).join('');
-  const damCards = BREEDING_DAMS.map((p) => parentCardHTML(p, '牝', b.damId === p.id, 'select-dam')).join('');
+  const sires = getSiresForSurface(route.id);
+  const dams = getDamsForSurface(route.id);
+  const sireCards = sires.map((p) => parentCardHTML(p, '牡', b.sireId === p.id, 'select-sire')).join('');
+  const damCards = dams.map((p) => parentCardHTML(p, '牝', b.damId === p.id, 'select-dam')).join('');
   const sire = b.sireId ? getSireById(b.sireId) : null;
   const dam = b.damId ? getDamById(b.damId) : null;
+  const isDirt = route.id === 'ダート';
 
   return `
   <div class="screen screen--paper">
     <div class="container">
-      <button type="button" class="back-link" data-action="go-title">← タイトルへ戻る</button>
+      <div class="breeding-nav">
+        <button type="button" class="back-link" data-action="go-title">← タイトルへ戻る</button>
+        <button type="button" class="route-change-btn" data-action="go-route">路線を変更 <b>${esc(route.label)}コース</b> →</button>
+      </div>
       <div class="section-head">
-        <p class="eyebrow">PRODUCTION ／ BREEDING</p>
-        <h2>愛馬を生産する</h2>
-        <p>実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を自分で1頭ずつ選びます。初期能力・脚質・毛色・素質は両親から受け継がれます。</p>
+        <p class="eyebrow">PRODUCTION ／ BREEDING ・ ${esc(route.en)} ROUTE</p>
+        <h2>愛馬を生産する <span class="route-pill${isDirt ? ' is-dirt' : ''}">${esc(route.label)}路線</span></h2>
+        <p>${isDirt ? 'ダート路線に適した実在の種牡馬（牡馬）と繁殖牝馬（牝馬）だけが候補に並びます。' : '芝路線の実在種牡馬（牡馬）と繁殖牝馬（牝馬）から選びます。'}初期能力・脚質・毛色・素質は両親から受け継がれます。目標は<b>${esc(route.qualifierName)}</b>制覇、そして<b>${esc(route.finalName)}</b>です。</p>
       </div>
       <div class="naming-grid">
         <div class="panel breeding-panel">
           <div class="parent-block">
             <div class="parent-block-head">
-              <span class="field-label">種牡馬 <small>牡馬から1頭選択</small></span>
-              <span class="parent-selected">${sire ? `選択中：<b>${esc(sire.name)}</b>` : '未選択'}</span>
+              <span class="field-label">種牡馬 <small>${esc(route.label)}適性・牡馬から1頭選択</small></span>
+              <span class="parent-selected">${sire ? `選択中：<b>${esc(sire.name)}</b>` : `${sires.length}頭から選択`}</span>
             </div>
             <div class="parent-grid">${sireCards}</div>
           </div>
           <div class="parent-block">
             <div class="parent-block-head">
-              <span class="field-label">繁殖牝馬 <small>牝馬から1頭選択</small></span>
-              <span class="parent-selected">${dam ? `選択中：<b>${esc(dam.name)}</b>` : '未選択'}</span>
+              <span class="field-label">繁殖牝馬 <small>${esc(route.label)}適性・牝馬から1頭選択</small></span>
+              <span class="parent-selected">${dam ? `選択中：<b>${esc(dam.name)}</b>` : `${dams.length}頭から選択`}</span>
             </div>
             <div class="parent-grid">${damCards}</div>
           </div>
@@ -557,7 +648,7 @@ function renderBreeding() {
         <aside class="naming-preview">
           <div class="preview-card" id="breeding-preview">${breedingPreviewHTML()}</div>
           <button type="button" class="btn btn-gold btn-lg btn-block" data-action="breed-confirm" ${foal ? '' : 'disabled'}>この配合で生産する ${ICON.arrow}</button>
-          <p class="goal-note">※ 実在馬名は配合選択のために使用しています。生まれた仔の能力はゲーム用に調整されたものです。</p>
+          <p class="goal-note">※ 実在馬名は配合選択のために使用しています。生まれた仔の能力はゲーム用に調整されたものです。<br>${esc(route.goalText)}</p>
         </aside>
       </div>
     </div>
@@ -574,19 +665,21 @@ function ensureNaming() {
 
 function previewHorseHTML() {
   const n = ensureNaming();
+  const route = selectedRoute();
   const { sire, dam, foal } = currentFoal();
   const silks = getSilkById(n.silkId);
   if (!foal) {
     return `<p class="eyebrow">ENTRY CARD</p><p class="preview-note">配合情報がありません。生産画面へ戻ってください。</p>`;
   }
   return `
-    <p class="eyebrow">ENTRY CARD</p>
+    <p class="eyebrow">ENTRY CARD ／ ${esc(route.en)} ROUTE</p>
     <div class="preview-top">
       <div class="preview-silk">${silkSVG(silks)}</div>
       <div>
         <div class="preview-name" id="preview-name">${esc(n.name.trim() || '（馬名未入力）')}</div>
         <div class="preview-meta">
-          <span class="preview-chip">3歳 牡馬</span>
+          <span class="preview-chip">2歳 牡馬</span>
+          <span class="preview-chip preview-chip--route${route.id === 'ダート' ? ' is-dirt' : ''}">${esc(route.label)}路線</span>
           <span class="preview-chip">${esc(foal.style)}</span>
           <span class="preview-chip">${esc(silks.name)}</span>
           <span class="preview-chip">${esc(COAT_META[foal.coat].name)}</span>
@@ -597,11 +690,12 @@ function previewHorseHTML() {
     <div class="preview-lineage"><span>父</span><b>${esc(sire.name)}</b><i>×</i><span>母</span><b>${esc(dam.name)}</b></div>
     <p class="preview-desc" id="preview-desc">${esc(STYLE_DESC[foal.style])}</p>
     <div class="preview-stats" id="preview-stats">${foalStatsHTML(foal.stats)}</div>
-    <p class="preview-note">デビューは WEEK 3 のレース週。それまでの調教は自動で行われます。出るレースは自分で選びましょう。騎手は藤原 翔が手綱を取ります。</p>`;
+    <p class="preview-note">デビューは WEEK 3 のレース週。それまでの調教は自動で行われます。出るレースは自分で選びましょう。<br>目標：${esc(route.goalText)}<br>騎手は藤原 翔が手綱を取ります。</p>`;
 }
 
 function renderNaming() {
   const n = ensureNaming();
+  const route = selectedRoute();
   const { sire, dam, foal } = currentFoal();
   const silks = PLAYER_SILKS.map((s) => `
     <button type="button" class="silk-option${n.silkId === s.id ? ' is-selected' : ''}" data-action="select-silk" data-value="${s.id}" aria-pressed="${n.silkId === s.id}">
@@ -622,9 +716,9 @@ function renderNaming() {
     <div class="container">
       <button type="button" class="back-link" data-action="go-breeding">← 配合を選び直す</button>
       <div class="section-head">
-        <p class="eyebrow">NEW CAREER ／ REGISTER</p>
+        <p class="eyebrow">NEW CAREER ／ REGISTER ・ ${esc(route.en)} ROUTE</p>
         <h2>愛馬を登録する</h2>
-        <p>馬名と勝負服を決めて、18週間のキャリアを始めましょう。能力・脚質・毛色は生産した時点で決まっています。</p>
+        <p>馬名と勝負服を決めて、18週間のキャリアを始めましょう。能力・脚質・毛色は生産した時点で決まっています。目標は<b>${esc(route.qualifierName)}</b>制覇、そして<b>${esc(route.finalName)}</b>です。</p>
       </div>
       <div class="naming-grid">
         <div class="panel">
@@ -645,7 +739,7 @@ function renderNaming() {
           </div>
 
           <div class="naming-actions">
-            <p>調教は自動。レース週に出走するレースだけを自分で選びます。</p>
+            <p>調教は自動。レース週に出走するレースだけを自分で選びます。（${esc(route.label)}路線）</p>
             <button type="button" class="btn btn-gold btn-lg" data-action="start-career">この馬でキャリアを始める</button>
           </div>
         </div>
@@ -668,25 +762,27 @@ function fmtNum(v) {
 }
 
 function weekRailHTML() {
+  const route = stateRoute();
   const cells = [];
   for (let w = 1; w <= CAREER_WEEKS; w++) {
-    const race = getRaceByWeek(w);
+    const race = getRaceByWeek(w, route.id);
     const res = weekResult(w);
     const done = w < state.week || (state.finished && w === state.week);
     const current = w === state.week && !state.finished;
-    const arcLocked = race && race.id === 'arc' && !state.arcInvited && !res;
+    const finalLocked = race && race.invitationOnly && !isFinalInvited() && !res;
     const classes = ['week-cell'];
     if (race) classes.push('is-race', `grade-${race.gradeKey}`);
     if (done) classes.push('is-done');
     if (current) classes.push('is-current');
-    if (arcLocked) classes.push('is-locked');
+    if (finalLocked) classes.push('is-locked');
     let tag = '';
     if (race) {
       if (res) tag = `${res.pos}着`;
-      else if (arcLocked) tag = '招待制';
-      else tag = race.id === 'arc' ? '凱旋門' : GRADE_SHORT[race.gradeKey];
+      else if (finalLocked) tag = '招待制';
+      else if (race.id === route.finalId) tag = route.finalShort;
+      else tag = GRADE_SHORT[race.gradeKey];
     }
-    const title = race ? `WEEK ${w}：${race.name}（${race.grade}）${res ? ` → ${res.pos}着` : arcLocked ? '／招待制' : ''}` : `WEEK ${w}：調教週`;
+    const title = race ? `WEEK ${w}：${race.name}（${race.grade}）${res ? ` → ${res.pos}着` : finalLocked ? '／招待制' : ''}` : `WEEK ${w}：調教週`;
     cells.push(`<div class="${classes.join(' ')}" title="${esc(title)}"><span class="week-num">${w}</span><span class="week-tag">${esc(tag)}</span></div>`);
   }
   return `<div class="week-rail-wrap" aria-label="18週間のスケジュール"><div class="week-rail">${cells.join('')}</div></div>`;
@@ -756,6 +852,7 @@ function horseCardHTML(preview) {
 }
 
 function nextRaceCardHTML() {
+  const route = stateRoute();
   const race = getUpcomingRace(state, state.week);
   if (!race) {
     return `<section class="next-race"><div class="nr-top"><span class="nr-label">NEXT RACE</span></div><p class="nr-empty">予定されたレースはありません。キャリアの幕が閉じようとしています。</p></section>`;
@@ -763,8 +860,8 @@ function nextRaceCardHTML() {
   const diff = race.week - state.week;
   const when = diff <= 0 ? '今週' : diff === 1 ? '来週' : `あと ${diff} 週`;
   let note = '';
-  if (race.id === 'grand-prix') note = '優勝で凱旋門賞へ招待';
-  if (race.id === 'arc') note = 'フランス・ロンシャン競馬場';
+  if (race.id === route.qualifierId) note = `優勝で${route.finalName}へ招待`;
+  if (race.id === route.finalId) note = route.venue;
   return `
   <section class="next-race" aria-label="次のレース">
     <div class="nr-top"><span class="nr-label">NEXT RACE</span><span class="nr-when">WEEK ${race.week} ・ ${when}</span></div>
@@ -845,13 +942,15 @@ function autoTrainingPanelHTML(final = false) {
 }
 
 function raceSelectPanelHTML() {
+  const route = stateRoute();
   const races = getAvailableRaces(state, state.week);
-  const isArcWeek = state.week === CAREER_WEEKS;
+  const isFinalWeek = state.week === CAREER_WEEKS;
   const cards = races.map((race) => {
     const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
+    const isFinal = race.id === route.finalId;
     let note = '';
-    if (race.id === 'grand-prix') note = '優勝すれば凱旋門賞（WEEK 18）へ招待';
-    if (race.id === 'arc') note = '招待制 ／ あなたが手綱を取り、SPACE・PUSHで仕掛ける';
+    if (race.id === route.qualifierId) note = `優勝すれば${route.finalName}（WEEK 18）へ招待`;
+    if (isFinal) note = '招待制 ／ あなたが手綱を取り、SPACE・PUSHで仕掛ける';
     return `<article class="race-option grade-${race.gradeKey}${isDirtRace(race) ? ' is-dirt' : ''}">
       <div class="ro-top">${gradeBadge(race)}<span class="ro-no">${esc(race.no)}</span><span class="ro-week">WEEK ${race.week}</span></div>
       <h3 class="ro-name">${esc(race.name)}</h3>
@@ -861,22 +960,22 @@ function raceSelectPanelHTML() {
         <span>${raceSurface(race)} ${race.distance}m</span><span>${race.age}歳</span><span>${esc(race.course)}</span><span>${esc(race.weather)}・${esc(race.going)}</span><span>1着 ${esc(formatMoney(firstPrize))}</span>
       </div>
       <p class="ro-desc">${esc(race.description)}</p>
-      ${note ? `<div class="ro-note">${race.id === 'arc' ? ICON.invite : ICON.trophy}<span>${esc(note)}</span></div>` : ''}
+      ${note ? `<div class="ro-note">${isFinal ? ICON.invite : ICON.trophy}<span>${esc(note)}</span></div>` : ''}
       <button type="button" class="btn btn-gold" data-action="select-race" data-id="${esc(race.id)}">このレースに出走 ${ICON.arrow}</button>
     </article>`;
   }).join('');
-  const skipLabel = isArcWeek ? '招待を辞退してキャリアを終える' : '今週は見送る（自動調教）';
-  const skipNote = isArcWeek
-    ? '凱旋門賞を辞退すると、18週間のキャリアはそこで幕を閉じます。'
+  const skipLabel = isFinalWeek ? '招待を辞退してキャリアを終える' : '今週は見送る（自動調教）';
+  const skipNote = isFinalWeek
+    ? `${route.finalName}を辞退すると、18週間のキャリアはそこで幕を閉じます。`
     : '出走しない場合は、その週も自動調教を行って翌週へ進みます。';
   return `
   <section class="panel race-select-panel" aria-label="出走レース選択">
     <div class="panel-head">
       <div>
-        <p class="eyebrow">RACE WEEK</p>
+        <p class="eyebrow">RACE WEEK ／ ${esc(route.en)} ROUTE</p>
         <h2>出走レースを選ぶ <span>WEEK ${state.week}</span></h2>
       </div>
-      <p class="panel-note">出るレースは自分で選択。${isArcWeek ? '凱旋門賞は招待制です。' : '見送って調教に専念することもできます。'}</p>
+      <p class="panel-note">出るレースは自分で選択。${isFinalWeek ? `${route.finalName}は招待制です。` : '見送って調教に専念することもできます。'}</p>
     </div>
     <div class="race-options">${cards}</div>
     <div class="race-skip-row">
@@ -886,17 +985,23 @@ function raceSelectPanelHTML() {
   </section>`;
 }
 
-function arcBannerHTML() {
-  return `<div class="arc-banner"><span class="tricolor-mini" aria-hidden="true"><i></i><i></i><i></i></span><span><b>来週は凱旋門賞（GI）。</b>フランス・ロンシャン競馬場 芝2400m。今週は体調を整え、万全の状態で本番へ挑みましょう。</span></div>`;
+function finalBannerHTML(route) {
+  const race = getRaceById(route.finalId);
+  const isDirt = route.id === 'ダート';
+  const flag = isDirt
+    ? '<span class="uae-flag-mini" aria-hidden="true"><i></i><i></i><i></i></span>'
+    : '<span class="tricolor-mini" aria-hidden="true"><i></i><i></i><i></i></span>';
+  return `<div class="arc-banner${isDirt ? ' is-dubai' : ''}">${flag}<span><b>来週は${esc(route.finalName)}（GI）。</b>${esc(route.venue)} ${raceSurface(race)}${race ? race.distance : ''}m。今週は体調を整え、万全の状態で本番へ挑みましょう。</span></div>`;
 }
 
 function renderStable() {
   if (!state) { ui.screen = 'title'; return renderTitle(); }
   if (state.finished) { ui.screen = 'ending'; return renderEnding(); }
+  const route = stateRoute();
   const races = getAvailableRaces(state, state.week);
   const isRaceWeek = races.length > 0;
   const isFinalWeek = state.week >= CAREER_WEEKS;
-  const arcPending = state.week === 17 && state.arcInvited;
+  const finalPending = state.week === 17 && isFinalInvited();
   let main;
   if (isRaceWeek) main = raceSelectPanelHTML();
   else if (isFinalWeek) main = autoTrainingPanelHTML(true);
@@ -908,11 +1013,11 @@ function renderStable() {
     <div class="container stable-screen">
       ${weekRailHTML()}
       <div class="stable-grid">
-        <div class="stable-main">${arcPending ? arcBannerHTML() : ''}${main}</div>
+        <div class="stable-main">${finalPending ? finalBannerHTML(route) : ''}${main}</div>
         <aside class="stable-side">
           ${horseCardHTML(preview)}
           ${nextRaceCardHTML()}
-          <p class="goal-note">${esc(GOAL_TEXT)}<br>調教は自動。レース週は出走レースを自分で選びます。進行状況は自動保存されます。</p>
+          <p class="goal-note">${esc(route.goalText)}<br>調教は自動。レース週は出走レースを自分で選びます。進行状況は自動保存されます。</p>
         </aside>
       </div>
     </div>
@@ -923,8 +1028,9 @@ function renderStable() {
 // Race day (paddock: field, odds, pace forecast)
 // ---------------------------------------------------------------------------
 function renderRaceDay() {
-  const race = getRaceById(ui.selectedRaceId) || getRaceByWeek(state.week);
-  if (!race || (race.id === 'arc' && !state.arcInvited)) {
+  const route = stateRoute();
+  const race = getRaceById(ui.selectedRaceId) || getRaceByWeek(state.week, route.id);
+  if (!race || race.surface !== route.id || (race.invitationOnly && !isFinalInvited())) {
     ui.screen = 'stable';
     return renderStable();
   }
@@ -966,10 +1072,11 @@ function renderRaceDay() {
   </div>`;
 
   const fi = formInfo(state.energy, state.condition);
-  const isArc = race.id === 'arc';
-  const note = race.id === 'grand-prix'
-    ? `<div class="rh-note">${ICON.trophy}<span>優勝すれば、凱旋門賞（GI・WEEK 18）への招待状が届きます。</span></div>`
-    : isArc
+  const isFinal = race.id === route.finalId;
+  const isQualifier = race.id === route.qualifierId;
+  const note = isQualifier
+    ? `<div class="rh-note">${ICON.trophy}<span>優勝すれば、${esc(route.finalName)}（GI・WEEK 18）への招待状が届きます。</span></div>`
+    : isFinal
       ? `<div class="rh-note">${ICON.invite}<span>招待制 ／ SPACE または PUSH 長押しで仕掛け、スタミナを管理して押し切れ。</span></div>`
       : '';
 
@@ -1043,9 +1150,9 @@ function renderRaceDay() {
           </section>
 
           <section class="panel race-cta">
-            <button type="button" class="btn btn-gold btn-lg" data-action="start-race">${isArc ? '凱旋門賞 発走' : 'レース開始'} ${ICON.arrow}</button>
+            <button type="button" class="btn btn-gold btn-lg" data-action="start-race">${isFinal ? `${esc(route.finalName)} 発走` : 'レース開始'} ${ICON.arrow}</button>
             <button type="button" class="btn btn-outline" data-action="back-stable">出走を取りやめる</button>
-            <p class="cta-note">${isArc ? '発走後、SPACEキーまたは画面のPUSHボタンを長押しして仕掛けます。早すぎる仕掛けはスタミナを大きく消耗します。' : 'レースは自動で進行します。速度切替とスキップが可能です。'}</p>
+            <p class="cta-note">${isFinal ? '発走後、SPACEキーまたは画面のPUSHボタンを長押しして仕掛けます。早すぎる仕掛けはスタミナを大きく消耗します。' : 'レースは自動で進行します。速度切替とスキップが可能です。'}</p>
           </section>
         </aside>
       </div>
@@ -1054,18 +1161,18 @@ function renderRaceDay() {
 }
 
 // ---------------------------------------------------------------------------
-// Race view (canvas race + interactive Arc de Triomphe)
+// Race view (canvas race + interactive overseas finals)
 // ---------------------------------------------------------------------------
 const RACE_TAU_PER_SEC = 1 / 34;
 
-function arcConsoleHTML() {
+function arcConsoleHTML(race) {
   return `
   <div class="arc-console" id="arc-console" data-zone="wait">
     <div class="arc-meter-wrap">
       <div class="arc-meter-head">
         <span>スタミナ</span>
         <b id="arc-stamina-text">100 / 100</b>
-        <span class="arc-remaining" id="arc-remaining">残り 2400m</span>
+        <span class="arc-remaining" id="arc-remaining">残り ${race ? race.distance : 2400}m</span>
       </div>
       <div class="arc-meter"><i id="arc-stamina-fill" style="width:100%"></i></div>
       <div class="arc-progress"><i id="arc-progress-fill" style="width:0%"></i></div>
@@ -1094,8 +1201,8 @@ function renderRaceView() {
     return renderStable();
   }
   const race = run.race;
-  const isArc = race.id === 'arc';
-  const controls = isArc
+  const interactive = isFinalRace(race);
+  const controls = interactive
     ? `<span class="rv-ctrl is-active">SPACE ／ PUSH</span>`
     : `<button type="button" class="rv-ctrl" data-action="race-speed" data-speed="1">1×</button>
        <button type="button" class="rv-ctrl is-active" data-action="race-speed" data-speed="2">2×</button>
@@ -1123,17 +1230,18 @@ function renderRaceView() {
           <span class="rv-call-text" id="rv-call-text">ゲート入り完了。発走を待っています。</span>
         </div>
       </div>
-      ${isArc ? arcConsoleHTML() : ''}
-      <p class="rv-hint">${isArc ? 'SPACEキー、またはPUSHボタンを長押しして仕掛けます。残り600〜900m（進捗60〜70%付近）が勝負所。' : 'レースは自動で進行します。右上の速度切替／スキップで観戦できます。'}</p>
+      ${interactive ? arcConsoleHTML(race) : ''}
+      <p class="rv-hint">${interactive ? 'SPACEキー、またはPUSHボタンを長押しして仕掛けます。残り600〜900m（進捗60〜70%付近）が勝負所。' : 'レースは自動で進行します。右上の速度切替／スキップで観戦できます。'}</p>
     </div>
   </div>`;
 }
 
 function prepareRace() {
   if (!state || state.finished) return false;
-  const race = getRaceById(ui.selectedRaceId) || getRaceByWeek(state.week);
-  if (!race) return false;
-  if (race.id === 'arc' && !state.arcInvited) return false;
+  const route = stateRoute();
+  const race = getRaceById(ui.selectedRaceId) || getRaceByWeek(state.week, route.id);
+  if (!race || race.surface !== route.id) return false;
+  if (race.invitationOnly && !isFinalInvited()) return false;
   const field = buildField(race);
   const ctx = buildRaceContext(race, field);
   const simSeed = hashString(`${state.seed}:${race.id}:${state.week}`);
@@ -1156,7 +1264,7 @@ function prepareRace() {
     lastPos: null,
     lastBoardHTML: '',
     boardTimer: 0,
-    live: race.id === 'arc' ? createArcLive(sim, playerIdx, state.stats) : null,
+    live: isFinalRace(race) ? createArcLive(sim, playerIdx, state.stats) : null,
     fanfareTimer: 0,
     holdingKey: false,
     holdingPointer: false,
@@ -1285,7 +1393,7 @@ function stepRace(run, dt) {
 
   if (run.phase === 'running') {
     run.elapsed += dt;
-    if (run.race.id === 'arc' && run.live) {
+    if (run.live) {
       const holding = run.holdingKey || run.holdingPointer;
       run.live.step(dt, holding);
       run.tau = run.live.tau;
@@ -1316,7 +1424,7 @@ function stepRace(run, dt) {
   if (run.phase === 'finished') {
     run.finishTimer += dt;
     run.finishDelay -= dt;
-    if (run.race.id === 'arc') {
+    if (run.live) {
       run.tau = Math.min(run.sim.maxFinish + 0.04, run.tau + dt * RACE_TAU_PER_SEC * 1.4);
     } else {
       run.tau = Math.min(run.sim.maxFinish + 0.08, run.tau + dt * RACE_TAU_PER_SEC * run.speed);
@@ -1340,7 +1448,7 @@ function renderRaceFrame(run, dt) {
     gallopTime: run.elapsed * 0.55 + run.tau * 1.0,
     finishTimer: run.phase === 'finished' ? run.finishTimer : 0,
   };
-  if (run.race.id === 'arc' && run.live) {
+  if (run.live) {
     view.progressOf = (i, tau) => (i === run.playerIdx ? run.live.progress : progressAt(run.sim, i, tau));
     view.finishOf = (i) => (i === run.playerIdx ? (run.live.finished ? run.live.finishTau : Infinity) : run.sim.finish[i]);
   }
@@ -1349,7 +1457,7 @@ function renderRaceFrame(run, dt) {
 
 function computeRaceResult(run) {
   let order, times, last3f, margins, photoFinish;
-  if (run.race.id === 'arc' && run.live) {
+  if (run.live) {
     ({ order, times, last3f, margins, photoFinish } = buildArcLiveResult(run.sim, run.live, run.playerIdx));
   } else {
     ({ order, times, last3f, margins, photoFinish } = run.sim);
@@ -1417,7 +1525,7 @@ function updateRaceHud(run, dt) {
   if (finished) {
     order = run.result.order;
     gaps = null;
-  } else if (run.race.id === 'arc' && run.live) {
+  } else if (run.live) {
     ({ order, gaps } = arcOrderAndGaps(run));
   } else {
     order = orderAtTau(run.sim, run.tau);
@@ -1445,7 +1553,7 @@ function updateRaceHud(run, dt) {
     const photo = document.getElementById('rv-photo');
     if (photo) photo.classList.add('is-show');
   }
-  if (run.race.id === 'arc' && run.live) updateArcHud(run);
+  if (run.live) updateArcHud(run);
 }
 
 function updateBoard(run, order, gaps, finished) {
@@ -1558,6 +1666,7 @@ function updateArcHud(run) {
 
 function finishRace(run) {
   const race = run.race;
+  const route = stateRoute();
   const result = run.result || computeRaceResult(run);
   const pos = result.pos;
   const rewards = grantRaceRewards(state, race, pos);
@@ -1580,7 +1689,7 @@ function finishRace(run) {
     photoFinish: result.photoFinish,
     rows: result.rows,
     rewards,
-    arc: race.id === 'arc' && run.live ? {
+    final: run.live ? {
       exhausted: run.live.exhausted,
       earlyWaste: run.live.earlyWaste,
       heldTime: run.live.heldTime,
@@ -1592,14 +1701,16 @@ function finishRace(run) {
   if (pos === 1 && race.gradeKey === 'g1' && !state.titles.includes(race.id)) {
     state.titles.push(race.id);
   }
-  if (race.id === 'grand-prix' && pos === 1) {
+  if (race.id === route.qualifierId && pos === 1) {
+    state.finalInvited = true;
     state.arcInvited = true;
-    state.g1Result = { pos, time: entry.time };
-    if (!state.titles.includes('grand-prix')) state.titles.push('grand-prix');
+    state.g1Result = { raceId: race.id, pos, time: entry.time };
+    if (!state.titles.includes(race.id)) state.titles.push(race.id);
   }
-  if (race.id === 'arc') {
-    state.arcResult = { pos, time: entry.time };
-    if (pos === 1 && !state.titles.includes('arc')) state.titles.push('arc');
+  if (race.id === route.finalId) {
+    state.finalResult = { raceId: race.id, pos, time: entry.time };
+    state.arcResult = state.finalResult;
+    if (pos === 1 && !state.titles.includes(race.id)) state.titles.push(race.id);
   }
   if (race.week >= CAREER_WEEKS) {
     state.finished = true;
@@ -1624,14 +1735,17 @@ function finishRace(run) {
 function renderResult() {
   const res = ui.result;
   if (!res) { ui.screen = 'stable'; return renderStable(); }
+  const route = stateRoute();
   const race = res.race || getRaceById(res.raceId);
   const pos = res.pos;
   const isWin = pos === 1;
+  const isFinal = race.id === route.finalId;
+  const isQualifier = race.id === route.qualifierId;
   const heroCls = isWin ? 'is-win' : pos <= 3 ? 'is-place' : 'is-loss';
   const playerRow = res.rows.find((r) => r.isPlayer) || res.rows[res.rows.length - 1];
-  const kicker = `WEEK ${race.week} ／ ${race.gradeKey === 'arc' ? "PRIX DE L'ARC DE TRIOMPHE" : race.nameEn}`;
+  const kicker = `WEEK ${race.week} ／ ${isFinal ? route.finalNameEn : race.nameEn}`;
   const title = isWin
-    ? (race.id === 'arc' ? '世界の頂点に立つ' : race.id === 'grand-prix' ? '蒼穹の頂点へ' : '勝利を掴む')
+    ? (isFinal ? '世界の頂点に立つ' : isQualifier ? (route.id === 'ダート' ? '砂の頂点へ' : '蒼穹の頂点へ') : '勝利を掴む')
     : pos <= 3 ? '掲示板を確保' : '次へ向けて';
   const podium = res.rows.slice(0, 3).map((row) => `
     <div class="podium-card${row.isPlayer ? ' is-player' : ''}">
@@ -1665,27 +1779,32 @@ function renderResult() {
 
   let actions = '';
   let inviteCallout = '';
-  if (race.id === 'grand-prix' && isWin) {
+  if (isQualifier && isWin) {
+    const finalRace = getRaceById(route.finalId);
+    const flag = route.id === 'ダート'
+      ? '<div class="uae-flag" aria-hidden="true"><i></i><i></i><i></i></div>'
+      : '<div class="tricolor" aria-hidden="true"><i></i><i></i><i></i></div>';
     inviteCallout = `
-      <div class="invite-callout">
-        <div class="tricolor" aria-hidden="true"><i></i><i></i><i></i></div>
-        <p class="ic-eyebrow">OFFICIAL INVITATION</p>
-        <h3>凱旋門賞への招待</h3>
-        <p>蒼穹グランプリ制覇おめでとうございます。<b>WEEK 18</b> の凱旋門賞（GI・芝2400m）へ正式に招待します。<b>WEEK 17</b> は自動調整で万全を整えましょう。</p>
+      <div class="invite-callout${route.id === 'ダート' ? ' is-dubai' : ''}">
+        ${flag}
+        <p class="ic-eyebrow">OFFICIAL INVITATION ／ ${esc(route.invitationBy)}</p>
+        <h3>${esc(route.finalName)}への招待</h3>
+        <p>${esc(route.qualifierName)}制覇おめでとうございます。<b>WEEK 18</b> の${esc(route.finalName)}（GI・${raceSurface(finalRace)}${finalRace.distance}m）へ正式に招待します。<b>WEEK 17</b> は自動調整で万全を整えましょう。</p>
       </div>`;
     actions = `
       <button type="button" class="btn btn-gold btn-lg" data-action="go-invite">招待状を読む ${ICON.arrow}</button>
       <button type="button" class="btn btn-outline" data-action="go-stable">WEEK 17 の調整へ進む</button>`;
-  } else if (race.id === 'arc') {
+  } else if (isFinal) {
     actions = `<button type="button" class="btn btn-gold btn-lg" data-action="go-ending">18週間のキャリアを振り返る ${ICON.arrow}</button>`;
   } else {
     actions = `<button type="button" class="btn btn-gold btn-lg" data-action="go-stable">次週へ進む ${ICON.arrow}</button>`;
   }
 
-  const arcExtra = res.arc ? `
+  const live = res.final || res.arc;
+  const arcExtra = live ? `
     <div class="pc-stat-grid" style="margin-top:8px">
-      <div class="pc-stat"><span>スタミナ残量</span><b>${Math.round(res.arc.staminaLeft)}</b></div>
-      <div class="pc-stat"><span>早仕掛け時間</span><b>${res.arc.earlyWaste.toFixed(1)}s</b></div>
+      <div class="pc-stat"><span>スタミナ残量</span><b>${Math.round(live.staminaLeft)}</b></div>
+      <div class="pc-stat"><span>早仕掛け時間</span><b>${live.earlyWaste.toFixed(1)}s</b></div>
     </div>` : '';
 
   return `
@@ -1742,11 +1861,13 @@ function renderResult() {
 }
 
 // ---------------------------------------------------------------------------
-// Invitation screen (week 16 win -> week 18 Arc de Triomphe)
+// Invitation screen (week 16 qualifier win -> week 18 overseas final)
 // ---------------------------------------------------------------------------
 function renderInvite() {
   if (!state) { ui.screen = 'title'; return renderTitle(); }
-  const race = getRaceById('arc');
+  const route = stateRoute();
+  const race = getRaceById(route.finalId);
+  const isDirt = route.id === 'ダート';
   const rivals = race.rivals.map((r) => `
     <div class="ir-rival">
       <span class="silk-box">${silkSVG(r.silks)}</span>
@@ -1757,11 +1878,11 @@ function renderInvite() {
   return `
   <div class="screen screen--dark">
     <div class="container invite-screen">
-      <div class="invite-letter">
-        <p class="invite-eyebrow">OFFICIAL INVITATION ／ PRIX DE L'ARC DE TRIOMPHE</p>
-        <h2 class="invite-title">凱旋門賞への招待</h2>
-        <p class="invite-sub">FRANCE GALOP ／ PARISLONGCHAMP</p>
-        <p class="invite-text">蒼穹グランプリ（GI）を制した<b>${esc(state.horse.name)}</b>陣営へ。<br>貴馬の輝かしい成績を称え、第${race.week}週にフランス・ロンシャン競馬場で行われる<b>凱旋門賞（GI・芝2400m）</b>への出走を正式に招待いたします。</p>
+      <div class="invite-letter${isDirt ? ' is-dubai' : ''}">
+        <p class="invite-eyebrow">OFFICIAL INVITATION ／ ${esc(route.finalNameEn)}</p>
+        <h2 class="invite-title">${esc(route.finalName)}への招待</h2>
+        <p class="invite-sub">${esc(route.venueEn)}</p>
+        <p class="invite-text">${esc(route.qualifierName)}（GI）を制した<b>${esc(state.horse.name)}</b>陣営へ。<br>貴馬の輝かしい成績を称え、第${race.week}週に${esc(route.venue)}で行われる<b>${esc(route.finalName)}（GI・${raceSurface(race)}${race.distance}m）</b>への出走を正式に招待いたします。</p>
         <div class="invite-divider"></div>
         <div class="invite-race">
           ${gradeBadge(race)}
@@ -1771,18 +1892,18 @@ function renderInvite() {
           </div>
         </div>
         <div class="ir-meta">
-          <span>距離<b>芝 ${race.distance}m</b></span>
+          <span>距離<b>${raceSurface(race)} ${race.distance}m</b></span>
           <span>コース<b>${esc(race.course)}</b></span>
           <span>発走<b>${esc(race.postTime)}</b></span>
           <span>1着賞金<b>${esc(formatMoney(firstPrize))}</b></span>
         </div>
         <div class="invite-rivals">
-          <h3>欧州の強豪</h3>
+          <h3>${esc(route.rivalsHeading)}</h3>
           <div class="ir-list">${rivals}</div>
         </div>
         <div class="invite-actions">
           <button type="button" class="btn btn-gold btn-lg" data-action="go-stable">WEEK 17 の調整へ進む ${ICON.arrow}</button>
-          <span class="invite-note">WEEK 17 は自動調整。WEEK 18 に凱旋門賞が待っています。<br>レースでは SPACE ／ PUSH 長押しで仕掛けます。</span>
+          <span class="invite-note">WEEK 17 は自動調整。WEEK 18 に${esc(route.finalName)}が待っています。<br>レースでは SPACE ／ PUSH 長押しで仕掛けます。</span>
         </div>
       </div>
     </div>
@@ -1794,42 +1915,53 @@ function renderInvite() {
 // ---------------------------------------------------------------------------
 function renderEnding() {
   if (!state) { ui.screen = 'title'; return renderTitle(); }
-  const hasG1 = state.titles.includes('grand-prix');
-  const hasArc = state.titles.includes('arc');
-  const hasJuvenile = state.titles.includes('seisou-juvenile');
-  const hasDirtG1 = state.titles.includes('sokyu-dirt');
+  const route = stateRoute();
+  const isDirt = route.id === 'ダート';
+  const won = (id) => state.titles.includes(id) || state.races.some((r) => r.raceId === id && r.pos === 1);
+  const hasQualifier = won(route.qualifierId);
+  const hasFinal = won(route.finalId);
+  const juvenileId = isDirt ? 'seisou-dirt' : 'seisou-juvenile';
+  const hasJuvenile = won(juvenileId);
+  const prepId = isDirt ? 'sokyu-dirt-kinen' : 'sokyu-kinen';
+  const hasPrep = won(prepId);
   const races = state.races.length;
   const wins = state.races.filter((r) => r.pos === 1).length;
   const sireName = state.breeding?.sireName || '—';
   const damName = state.breeding?.damName || '—';
-  const title = hasArc ? '世界の頂点へ' : hasG1 ? '蒼穹の頂点へ' : '18週間の終わり';
-  const sub = hasArc
-    ? `欧州の強豪を退け、${state.horse.name}は凱旋門賞の頂点に立った。父${sireName}、母${damName}の血が、世界の舞台で花開いた。`
-    : hasG1
-      ? `蒼穹グランプリを制した${state.horse.name}。世界の頂点はわずかに届かなかったが、その走りは多くの人々の記憶に刻まれた。`
+  const title = hasFinal
+    ? (isDirt ? '砂漠の頂点へ' : '世界の頂点へ')
+    : hasQualifier
+      ? (isDirt ? '砂の頂点へ' : '蒼穹の頂点へ')
+      : '18週間の終わり';
+  const sub = hasFinal
+    ? (isDirt
+      ? `世界の強豪を砂漠で退け、${state.horse.name}はドバイワールドカップの頂点に立った。父${sireName}、母${damName}の血が、世界の舞台で花開いた。`
+      : `欧州の強豪を退け、${state.horse.name}は凱旋門賞の頂点に立った。父${sireName}、母${damName}の血が、世界の舞台で花開いた。`)
+    : hasQualifier
+      ? `${route.qualifierName}を制した${state.horse.name}。${route.finalName}の頂点はわずかに届かなかったが、その走りは多くの人々の記憶に刻まれた。`
       : `勝利の喜びも悔しさも、すべてが${state.horse.name}を強くした。18週間の歩みは、次の世代へと受け継がれる。`;
   let evalLabel = '健闘';
-  if (hasArc) evalLabel = '世界制覇';
-  else if (hasG1) evalLabel = '国内頂点';
-  else if (hasJuvenile || hasDirtG1) evalLabel = 'GIウィナー';
+  if (hasFinal) evalLabel = '世界制覇';
+  else if (hasQualifier) evalLabel = '国内頂点';
+  else if (hasJuvenile) evalLabel = '重賞ウィナー';
   else if (wins >= 2) evalLabel = '重賞級';
   else if (wins >= 1) evalLabel = '初勝利';
   const medals = `
-    <div class="title-medal${hasG1 ? '' : ' is-locked'}">
+    <div class="title-medal${hasQualifier ? '' : ' is-locked'}">
       <span class="tm-icon">${ICON.trophy}</span>
-      <span class="tm-text"><b>蒼穹グランプリ</b><small>${hasG1 ? 'GI WINNER' : 'NOT WON'}</small></span>
+      <span class="tm-text"><b>${esc(route.qualifierName)}</b><small>${hasQualifier ? `${isDirt ? 'DIRT ' : ''}GI WINNER` : 'NOT WON'}</small></span>
     </div>
-    <div class="title-medal${hasArc ? '' : ' is-locked'}">
+    <div class="title-medal${hasFinal ? '' : ' is-locked'}">
       <span class="tm-icon">${ICON.trophy}</span>
-      <span class="tm-text"><b>凱旋門賞</b><small>${hasArc ? 'GI WINNER' : 'NOT WON'}</small></span>
+      <span class="tm-text"><b>${esc(route.finalName)}</b><small>${hasFinal ? 'GI WINNER' : 'NOT WON'}</small></span>
     </div>
     <div class="title-medal${hasJuvenile ? '' : ' is-locked'}">
       <span class="tm-icon">${ICON.trophy}</span>
-      <span class="tm-text"><b>星霜ジュベナイルS</b><small>${hasJuvenile ? '2歳GI WINNER' : 'NOT WON'}</small></span>
+      <span class="tm-text"><b>${isDirt ? '星霜ジュベナイルダート' : '星霜ジュベナイルS'}</b><small>${hasJuvenile ? (isDirt ? '2歳GII WINNER' : '2歳GI WINNER') : 'NOT WON'}</small></span>
     </div>
-    <div class="title-medal${hasDirtG1 ? '' : ' is-locked'}">
+    <div class="title-medal${hasPrep ? '' : ' is-locked'}">
       <span class="tm-icon">${ICON.trophy}</span>
-      <span class="tm-text"><b>蒼穹ダートグランプリ</b><small>${hasDirtG1 ? 'DIRT GI WINNER' : 'NOT WON'}</small></span>
+      <span class="tm-text"><b>${isDirt ? '蒼穹ダート記念' : '蒼穹記念'}</b><small>${hasPrep ? 'GII WINNER' : 'NOT WON'}</small></span>
     </div>`;
   const sorted = [...state.races].sort((a, b) => a.week - b.week);
   const history = sorted.length
@@ -1850,21 +1982,21 @@ function renderEnding() {
       <span class="stat-bar"><i class="stat-fill" style="width:${state.stats[m.key]}%"></i></span>
       <span class="stat-val">${state.stats[m.key]}</span>
     </div>`).join('');
-  const quote = hasArc
-    ? `「${state.horse.name}は世界の頂点に立ちました。生産からここまで、本当にありがとうございました」`
-    : hasG1
-      ? `「${state.horse.name}は蒼穹の頂点を極めました。凱旋門賞では惜しくも及びませんでしたが、立派な走りでした」`
+  const quote = hasFinal
+    ? `「${state.horse.name}は世界の頂点に立ちました。${route.finalName}制覇、生産からここまで本当にありがとうございました」`
+    : hasQualifier
+      ? `「${state.horse.name}は${route.qualifierName}の頂点を極めました。${route.finalName}では惜しくも及びませんでしたが、立派な走りでした」`
       : `「${state.horse.name}はよく走り抜きました。この18週間で得たものは、必ず次につながります」`;
 
   return `
   <div class="screen screen--paper">
     <div class="container">
-      <section class="ending-hero${hasArc ? '' : ' is-defeat'}">
-        <p class="ending-eyebrow">CAREER COMPLETE ／ WEEK 18</p>
+      <section class="ending-hero${hasFinal ? '' : ' is-defeat'}${isDirt ? ' is-dirt' : ''}">
+        <p class="ending-eyebrow">CAREER COMPLETE ／ WEEK 18 ・ ${esc(route.en)} ROUTE</p>
         <h2 class="ending-title">${esc(title)}</h2>
         <p class="ending-sub">${esc(sub)}</p>
         <div class="titles-row">${medals}</div>
-        <div style="margin-top:16px;position:relative"><span class="eval-badge${hasArc || hasG1 ? '' : ' is-muted'}">${esc(evalLabel)}</span></div>
+        <div style="margin-top:16px;position:relative"><span class="eval-badge${hasFinal || hasQualifier ? '' : ' is-muted'}">${esc(evalLabel)}</span></div>
       </section>
 
       <div class="ending-grid">
@@ -1917,6 +2049,7 @@ function render() {
   let html = '';
   switch (ui.screen) {
     case 'title': html = renderTitle(); break;
+    case 'route': html = renderRoute(); break;
     case 'breeding': html = renderBreeding(); break;
     case 'naming': html = renderNaming(); break;
     case 'stable': html = renderStable(); break;
@@ -1992,13 +2125,28 @@ function handleAction(action, el, e) {
       stopRaceLoop();
       clearSave();
       state = null;
+      ui.route = null;
       ui.breeding = null;
       ui.naming = null;
       ui.lastTraining = null;
       ui.result = null;
       ui.selectedRaceId = null;
-      ui.screen = 'breeding';
+      ui.screen = 'route';
       closeModal();
+      render();
+      break;
+    case 'select-route': {
+      const route = el.dataset.route === 'ダート' ? 'ダート' : '芝';
+      ui.route = route;
+      ui.breeding = null;
+      ui.naming = null;
+      ui.screen = 'breeding';
+      sound.select();
+      render();
+      break;
+    }
+    case 'go-route':
+      ui.screen = 'route';
       render();
       break;
     case 'continue-career': {
@@ -2038,16 +2186,22 @@ function handleAction(action, el, e) {
       closeModal();
       render();
       break;
-    case 'select-sire':
-      ensureBreeding().sireId = el.dataset.id;
+    case 'select-sire': {
+      const sire = getSireById(el.dataset.id);
+      if (!sire || sire.surface !== selectedRoute().id) break;
+      ensureBreeding().sireId = sire.id;
       sound.select();
       render();
       break;
-    case 'select-dam':
-      ensureBreeding().damId = el.dataset.id;
+    }
+    case 'select-dam': {
+      const dam = getDamById(el.dataset.id);
+      if (!dam || dam.surface !== selectedRoute().id) break;
+      ensureBreeding().damId = dam.id;
       sound.select();
       render();
       break;
+    }
     case 'breed-confirm':
       if (!currentFoal().foal) break;
       ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId };
@@ -2113,7 +2267,7 @@ function handleAction(action, el, e) {
       break;
     }
     case 'race-skip': {
-      if (!ui.raceRun || ui.raceRun.race.id === 'arc') break;
+      if (!ui.raceRun || isFinalRace(ui.raceRun.race)) break;
       const run = ui.raceRun;
       run.result = computeRaceResult(run);
       run.finalized = true;
@@ -2166,7 +2320,7 @@ document.addEventListener('input', (e) => {
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
-    if (ui.screen === 'raceview' && ui.raceRun && ui.raceRun.race.id === 'arc') {
+    if (ui.screen === 'raceview' && ui.raceRun && isFinalRace(ui.raceRun.race)) {
       e.preventDefault();
       if (!e.repeat) ui.raceRun.holdingKey = true;
     }
