@@ -1,0 +1,2142 @@
+// 蒼穹のターフ — game application
+import {
+  RACES, FEATURE_RACES, CAREER_WEEKS, GOAL_TEXT, PLAYER_SILKS, DEFAULT_HORSE, STAT_META, TRAININGS, INTENSITIES,
+  BREEDING_SIRES, BREEDING_DAMS,
+  getRaceById, getRaceByWeek, getRacesByWeek, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
+} from './data.js';
+import {
+  STYLE_INFO, buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
+  formatTime, marginLabel, paceForecast, paceLabel, clamp, mulberry32, orderAtTau, gapAtTau,
+  progressAt,
+} from './engine.js';
+import {
+  breedFoal, potentialGrade, getAvailableRaces, getUpcomingRace, computeAutoTraining,
+  trainingParams, previewTrainingGain, applyTraining, grantRaceRewards,
+  createArcLive, buildArcLiveResult, arcZoneAt, ARC_TAU_PER_SEC,
+} from './career.js';
+import { silkSVG } from './silk.js';
+import { sound } from './sound.js';
+import { createRaceRenderer } from './render.js';
+
+const SAVE_KEY = 'sky-turf-career-v4';
+const SOUND_KEY = 'sky-turf-sound';
+const SAVE_VERSION = 4;
+const JOCKEY = '藤原 翔';
+
+const ICON = {
+  soundOn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/></svg>',
+  soundOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+  help: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.7c0 1.8-2.6 2.1-2.6 3.9"/><circle cx="12" cy="17.2" r=".7" fill="currentColor" stroke="none"/></svg>',
+  reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5V9h4.5"/></svg>',
+  trophy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5v1.5A3.5 3.5 0 0 0 8.5 11M16 6h3v1.5A3.5 3.5 0 0 1 15.5 11"/><path d="M12 13v4M8.5 20h7M9.5 17h5v3h-5z"/></svg>',
+  flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4"/><path d="M6 5h11l-2 4 2 4H6"/></svg>',
+  invite: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  hill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19L9.5 8l4 6 2.5-3.5L21 19z"/><path d="M8 19l3-4.5"/><circle cx="18" cy="5" r="1.6"/></svg>',
+  canter: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18"/><path d="M5 15c2-5 6-7 11-7"/><path d="M13 5l4 3-3 3"/><circle cx="18" cy="16" r="2"/></svg>',
+  workout: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l5 5-5 5"/><path d="M12 7l5 5-5 5"/><path d="M20 7v10"/></svg>',
+  gate: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V6h14v14"/><path d="M5 10h14M5 14.5h14M12 6v14"/></svg>',
+  pool: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M3 13.5c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M3 18.5c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/></svg>',
+  rest: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg>',
+};
+
+const TRAIN_ICON = { hill: ICON.hill, canter: ICON.canter, workout: ICON.workout, gate: ICON.gate, pool: ICON.pool, rest: ICON.rest };
+
+const STYLE_DESC = {
+  '逃げ': '最初からハナを奪い、そのまま押し切る。スピードとスタートが命。',
+  '先行': '好位で流れに乗り、直線で抜け出す。総合力を問われる王道。',
+  '差し': '中団で脚を溜め、直線一気に差し切る。切れ味が武器。',
+  '追込': '後方から豪快に追い込む。ハマれば怖いが展開に左右される。',
+};
+const STYLE_KEY = { '逃げ': 'nige', '先行': 'senko', '差し': 'sashi', '追込': 'oikomi' };
+const COAT_META = [
+  { name: '栗毛', color: '#a85a2a' },
+  { name: '鹿毛', color: '#8a4b2a' },
+  { name: '青鹿毛', color: '#5a3524' },
+  { name: '芦毛', color: '#a9adb2' },
+  { name: '青毛', color: '#3a2f2a' },
+  { name: '白毛', color: '#e2ddd2' },
+];
+const PRIZE_SHARE = [0.55, 0.22, 0.12, 0.06, 0.03, 0.015, 0.005, 0];
+const GRADE_LABEL = { maiden: '新馬', one: '1勝クラス', two: '2勝クラス', g2: 'GII', g1: 'GI', arc: 'GI' };
+const GRADE_SHORT = { maiden: '新馬', one: '1勝', two: '2勝', g2: 'GII', g1: 'GI', arc: 'G1' };
+
+// ---------------------------------------------------------------------------
+// Utilities
+// ---------------------------------------------------------------------------
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function formatMoney(yen) {
+  if (yen >= 100000000) {
+    const oku = Math.floor(yen / 100000000);
+    const man = Math.round((yen % 100000000) / 10000);
+    return `${oku}億${man ? man.toLocaleString('ja-JP') + '万' : ''}円`;
+  }
+  if (yen >= 10000) return `${Math.round(yen / 10000).toLocaleString('ja-JP')}万円`;
+  return `${Math.round(yen).toLocaleString('ja-JP')}円`;
+}
+
+function formatLast3f(sec) {
+  return sec.toFixed(1);
+}
+
+function gradeBadge(race) {
+  return `<span class="grade-badge grade-${race.gradeKey}">${race.gradeKey === 'arc' ? 'GI' : esc(race.grade)}</span>`;
+}
+
+function styleTag(style) {
+  return `<span class="style-tag style-${STYLE_KEY[style] || 'senko'}">${esc(style)}</span>`;
+}
+
+function winsCount() {
+  return state ? state.races.filter((r) => r.pos === 1).length : 0;
+}
+
+function activeSilks() {
+  return getSilkById(state ? state.horse.silkId : 'sky');
+}
+
+function formInfo(energy, condition) {
+  const form = energy * 0.45 + condition * 0.55;
+  if (form >= 82) return { label: '万全の仕上がり', cls: 'form-great', form };
+  if (form >= 68) return { label: '好調', cls: 'form-good', form };
+  if (form >= 52) return { label: '平均的', cls: 'form-mid', form };
+  if (form >= 36) return { label: 'やや重い', cls: 'form-low', form };
+  return { label: '苦しい', cls: 'form-bad', form };
+}
+
+function formComment(energy, condition) {
+  const f = formInfo(energy, condition).form;
+  if (f >= 82) return '「仕上がりは万全。自信を持って送り出せます」';
+  if (f >= 68) return '「順調にきています。いい走りができそうです」';
+  if (f >= 52) return '「悪くはないが、もう一段階ほしいところ」';
+  if (f >= 36) return '「少し重め。レースまでに整えたい」';
+  return '「正直、厳しい状態です。無理はさせたくない」';
+}
+
+// ---------------------------------------------------------------------------
+// Persistence & state
+// ---------------------------------------------------------------------------
+function normalizeState(s) {
+  if (!s || typeof s !== 'object') return null;
+  if (!s.breeding) s.breeding = { potential: 1, potentialGrade: 'B', sireName: '—', damName: '—' };
+  if (!Array.isArray(s.races)) s.races = [];
+  if (!Array.isArray(s.titles)) s.titles = [];
+  if (!Array.isArray(s.autoLog)) s.autoLog = [];
+  if (typeof s.arcInvited !== 'boolean') s.arcInvited = false;
+  if (typeof s.finished !== 'boolean') s.finished = false;
+  if (!Number.isFinite(s.week)) s.week = 1;
+  if (s.week > CAREER_WEEKS) { s.week = CAREER_WEEKS; s.finished = true; }
+  return s;
+}
+
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    if (!s || s.version !== SAVE_VERSION || !s.horse || !s.stats) return null;
+    return normalizeState(s);
+  } catch { return null; }
+}
+function saveState() {
+  if (!state) return;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...state, version: SAVE_VERSION })); } catch { /* ignore */ }
+}
+function clearSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+}
+
+let state = null;
+let titleSave = null;
+let renderedScreen = null;
+let titleAnim = null;
+let raceLoop = null;
+
+const ui = {
+  screen: 'title',
+  speed: 2,
+  lastTraining: null,
+  result: null,
+  raceRun: null,
+  breeding: null,
+  naming: null,
+  selectedRaceId: null,
+  helpOpen: false,
+};
+
+// ---------------------------------------------------------------------------
+// Production (breeding) helpers
+// ---------------------------------------------------------------------------
+function ensureBreeding() {
+  if (!ui.breeding) ui.breeding = { seed: randomSeed() >>> 0, sireId: null, damId: null };
+  return ui.breeding;
+}
+
+function currentFoal() {
+  const b = ensureBreeding();
+  const sire = b.sireId ? getSireById(b.sireId) : null;
+  const dam = b.damId ? getDamById(b.damId) : null;
+  if (!sire || !dam) return { sire, dam, foal: null };
+  return { sire, dam, foal: breedFoal(sire, dam, b.seed) };
+}
+
+function createState(naming) {
+  const b = ensureBreeding();
+  const sire = getSireById(b.sireId);
+  const dam = getDamById(b.damId);
+  const foal = breedFoal(sire, dam, b.seed);
+  return {
+    version: SAVE_VERSION,
+    seed: randomSeed() >>> 0,
+    breeding: {
+      seed: b.seed,
+      sireId: sire.id,
+      damId: dam.id,
+      sireName: sire.name,
+      damName: dam.name,
+      potential: foal.potential,
+      potentialGrade: foal.potentialGrade,
+    },
+    horse: {
+      name: naming.name.trim() || DEFAULT_HORSE.name,
+      style: foal.style,
+      silkId: naming.silkId,
+      coat: foal.coat,
+    },
+    week: 1,
+    energy: 85,
+    condition: 70,
+    stats: { ...foal.stats },
+    money: 0,
+    races: [],
+    titles: [],
+    arcInvited: false,
+    finished: false,
+    g1Result: null,
+    arcResult: null,
+    autoLog: [],
+    createdAt: Date.now(),
+  };
+}
+
+// Build the 8-runner field: rivals 1-7 plus the player's horse as #8.
+function buildField(race) {
+  const silks = activeSilks();
+  const player = {
+    num: 8,
+    name: state.horse.name,
+    jockey: JOCKEY,
+    style: state.horse.style,
+    stats: { ...state.stats },
+    form: [],
+    comment: '',
+    silks,
+    coat: state.horse.coat,
+    profile: '牡3 57.0kg',
+    isPlayer: true,
+    formBoost: formBoostFrom(state.energy, state.condition),
+  };
+  return [...race.rivals, player];
+}
+
+function weekResult(week) {
+  return state ? state.races.find((r) => r.week === week) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Chrome: topbar, footer, modal, toast
+// ---------------------------------------------------------------------------
+function renderChrome() {
+  const topbar = document.getElementById('topbar');
+  const footer = document.getElementById('footer');
+  const inCareer = !!state && ['stable', 'race', 'raceview', 'result', 'invite', 'ending'].includes(ui.screen);
+  const hideMeta = ['raceview'].includes(ui.screen);
+
+  let meta = '';
+  if (inCareer && !hideMeta) {
+    if (ui.screen === 'ending') {
+      meta = `<span class="meta-chip meta-chip--gold">CAREER COMPLETE</span>`;
+    } else {
+      meta += `<span class="meta-chip meta-chip--gold">WEEK <b>${Math.min(state.week, CAREER_WEEKS)}</b>/${CAREER_WEEKS}</span>`;
+    }
+    if (ui.screen !== 'ending') {
+      meta += `<span class="meta-chip meta-optional">賞金 <b>${esc(formatMoney(state.money))}</b></span>`;
+      meta += `<span class="meta-chip meta-optional">成績 <b>${state.races.length}戦${winsCount()}勝</b></span>`;
+    }
+  }
+
+  topbar.innerHTML = `
+    <div class="topbar-inner">
+      <button type="button" class="brand" data-action="go-title" aria-label="タイトル画面へ">
+        <span class="brand-mark" aria-hidden="true">蒼</span>
+        <span class="brand-text"><strong>蒼穹のターフ</strong><small>SKY TURF DERBY</small></span>
+      </button>
+      <div class="topbar-meta">${meta}</div>
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn" data-action="toggle-sound" aria-label="サウンド切替" title="${sound.enabled ? 'サウンド OFF' : 'サウンド ON'}">${sound.enabled ? ICON.soundOn : ICON.soundOff}</button>
+        <button type="button" class="icon-btn" data-action="open-help" aria-label="遊び方" title="遊び方">${ICON.help}</button>
+        ${inCareer ? `<button type="button" class="icon-btn" data-action="open-reset" aria-label="最初からやり直す" title="最初から">${ICON.reset}</button>` : ''}
+      </div>
+    </div>`;
+
+  footer.classList.toggle('is-hidden', ui.screen === 'raceview');
+  footer.innerHTML = `<div class="footer-inner"><span>蒼穹のターフ — Sky Turf Derby</span><span>レース・騎手・団体はフィクションです。生産に登場する実在馬名は配合選択のための事実情報です。</span></div>`;
+}
+
+function toast(msg) {
+  const root = document.getElementById('toast-root');
+  if (!root) return;
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  root.appendChild(el);
+  setTimeout(() => { el.remove(); }, 2900);
+}
+
+function helpModalHTML() {
+  return `
+    <p class="eyebrow">HOW TO PLAY</p>
+    <h3 class="modal-title">遊び方</h3>
+    <div class="modal-body">
+      <p>あなたは実在の名馬から愛馬を<b>生産</b>し、<b>18週間</b>の競馬キャリアを歩みます。目標は<strong>蒼穹グランプリ（GI）</strong>を制し、招待制の<strong>凱旋門賞（GI）</strong>まで勝ち取ることです。</p>
+      <ol>
+        <li><b>生産：</b>実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。</li>
+        <li><b>自動調教：</b>調教はすべておまかせ。厩舎スタッフが体力・気合と次の目標距離を見て、メニューと強度を自動で選びます。調教週は「おまかせして次週へ」を押すだけです。</li>
+        <li><b>レース選択：</b>レース週には複数の出走候補が表示されます。あなたが選ぶのは<b>出るレースだけ</b>。出走しない（回避する）こともできます。</li>
+        <li><b>レース：</b>出馬表・オッズ・展開予想を確認して出走します。通常レースは観戦できますが、<b>凱旋門賞はあなたが手綱を取ります</b>。</li>
+        <li><b>凱旋門賞の操作：</b>SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
+        <li><b>蒼穹グランプリ → 凱旋門賞：</b>WEEK 16 の蒼穹グランプリに勝つと、WEEK 18 の凱旋門賞へ招待されます（WEEK 17 は自動調整）。</li>
+      </ol>
+      <div class="help-tip"><b>攻略のヒント：</b>2400mのGIではスタミナの重要度が高くなります。生産でスタミナ豊かな両親を選び、レース経験を積んで愛馬を成長させましょう。進行状況は自動保存されます。</div>
+    </div>
+    <div class="modal-actions"><button type="button" class="btn btn-dark" data-action="close-modal">とじる</button></div>`;
+}
+
+function resetModalHTML() {
+  return `
+    <p class="eyebrow">RESET CAREER</p>
+    <h3 class="modal-title">最初からやり直しますか？</h3>
+    <div class="modal-body">
+      <p>現在の愛馬「${esc(state?.horse?.name || '')}」のキャリア（WEEK ${state?.week || 1}）とセーブデータは削除されます。この操作は取り消せません。</p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-action="close-modal">キャンセル</button>
+      <button type="button" class="btn btn-gold" data-action="confirm-reset">削除してタイトルへ</button>
+    </div>`;
+}
+
+function openModal(html) {
+  const root = document.getElementById('modal-root');
+  root.innerHTML = `<div class="modal-overlay" data-action="modal-overlay"><div class="modal-card" role="dialog" aria-modal="true">${html}<button type="button" class="modal-close" data-action="close-modal" aria-label="閉じる">×</button></div></div>`;
+  const btn = root.querySelector('.modal-close');
+  if (btn) btn.focus();
+}
+function closeModal() {
+  const root = document.getElementById('modal-root');
+  if (root) root.innerHTML = '';
+}
+
+// ---------------------------------------------------------------------------
+// Title screen
+// ---------------------------------------------------------------------------
+function renderTitle() {
+  titleSave = loadSave();
+  const cont = titleSave ? `
+    <button type="button" class="btn btn-gold btn-lg" data-action="continue-career">前回の続きから <small>WEEK ${Math.min(titleSave.week, CAREER_WEEKS)}・${esc(titleSave.horse.name)}</small></button>` : '';
+  const ladder = FEATURE_RACES.map((race, i) => {
+    const cls = race.gradeKey === 'arc' ? ' is-arc' : (race.gradeKey === 'g1' ? ' is-goal' : '');
+    const label = race.gradeKey === 'arc' ? 'INVITATION' : race.grade;
+    return `<div class="ladder-card${cls}">
+      <div class="ladder-top"><span class="ladder-week">WEEK ${String(race.week).padStart(2, '0')}</span><span class="grade-badge grade-${race.gradeKey}">${esc(label)}</span></div>
+      <div class="ladder-name">${esc(race.name)}</div>
+      <div class="ladder-dist">芝 ${race.distance}m ／ ${race.course}${i === FEATURE_RACES.length - 1 ? ' ／ 招待制' : ''}</div>
+    </div>`;
+  }).join('');
+
+  return `
+  <div class="screen screen--dark">
+    <div class="title-inner">
+      <div class="title-hero">
+        <div class="title-copy">
+          <p class="eyebrow">JAPANESE HORSE RACING CAREER</p>
+          <h1 class="title-logo">
+            <span class="title-logo-main">蒼穹のターフ</span>
+            <span class="title-logo-sub">SKY TURF DERBY</span>
+          </h1>
+          <p class="title-lead">実在の名馬から愛馬を生産し、調教はおまかせ。<br>出るレースは自分で選び、<br><em>蒼穹グランプリ</em>、そして<em>凱旋門賞</em>の頂点へ。</p>
+          <div class="title-actions">
+            ${cont}
+            <button type="button" class="btn ${titleSave ? 'btn-ghost' : 'btn-gold'} btn-lg" data-action="new-career">${titleSave ? '新しいキャリアを始める' : 'キャリアを始める'}</button>
+            <button type="button" class="btn btn-ghost btn-lg" data-action="open-help">遊び方</button>
+          </div>
+        </div>
+        <div class="title-art" aria-hidden="true">
+          <canvas id="title-canvas" class="title-canvas"></canvas>
+          <div class="title-art-caption"><span class="live-dot">RACE FILM</span><span>蒼穹グランプリ（GI） 芝2400m</span></div>
+        </div>
+      </div>
+
+      <div class="title-ladder">
+        <div class="ladder-head">
+          <h2>18週間の栄光ロード</h2>
+          <span>各レース週は出走レースを自分で選択。新馬戦から凱旋門賞まで。</span>
+        </div>
+        <div class="ladder-grid">${ladder}</div>
+      </div>
+
+      <div class="title-features">
+        <div class="feature-card">
+          <span class="feature-icon">${ICON.hill}</span>
+          <div><h3>生産</h3><p>実在の種牡馬と繁殖牝馬を自分で選び、愛馬を生産。能力・脚質・毛色を受け継ぐ。</p></div>
+        </div>
+        <div class="feature-card">
+          <span class="feature-icon">${ICON.flag}</span>
+          <div><h3>選ぶ</h3><p>調教は自動でおまかせ。出るレースだけは自分で選び、18週間を歩む。</p></div>
+        </div>
+        <div class="feature-card">
+          <span class="feature-icon">${ICON.trophy}</span>
+          <div><h3>頂点へ</h3><p>蒼穹グランプリ制覇で凱旋門賞へ。最後は自らの手で愛馬を押し上げろ。</p></div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function startTitleAnimation() {
+  const canvas = document.getElementById('title-canvas');
+  if (!canvas) return;
+  const race = getRaceById('grand-prix');
+  const hero = {
+    num: 8, name: 'ソウキュウノツバサ', jockey: JOCKEY, style: '先行',
+    stats: { speed: 88, stamina: 90, kick: 90, start: 86, grit: 88 },
+    form: [], comment: '', silks: getSilkById('sky'), coat: 0, profile: '牡3 57.0kg', isPlayer: true, formBoost: 0.004,
+  };
+  const ctx = buildRaceContext(race, [...race.rivals, hero]);
+  const sim = simulateRaceDetailed(ctx, hashString('title-hero-film-v1'));
+  const renderer = createRaceRenderer(canvas, race, sim, 7);
+  const start = performance.now();
+  titleAnim = { raf: 0 };
+  const loop = (now) => {
+    if (!titleAnim) return;
+    const t = (now - start) / 1000;
+    const cycle = t % 24;
+    const tau = Math.min(1.0, 0.235 + cycle * 0.045);
+    renderer.render({
+      phase: 'running',
+      tau,
+      time: t,
+      elapsed: 10,
+      gallopTime: t * 0.55 + tau * 1.0,
+      finishTimer: tau > 0.982 ? (tau - 0.982) * 36 : 0,
+    });
+    titleAnim.raf = requestAnimationFrame(loop);
+  };
+  titleAnim.raf = requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------------------
+// Production (breeding) screen — choose a real stallion and a real mare
+// ---------------------------------------------------------------------------
+function parentCardHTML(p, sex, selected, action) {
+  const coat = COAT_META[p.coat] || COAT_META[0];
+  return `
+  <button type="button" class="parent-card${selected ? ' is-selected' : ''}" data-action="${action}" data-id="${esc(p.id)}" aria-pressed="${selected}">
+    <span class="parent-top">
+      <span class="parent-sex parent-sex--${sex === '牡' ? 'male' : 'female'}">${sex}</span>
+      <span class="parent-name-wrap">
+        <strong>${esc(p.name)}</strong>
+        <small>${esc(p.nameEn)} ／ ${p.born}年 ／ <i class="coat-dot coat-dot--sm" style="background:${coat.color}"></i>${esc(coat.name)}</small>
+      </span>
+      ${styleTag(p.style)}
+    </span>
+    <span class="parent-note">${esc(p.note)}</span>
+    <span class="parent-stats">
+      ${STAT_META.map((m) => `<span class="parent-stat"><i>${esc(m.short)}</i><b>${p.stats[m.key]}</b></span>`).join('')}
+    </span>
+  </button>`;
+}
+
+function foalStatsHTML(stats) {
+  return STAT_META.map((m) => {
+    const v = stats[m.key];
+    return `<div class="preview-stat"><span>${esc(m.label)}</span><span class="preview-bar"><i style="width:${v}%"></i></span><b>${v}</b></div>`;
+  }).join('');
+}
+
+function breedingPreviewHTML() {
+  const { sire, dam, foal } = currentFoal();
+  if (!foal) {
+    const picked = [];
+    if (sire) picked.push(`父：${esc(sire.name)}`);
+    if (dam) picked.push(`母：${esc(dam.name)}`);
+    return `
+    <p class="eyebrow">FOAL PREVIEW</p>
+    <div class="preview-empty">
+      <span class="preview-empty-mark">仔</span>
+      <strong>配合相手を選んでください</strong>
+      <p>実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選ぶと、生まれる仔の初期能力・脚質・毛色・素質が表示されます。</p>
+    </div>
+    ${picked.length ? `<div class="preview-picked">${picked.map((t) => `<span class="preview-chip">${t}</span>`).join('')}</div>` : ''}`;
+  }
+  const prominent = [...STAT_META].sort((a, b) => foal.stats[b.key] - foal.stats[a.key])[0];
+  return `
+    <p class="eyebrow">FOAL PREVIEW</p>
+    <div class="preview-top">
+      <div class="preview-silk preview-silk--foal"><span style="background:${COAT_META[foal.coat].color}"></span></div>
+      <div>
+        <div class="preview-name">${esc(sire.name)} × ${esc(dam.name)}</div>
+        <div class="preview-meta">
+          <span class="preview-chip">${esc(foal.style)}・${esc(foal.styleFrom)}</span>
+          <span class="preview-chip">${esc(COAT_META[foal.coat].name)}・${esc(foal.coatFrom)}</span>
+          <span class="preview-chip preview-chip--grade">素質 ${esc(foal.potentialGrade)}</span>
+        </div>
+      </div>
+    </div>
+    <p class="preview-desc">${esc(STYLE_DESC[foal.style])}</p>
+    <div class="preview-stats">${foalStatsHTML(foal.stats)}</div>
+    <div class="preview-rating">
+      <span>初期総合 <b>${foal.overall}</b></span>
+      <span>成長補正 <b>×${foal.potential.toFixed(2)}</b></span>
+      <span>得意 <b>${esc(prominent.label)}</b></span>
+    </div>
+    <p class="preview-note">父：${esc(sire.name)}（${sire.born}年・牡馬）<br>母：${esc(dam.name)}（${dam.born}年・牝馬）<br>配合を決めると、馬名と勝負服を登録できます。</p>`;
+}
+
+function renderBreeding() {
+  const b = ensureBreeding();
+  const { foal } = currentFoal();
+  const sireCards = BREEDING_SIRES.map((p) => parentCardHTML(p, '牡', b.sireId === p.id, 'select-sire')).join('');
+  const damCards = BREEDING_DAMS.map((p) => parentCardHTML(p, '牝', b.damId === p.id, 'select-dam')).join('');
+  const sire = b.sireId ? getSireById(b.sireId) : null;
+  const dam = b.damId ? getDamById(b.damId) : null;
+
+  return `
+  <div class="screen screen--paper">
+    <div class="container">
+      <button type="button" class="back-link" data-action="go-title">← タイトルへ戻る</button>
+      <div class="section-head">
+        <p class="eyebrow">PRODUCTION ／ BREEDING</p>
+        <h2>愛馬を生産する</h2>
+        <p>実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を自分で1頭ずつ選びます。初期能力・脚質・毛色・素質は両親から受け継がれます。</p>
+      </div>
+      <div class="naming-grid">
+        <div class="panel breeding-panel">
+          <div class="parent-block">
+            <div class="parent-block-head">
+              <span class="field-label">種牡馬 <small>牡馬から1頭選択</small></span>
+              <span class="parent-selected">${sire ? `選択中：<b>${esc(sire.name)}</b>` : '未選択'}</span>
+            </div>
+            <div class="parent-grid">${sireCards}</div>
+          </div>
+          <div class="parent-block">
+            <div class="parent-block-head">
+              <span class="field-label">繁殖牝馬 <small>牝馬から1頭選択</small></span>
+              <span class="parent-selected">${dam ? `選択中：<b>${esc(dam.name)}</b>` : '未選択'}</span>
+            </div>
+            <div class="parent-grid">${damCards}</div>
+          </div>
+        </div>
+        <aside class="naming-preview">
+          <div class="preview-card" id="breeding-preview">${breedingPreviewHTML()}</div>
+          <button type="button" class="btn btn-gold btn-lg btn-block" data-action="breed-confirm" ${foal ? '' : 'disabled'}>この配合で生産する ${ICON.arrow}</button>
+          <p class="goal-note">※ 実在馬名は配合選択のために使用しています。生まれた仔の能力はゲーム用に調整されたものです。</p>
+        </aside>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Naming screen (name and silks for the produced foal)
+// ---------------------------------------------------------------------------
+function ensureNaming() {
+  if (!ui.naming) ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId };
+  return ui.naming;
+}
+
+function previewHorseHTML() {
+  const n = ensureNaming();
+  const { sire, dam, foal } = currentFoal();
+  const silks = getSilkById(n.silkId);
+  if (!foal) {
+    return `<p class="eyebrow">ENTRY CARD</p><p class="preview-note">配合情報がありません。生産画面へ戻ってください。</p>`;
+  }
+  return `
+    <p class="eyebrow">ENTRY CARD</p>
+    <div class="preview-top">
+      <div class="preview-silk">${silkSVG(silks)}</div>
+      <div>
+        <div class="preview-name" id="preview-name">${esc(n.name.trim() || '（馬名未入力）')}</div>
+        <div class="preview-meta">
+          <span class="preview-chip">3歳 牡馬</span>
+          <span class="preview-chip">${esc(foal.style)}</span>
+          <span class="preview-chip">${esc(silks.name)}</span>
+          <span class="preview-chip">${esc(COAT_META[foal.coat].name)}</span>
+          <span class="preview-chip preview-chip--grade">素質 ${esc(foal.potentialGrade)}</span>
+        </div>
+      </div>
+    </div>
+    <div class="preview-lineage"><span>父</span><b>${esc(sire.name)}</b><i>×</i><span>母</span><b>${esc(dam.name)}</b></div>
+    <p class="preview-desc" id="preview-desc">${esc(STYLE_DESC[foal.style])}</p>
+    <div class="preview-stats" id="preview-stats">${foalStatsHTML(foal.stats)}</div>
+    <p class="preview-note">デビューは WEEK 3 のレース週。それまでの調教は自動で行われます。出るレースは自分で選びましょう。騎手は藤原 翔が手綱を取ります。</p>`;
+}
+
+function renderNaming() {
+  const n = ensureNaming();
+  const { sire, dam, foal } = currentFoal();
+  const silks = PLAYER_SILKS.map((s) => `
+    <button type="button" class="silk-option${n.silkId === s.id ? ' is-selected' : ''}" data-action="select-silk" data-value="${s.id}" aria-pressed="${n.silkId === s.id}">
+      <span class="silk-box">${silkSVG(s)}</span>
+      <span>${esc(s.name)}</span>
+    </button>`).join('');
+
+  const lineage = foal ? `
+    <div class="lineage-box">
+      <div><span>父</span><strong>${esc(sire.name)}</strong><small>${esc(sire.nameEn)}</small></div>
+      <div><span>母</span><strong>${esc(dam.name)}</strong><small>${esc(dam.nameEn)}</small></div>
+      <div><span>脚質</span><strong>${esc(foal.style)}</strong><small>${esc(foal.styleFrom)}</small></div>
+      <div><span>毛色</span><strong>${esc(COAT_META[foal.coat].name)}</strong><small>${esc(foal.coatFrom)}</small></div>
+    </div>` : '';
+
+  return `
+  <div class="screen screen--paper">
+    <div class="container">
+      <button type="button" class="back-link" data-action="go-breeding">← 配合を選び直す</button>
+      <div class="section-head">
+        <p class="eyebrow">NEW CAREER ／ REGISTER</p>
+        <h2>愛馬を登録する</h2>
+        <p>馬名と勝負服を決めて、18週間のキャリアを始めましょう。能力・脚質・毛色は生産した時点で決まっています。</p>
+      </div>
+      <div class="naming-grid">
+        <div class="panel">
+          <label class="field-label" for="horse-name">馬名 <small>全角12文字まで</small></label>
+          <div class="name-input-wrap">
+            <input id="horse-name" class="name-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" value="${esc(n.name)}" placeholder="ソウキュウノツバサ">
+            <span class="name-count" id="name-count">${[...n.name].length} / 12</span>
+          </div>
+
+          <div class="option-block">
+            <span class="field-label">生産情報 <small>配合で決まる資質</small></span>
+            ${lineage}
+          </div>
+
+          <div class="option-block">
+            <span class="field-label">勝負服 <small>レース映像とカードに反映されます</small></span>
+            <div class="silk-options">${silks}</div>
+          </div>
+
+          <div class="naming-actions">
+            <p>調教は自動。レース週に出走するレースだけを自分で選びます。</p>
+            <button type="button" class="btn btn-gold btn-lg" data-action="start-career">この馬でキャリアを始める</button>
+          </div>
+        </div>
+        <aside class="naming-preview">
+          <div class="preview-card" id="naming-preview">${previewHorseHTML()}</div>
+        </aside>
+      </div>
+    </div>
+  </div>`;
+}
+
+function paintNamingPreview() {
+  const box = document.getElementById('naming-preview');
+  if (box) box.innerHTML = previewHorseHTML();
+}
+
+function fmtNum(v) {
+  const r = Math.round(v * 10) / 10;
+  return Number.isInteger(r) ? String(r) : r.toFixed(1);
+}
+
+function weekRailHTML() {
+  const cells = [];
+  for (let w = 1; w <= CAREER_WEEKS; w++) {
+    const race = getRaceByWeek(w);
+    const res = weekResult(w);
+    const done = w < state.week || (state.finished && w === state.week);
+    const current = w === state.week && !state.finished;
+    const arcLocked = race && race.id === 'arc' && !state.arcInvited && !res;
+    const classes = ['week-cell'];
+    if (race) classes.push('is-race', `grade-${race.gradeKey}`);
+    if (done) classes.push('is-done');
+    if (current) classes.push('is-current');
+    if (arcLocked) classes.push('is-locked');
+    let tag = '';
+    if (race) {
+      if (res) tag = `${res.pos}着`;
+      else if (arcLocked) tag = '招待制';
+      else tag = race.id === 'arc' ? '凱旋門' : GRADE_SHORT[race.gradeKey];
+    }
+    const title = race ? `WEEK ${w}：${race.name}（${race.grade}）${res ? ` → ${res.pos}着` : arcLocked ? '／招待制' : ''}` : `WEEK ${w}：調教週`;
+    cells.push(`<div class="${classes.join(' ')}" title="${esc(title)}"><span class="week-num">${w}</span><span class="week-tag">${esc(tag)}</span></div>`);
+  }
+  return `<div class="week-rail-wrap" aria-label="18週間のスケジュール"><div class="week-rail">${cells.join('')}</div></div>`;
+}
+
+function horseCardHTML(preview) {
+  const silks = activeSilks();
+  const fi = formInfo(state.energy, state.condition);
+  const boost = formBoostFrom(state.energy, state.condition);
+  const races = state.races.length;
+  const wins = winsCount();
+  const t = preview ? getTrainingById(preview.trainingId) : null;
+  const inten = preview ? getIntensityById(preview.intensityId) : null;
+
+  const stats = STAT_META.map((m) => {
+    const v = state.stats[m.key];
+    let deltaHTML = '<span class="stat-delta is-empty">—</span>';
+    let ghost = '';
+    if (t && inten && t.gains[m.key]) {
+      const pg = previewTrainingGain(state, t, inten, m.key);
+      if (pg) {
+        ghost = `<i class="stat-fill is-preview" style="width:${Math.min(100, v + pg.max)}%"></i>`;
+        deltaHTML = `<span class="stat-delta">+${pg.min === pg.max ? pg.max : `${pg.min}〜${pg.max}`}</span>`;
+      } else {
+        deltaHTML = '<span class="stat-delta">MAX</span>';
+      }
+    }
+    return `<div class="stat-row">
+      <span class="stat-label">${esc(m.label)}</span>
+      <span class="stat-bar"><i class="stat-fill${t && t.main === m.key ? ' is-main' : ''}" style="width:${v}%"></i>${ghost}</span>
+      <span class="stat-val">${v}</span>
+      ${deltaHTML}
+    </div>`;
+  }).join('');
+
+  return `
+  <section class="panel horse-card" aria-label="愛馬の状態">
+    <div class="hc-head">
+      <div class="hc-silk">${silkSVG(silks)}</div>
+      <div>
+        <p class="eyebrow">MY HORSE</p>
+        <div class="hc-name">${esc(state.horse.name)}</div>
+        <div class="hc-sub">${esc(state.horse.style)} ／ 3歳牡馬 ／ 騎手 ${JOCKEY}</div>
+      </div>
+    </div>
+    <div class="record-row">
+      <div class="record-cell"><b>${races}</b><span>出走</span></div>
+      <div class="record-cell"><b>${wins}</b><span>勝利</span></div>
+      <div class="record-cell"><b>${races ? Math.round((wins / races) * 100) : 0}%</b><span>勝率</span></div>
+    </div>
+    <div class="stat-list">${stats}</div>
+    <div class="vitals">
+      <div class="vital${state.energy < 30 ? ' is-low' : ''}">
+        <div class="vital-head"><span>体力</span><b>${Math.round(state.energy)}<small>/100</small></b></div>
+        <div class="vital-bar"><i class="vital-fill energy" style="width:${clamp(state.energy, 0, 100)}%"></i></div>
+      </div>
+      <div class="vital">
+        <div class="vital-head"><span>気合</span><b>${Math.round(state.condition)}<small>/100</small></b></div>
+        <div class="vital-bar"><i class="vital-fill condition" style="width:${clamp(state.condition, 0, 100)}%"></i></div>
+      </div>
+    </div>
+    <div class="form-line">
+      <span class="form-pill ${fi.cls}">${fi.label}</span>
+      <span class="form-note">レース補正 <b>${boost >= 0 ? '+' : ''}${(boost * 100).toFixed(2)}%</b></span>
+    </div>
+  </section>`;
+}
+
+function nextRaceCardHTML() {
+  const race = getUpcomingRace(state, state.week);
+  if (!race) {
+    return `<section class="next-race"><div class="nr-top"><span class="nr-label">NEXT RACE</span></div><p class="nr-empty">予定されたレースはありません。キャリアの幕が閉じようとしています。</p></section>`;
+  }
+  const diff = race.week - state.week;
+  const when = diff <= 0 ? '今週' : diff === 1 ? '来週' : `あと ${diff} 週`;
+  let note = '';
+  if (race.id === 'grand-prix') note = '優勝で凱旋門賞へ招待';
+  if (race.id === 'arc') note = 'フランス・ロンシャン競馬場';
+  return `
+  <section class="next-race" aria-label="次のレース">
+    <div class="nr-top"><span class="nr-label">NEXT RACE</span><span class="nr-when">WEEK ${race.week} ・ ${when}</span></div>
+    <div class="nr-name">${esc(race.name)}</div>
+    <div class="nr-meta">${gradeBadge(race)}<span>芝 ${race.distance}m</span><span class="dot">・</span><span>${esc(race.course)}</span>${note ? `<span class="dot">・</span><span>${esc(note)}</span>` : ''}</div>
+  </section>`;
+}
+
+function trainingResultHTML() {
+  const lt = ui.lastTraining;
+  if (!lt) return '';
+  const t = getTrainingById(lt.trainingId);
+  const inten = getIntensityById(lt.intensityId);
+  const chips = Object.entries(lt.gains).map(([k, v]) => {
+    const meta = STAT_META.find((m) => m.key === k);
+    return `<span class="gain-chip${t.main === k ? ' is-gold' : ''}"><i>${esc(meta.short)}</i>+${v}</span>`;
+  }).join('');
+  return `
+  <div class="training-result" role="status">
+    <span class="tr-title">WEEK ${lt.week} 調教完了</span>
+    <span>${esc(t.name)}${t.id === 'rest' ? '' : `（${esc(inten.label)}）`}</span>
+    <div class="tr-gains">${chips || '<span class="gain-chip is-rest"><i>休</i>回復</span>'}</div>
+    <span class="tr-meta">体力 ${fmtNum(lt.energyAfter)} ／ 気合 ${fmtNum(lt.conditionAfter)}</span>
+    <button type="button" class="tr-close" data-action="dismiss-training-result" aria-label="調教結果を閉じる">×</button>
+  </div>`;
+}
+
+function autoTrainingPanelHTML(final = false) {
+  const plan = computeAutoTraining(state, state.week);
+  const t = getTrainingById(plan.trainingId);
+  const inten = t.id === 'rest' ? getIntensityById('normal') : getIntensityById(plan.intensityId);
+  const params = trainingParams(state, t, inten);
+  let chips = '';
+  if (t.id === 'rest') {
+    chips = `<span class="gain-chip is-rest"><i>体</i>体力 +${t.recovery}</span><span class="gain-chip is-rest"><i>気</i>気合 +${t.condition}</span>`;
+  } else {
+    chips = Object.entries(t.gains).map(([stat]) => {
+      const meta = STAT_META.find((m) => m.key === stat);
+      const pg = previewTrainingGain(state, t, inten, stat);
+      const cls = t.main === stat ? ' is-gold' : '';
+      if (!pg) return `<span class="gain-chip is-max${cls}"><i>${esc(meta.short)}</i>MAX</span>`;
+      return `<span class="gain-chip${cls}"><i>${esc(meta.short)}</i>+${pg.min === pg.max ? pg.max : `${pg.min}〜${pg.max}`}</span>`;
+    }).join('');
+  }
+  const costHTML = t.id === 'rest'
+    ? `<span class="tc-cost">体力 <b>+${t.recovery}</b></span>`
+    : `<span class="tc-cost">体力 <b>-${fmtNum(params.cost)}</b></span>`;
+  return `
+  <section class="panel training-panel auto-panel" aria-label="おまかせ調教">
+    <div class="panel-head">
+      <div>
+        <p class="eyebrow">AUTO TRAINING</p>
+        <h2>おまかせ調教 <span>WEEK ${state.week}</span></h2>
+      </div>
+      <p class="panel-note">${final ? '最終週。厩舎が最後の調整を整えます。' : '調教は自動。厩舎スタッフが今週のメニューを組みます。'}</p>
+    </div>
+    ${trainingResultHTML()}
+    <div class="auto-plan">
+      <span class="tc-icon">${TRAIN_ICON[t.id] || ICON.hill}</span>
+      <div class="tc-body">
+        <div class="tc-top">
+          <span class="tc-name">${esc(t.name)}</span>
+          <span class="tc-en">${esc(t.en)}</span>
+          <span class="auto-inten">${esc(inten.label)} ×${inten.gain.toFixed(2)}</span>
+        </div>
+        <p class="auto-reason">${esc(plan.reason)}</p>
+        <div class="tc-chips">${chips}${costHTML}</div>
+      </div>
+    </div>
+    <div class="training-summary">
+      <div class="ts-info">
+        <div class="ts-title">${esc(t.name)}${t.id === 'rest' ? '' : `<i>×</i>${esc(inten.label)}`}</div>
+        <div class="ts-sub">${esc(t.tip)} ／ 実行後：体力 <b>${fmtNum(params.energyAfter)}</b>・気合 <b>${fmtNum(params.conditionAfter)}</b></div>
+      </div>
+      <button type="button" class="btn btn-gold btn-lg" data-action="auto-training">${final ? '最終調整をしてキャリアを終える' : 'おまかせして次週へ'} ${ICON.arrow}</button>
+    </div>
+  </section>`;
+}
+
+function raceSelectPanelHTML() {
+  const races = getAvailableRaces(state, state.week);
+  const isArcWeek = state.week === CAREER_WEEKS;
+  const cards = races.map((race) => {
+    const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
+    let note = '';
+    if (race.id === 'grand-prix') note = '優勝すれば凱旋門賞（WEEK 18）へ招待';
+    if (race.id === 'arc') note = '招待制 ／ あなたが手綱を取り、SPACE・PUSHで仕掛ける';
+    return `<article class="race-option grade-${race.gradeKey}">
+      <div class="ro-top">${gradeBadge(race)}<span class="ro-no">${esc(race.no)}</span><span class="ro-week">WEEK ${race.week}</span></div>
+      <h3 class="ro-name">${esc(race.name)}</h3>
+      <p class="ro-en">${esc(race.nameEn)}</p>
+      <p class="ro-tag">${esc(race.tagline)}</p>
+      <div class="ro-meta">
+        <span>芝 ${race.distance}m</span><span>${esc(race.course)}</span><span>${esc(race.weather)}・${esc(race.going)}</span><span>1着 ${esc(formatMoney(firstPrize))}</span>
+      </div>
+      <p class="ro-desc">${esc(race.description)}</p>
+      ${note ? `<div class="ro-note">${race.id === 'arc' ? ICON.invite : ICON.trophy}<span>${esc(note)}</span></div>` : ''}
+      <button type="button" class="btn btn-gold" data-action="select-race" data-id="${esc(race.id)}">このレースに出走 ${ICON.arrow}</button>
+    </article>`;
+  }).join('');
+  const skipLabel = isArcWeek ? '招待を辞退してキャリアを終える' : '今週は見送る（自動調教）';
+  const skipNote = isArcWeek
+    ? '凱旋門賞を辞退すると、18週間のキャリアはそこで幕を閉じます。'
+    : '出走しない場合は、その週も自動調教を行って翌週へ進みます。';
+  return `
+  <section class="panel race-select-panel" aria-label="出走レース選択">
+    <div class="panel-head">
+      <div>
+        <p class="eyebrow">RACE WEEK</p>
+        <h2>出走レースを選ぶ <span>WEEK ${state.week}</span></h2>
+      </div>
+      <p class="panel-note">出るレースは自分で選択。${isArcWeek ? '凱旋門賞は招待制です。' : '見送って調教に専念することもできます。'}</p>
+    </div>
+    <div class="race-options">${cards}</div>
+    <div class="race-skip-row">
+      <button type="button" class="btn btn-outline" data-action="skip-week">${skipLabel}</button>
+      <span class="race-skip-note">${skipNote}</span>
+    </div>
+  </section>`;
+}
+
+function arcBannerHTML() {
+  return `<div class="arc-banner"><span class="tricolor-mini" aria-hidden="true"><i></i><i></i><i></i></span><span><b>来週は凱旋門賞（GI）。</b>フランス・ロンシャン競馬場 芝2400m。今週は体調を整え、万全の状態で本番へ挑みましょう。</span></div>`;
+}
+
+function renderStable() {
+  if (!state) { ui.screen = 'title'; return renderTitle(); }
+  if (state.finished) { ui.screen = 'ending'; return renderEnding(); }
+  const races = getAvailableRaces(state, state.week);
+  const isRaceWeek = races.length > 0;
+  const isFinalWeek = state.week >= CAREER_WEEKS;
+  const arcPending = state.week === 17 && state.arcInvited;
+  let main;
+  if (isRaceWeek) main = raceSelectPanelHTML();
+  else if (isFinalWeek) main = autoTrainingPanelHTML(true);
+  else main = autoTrainingPanelHTML(false);
+  const plan = !isRaceWeek ? computeAutoTraining(state, state.week) : null;
+  const preview = plan ? { trainingId: plan.trainingId, intensityId: plan.intensityId } : null;
+  return `
+  <div class="screen screen--paper">
+    <div class="container stable-screen">
+      ${weekRailHTML()}
+      <div class="stable-grid">
+        <div class="stable-main">${arcPending ? arcBannerHTML() : ''}${main}</div>
+        <aside class="stable-side">
+          ${horseCardHTML(preview)}
+          ${nextRaceCardHTML()}
+          <p class="goal-note">${esc(GOAL_TEXT)}<br>調教は自動。レース週は出走レースを自分で選びます。進行状況は自動保存されます。</p>
+        </aside>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Race day (paddock: field, odds, pace forecast)
+// ---------------------------------------------------------------------------
+function renderRaceDay() {
+  const race = getRaceById(ui.selectedRaceId) || getRaceByWeek(state.week);
+  if (!race || (race.id === 'arc' && !state.arcInvited)) {
+    ui.screen = 'stable';
+    return renderStable();
+  }
+  const field = buildField(race);
+  const odds = getOdds(race, field);
+  const ctx = buildRaceContext(race, field);
+  const pace = paceForecast(ctx);
+  const playerIdx = field.findIndex((h) => h.isPlayer);
+  const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
+
+  const rows = field.map((h, i) => {
+    const isPlayer = i === playerIdx;
+    const pop = odds.popByIndex[i];
+    const formText = isPlayer
+      ? formInfo(state.energy, state.condition).label
+      : `近走 ${h.form.join('-')}`;
+    const comment = isPlayer ? formComment(state.energy, state.condition) : h.comment;
+    return `<div class="field-row${isPlayer ? ' is-player' : ''}">
+      <span class="num-badge">${h.num}</span>
+      <span class="fr-silk">${silkSVG(h.silks)}</span>
+      <div class="fr-main">
+        <div class="fr-name">${esc(h.name)}${isPlayer ? '<span class="you-tag">あなた</span>' : ''}${styleTag(h.style)}</div>
+        <div class="fr-sub"><span>${esc(h.jockey)}</span><span class="dot">・</span><span>${esc(h.profile)}</span><span class="dot">・</span><span class="form-mini">${esc(formText)}</span></div>
+        <div class="fr-comment">${esc(comment)}</div>
+      </div>
+      <div class="fr-odds${pop === 1 ? ' is-fav' : ''}">
+        <strong>${odds.winOdds[i].toFixed(1)}</strong>
+        <small>${pop}番人気</small>
+      </div>
+    </div>`;
+  }).join('');
+
+  const probs = pace.probs;
+  const pct = (v) => `${Math.max(0, Math.round(v * 100))}%`;
+  const paceBar = `<div class="pace-bar" aria-label="展開予想">
+    <span class="pace-seg high" style="width:${pct(probs.high)}"></span>
+    <span class="pace-seg average" style="width:${pct(probs.average)}"></span>
+    <span class="pace-seg slow" style="width:${pct(probs.slow)}"></span>
+  </div>`;
+
+  const fi = formInfo(state.energy, state.condition);
+  const isArc = race.id === 'arc';
+  const note = race.id === 'grand-prix'
+    ? `<div class="rh-note">${ICON.trophy}<span>優勝すれば、凱旋門賞（GI・WEEK 18）への招待状が届きます。</span></div>`
+    : isArc
+      ? `<div class="rh-note">${ICON.invite}<span>招待制 ／ SPACE または PUSH 長押しで仕掛け、スタミナを管理して押し切れ。</span></div>`
+      : '';
+
+  return `
+  <div class="screen screen--paper">
+    <div class="container">
+      <button type="button" class="back-link" data-action="back-stable">← 出走レース選択へ戻る</button>
+      <section class="race-hero grade-${race.gradeKey}">
+        <div class="rh-top">
+          ${gradeBadge(race)}
+          <span class="race-no">${esc(race.no)} ／ ${esc(GRADE_LABEL[race.gradeKey] || race.grade)}</span>
+          <span class="race-week">WEEK ${race.week} ・ RACE DAY</span>
+        </div>
+        <h2 class="rh-name">${esc(race.name)}</h2>
+        <p class="rh-en">${esc(race.nameEn)}</p>
+        <p class="rh-tag">${esc(race.tagline)}</p>
+        <p class="rh-desc">${esc(race.description)}</p>
+        <div class="rh-meta">
+          <span>距離<b>芝 ${race.distance}m</b></span>
+          <span>コース<b>${esc(race.course)}</b></span>
+          <span>天候<b>${esc(race.weather)}・${esc(race.going)}</b></span>
+          <span>発走<b>${esc(race.postTime)}</b></span>
+          <span>1着賞金<b>${esc(formatMoney(firstPrize))}</b></span>
+          <span>出走<b>8頭</b></span>
+        </div>
+        ${note}
+      </section>
+
+      <div class="race-day-grid">
+        <section class="panel field-panel" aria-label="出馬表">
+          <div class="field-head">
+            <h2>出馬表</h2>
+            <span>単勝オッズ ／ 8頭立て</span>
+          </div>
+          ${rows}
+          <p class="odds-note">※ オッズはゲーム内シミュレーションによる推定値です。展開と仕上がりで結果は変わります。</p>
+        </section>
+
+        <aside class="race-side">
+          <section class="panel horse-mini" aria-label="愛馬の状態">
+            <div class="hm-head">
+              <span class="silk-box">${silkSVG(activeSilks())}</span>
+              <div>
+                <div class="hm-name">${esc(state.horse.name)}</div>
+                <div class="hm-sub">${esc(state.horse.style)} ／ 3歳牡馬 ／ 騎手 ${JOCKEY}</div>
+              </div>
+            </div>
+            <div class="hm-vitals">
+              <div class="vital${state.energy < 30 ? ' is-low' : ''}">
+                <div class="vital-head"><span>体力</span><b>${Math.round(state.energy)}<small>/100</small></b></div>
+                <div class="vital-bar"><i class="vital-fill energy" style="width:${clamp(state.energy, 0, 100)}%"></i></div>
+              </div>
+              <div class="vital">
+                <div class="vital-head"><span>気合</span><b>${Math.round(state.condition)}<small>/100</small></b></div>
+                <div class="vital-bar"><i class="vital-fill condition" style="width:${clamp(state.condition, 0, 100)}%"></i></div>
+              </div>
+            </div>
+            <div class="hm-comment"><span class="form-pill ${fi.cls}">${fi.label}</span> ${esc(formComment(state.energy, state.condition))}</div>
+          </section>
+
+          <section class="panel pace-panel" aria-label="展開予想">
+            <div class="pp-head"><h3>展開予想</h3><span>${esc(pace.label)}</span></div>
+            ${paceBar}
+            <div class="pace-legend">
+              <span><i style="background:#d9603f"></i>ハイ <b>${pct(probs.high)}</b></span>
+              <span><i style="background:#d9a441"></i>平均 <b>${pct(probs.average)}</b></span>
+              <span><i style="background:#2e7d6b"></i>スロー <b>${pct(probs.slow)}</b></span>
+            </div>
+            <p class="pace-hint">${esc(pace.hint)}</p>
+          </section>
+
+          <section class="panel race-cta">
+            <button type="button" class="btn btn-gold btn-lg" data-action="start-race">${isArc ? '凱旋門賞 発走' : 'レース開始'} ${ICON.arrow}</button>
+            <button type="button" class="btn btn-outline" data-action="back-stable">出走を取りやめる</button>
+            <p class="cta-note">${isArc ? '発走後、SPACEキーまたは画面のPUSHボタンを長押しして仕掛けます。早すぎる仕掛けはスタミナを大きく消耗します。' : 'レースは自動で進行します。速度切替とスキップが可能です。'}</p>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Race view (canvas race + interactive Arc de Triomphe)
+// ---------------------------------------------------------------------------
+const RACE_TAU_PER_SEC = 1 / 34;
+
+function arcConsoleHTML() {
+  return `
+  <div class="arc-console" id="arc-console" data-zone="wait">
+    <div class="arc-meter-wrap">
+      <div class="arc-meter-head">
+        <span>スタミナ</span>
+        <b id="arc-stamina-text">100 / 100</b>
+        <span class="arc-remaining" id="arc-remaining">残り 2400m</span>
+      </div>
+      <div class="arc-meter"><i id="arc-stamina-fill" style="width:100%"></i></div>
+      <div class="arc-progress"><i id="arc-progress-fill" style="width:0%"></i></div>
+      <div class="arc-zones" aria-hidden="true">
+        <span style="left:45%">仕掛け準備</span>
+        <span style="left:58%">勝負所</span>
+        <span style="left:85%">ラスト</span>
+      </div>
+    </div>
+    <div class="arc-zone">
+      <span class="arc-zone-label" id="arc-zone-label">我慢の時</span>
+      <span class="arc-zone-hint" id="arc-zone-hint">まだ仕掛けない。脚を溜めます。</span>
+      <span class="arc-warn" id="arc-warn"></span>
+    </div>
+    <button type="button" class="arc-push" id="arc-push" data-action="arc-push" aria-label="PUSH 長押しで仕掛ける">
+      <span class="arc-push-main">PUSH</span>
+      <span class="arc-push-sub">SPACE ／ 長押し</span>
+    </button>
+  </div>`;
+}
+
+function renderRaceView() {
+  const run = ui.raceRun;
+  if (!run) {
+    ui.screen = 'stable';
+    return renderStable();
+  }
+  const race = run.race;
+  const isArc = race.id === 'arc';
+  const controls = isArc
+    ? `<span class="rv-ctrl is-active">SPACE ／ PUSH</span>`
+    : `<button type="button" class="rv-ctrl" data-action="race-speed" data-speed="1">1×</button>
+       <button type="button" class="rv-ctrl is-active" data-action="race-speed" data-speed="2">2×</button>
+       <button type="button" class="rv-ctrl" data-action="race-speed" data-speed="4">4×</button>
+       <button type="button" class="rv-ctrl rv-skip" data-action="race-skip">スキップ</button>`;
+  return `
+  <div class="screen screen--race">
+    <div class="race-view">
+      <div class="rv-top">
+        <div class="rv-title">
+          ${gradeBadge(race)}
+          <h2>${esc(race.name)}</h2>
+          <span class="rv-meta">WEEK ${race.week} ／ 芝 ${race.distance}m ／ ${esc(race.course)}</span>
+        </div>
+        <div class="rv-place" id="rv-place"><b>8</b>番手</div>
+      </div>
+      <div class="rv-stage">
+        <canvas id="race-canvas"></canvas>
+        <div class="rv-board" id="rv-board"></div>
+        <div class="rv-controls" id="rv-controls">${controls}</div>
+        <div class="rv-countdown" id="rv-countdown"><span>3</span></div>
+        <div class="rv-photo" id="rv-photo">PHOTO FINISH</div>
+        <div class="rv-call">
+          <span class="rv-call-tag">実況</span>
+          <span class="rv-call-text" id="rv-call-text">ゲート入り完了。発走を待っています。</span>
+        </div>
+      </div>
+      ${isArc ? arcConsoleHTML() : ''}
+      <p class="rv-hint">${isArc ? 'SPACEキー、またはPUSHボタンを長押しして仕掛けます。残り600〜900m（進捗60〜70%付近）が勝負所。' : 'レースは自動で進行します。右上の速度切替／スキップで観戦できます。'}</p>
+    </div>
+  </div>`;
+}
+
+function prepareRace() {
+  if (!state || state.finished) return false;
+  const race = getRaceById(ui.selectedRaceId) || getRaceByWeek(state.week);
+  if (!race) return false;
+  if (race.id === 'arc' && !state.arcInvited) return false;
+  const field = buildField(race);
+  const ctx = buildRaceContext(race, field);
+  const simSeed = hashString(`${state.seed}:${race.id}:${state.week}`);
+  const sim = simulateRaceDetailed(ctx, simSeed);
+  const odds = getOdds(race, field);
+  const playerIdx = field.findIndex((h) => h.isPlayer);
+  ui.raceRun = {
+    race, field, ctx, sim, odds, playerIdx,
+    phase: 'countdown',
+    countdown: 3.0,
+    lastCountNum: null,
+    elapsed: 0,
+    tau: 0,
+    speed: 2,
+    finishTimer: 0,
+    finishDelay: 0,
+    finalized: false,
+    lastCallIdx: -1,
+    lastCallKey: null,
+    lastPos: null,
+    lastBoardHTML: '',
+    boardTimer: 0,
+    live: race.id === 'arc' ? createArcLive(sim, playerIdx, state.stats) : null,
+    holdingKey: false,
+    holdingPointer: false,
+    raf: 0,
+    lastNow: 0,
+    renderer: null,
+    result: null,
+  };
+  return true;
+}
+
+function stopRaceLoop() {
+  const run = ui.raceRun;
+  if (run) {
+    if (run.raf) cancelAnimationFrame(run.raf);
+    run.raf = 0;
+    run.holdingKey = false;
+    run.holdingPointer = false;
+  }
+  ui.raceRun = null;
+  sound.stopCrowd();
+}
+
+function startRaceView() {
+  const run = ui.raceRun;
+  if (!run) return;
+  const canvas = document.getElementById('race-canvas');
+  if (!canvas) return;
+  run.renderer = createRaceRenderer(canvas, run.race, run.sim, run.playerIdx);
+  run.lastNow = performance.now();
+  run.phase = 'countdown';
+  run.countdown = 3.0;
+  run.lastCountNum = null;
+  run.elapsed = 0;
+  run.tau = 0;
+  run.finishTimer = 0;
+  run.finishDelay = 0;
+  run.finalized = false;
+  run.lastCallIdx = -1;
+  run.lastCallKey = null;
+  run.lastPos = null;
+  run.lastBoardHTML = '';
+  run.boardTimer = 0;
+  run.result = null;
+  run.holdingKey = false;
+  run.holdingPointer = false;
+  sound.startCrowd();
+
+  const pushBtn = document.getElementById('arc-push');
+  if (pushBtn) {
+    const down = (e) => {
+      e.preventDefault();
+      if (ui.raceRun === run) run.holdingPointer = true;
+      pushBtn.classList.add('is-holding');
+      try { pushBtn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    };
+    const up = () => {
+      if (ui.raceRun === run) run.holdingPointer = false;
+      pushBtn.classList.remove('is-holding');
+    };
+    pushBtn.addEventListener('pointerdown', down);
+    pushBtn.addEventListener('pointerup', up);
+    pushBtn.addEventListener('pointercancel', up);
+    pushBtn.addEventListener('pointerleave', up);
+    pushBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  updateRaceHud(run, 0);
+  renderRaceFrame(run, 0);
+
+  const loop = (now) => {
+    if (!ui.raceRun || ui.raceRun !== run || ui.screen !== 'raceview') return;
+    const dt = Math.min(0.05, Math.max(0, (now - run.lastNow) / 1000));
+    run.lastNow = now;
+    stepRace(run, dt);
+    if (!ui.raceRun || ui.raceRun !== run || ui.screen !== 'raceview') return;
+    run.raf = requestAnimationFrame(loop);
+  };
+  run.raf = requestAnimationFrame(loop);
+}
+
+function stepRace(run, dt) {
+  if (run.phase === 'countdown') {
+    run.countdown -= dt;
+    const el = document.getElementById('rv-countdown');
+    if (run.countdown > 0) {
+      const num = Math.min(3, Math.ceil(run.countdown));
+      if (num !== run.lastCountNum) {
+        run.lastCountNum = num;
+        if (el) { el.classList.remove('is-hidden', 'is-go'); el.innerHTML = `<span>${num}</span>`; }
+        sound.beep(false);
+      }
+    } else {
+      run.phase = 'running';
+      run.elapsed = 0;
+      if (el) { el.classList.add('is-go'); el.innerHTML = '<span>GO!</span>'; }
+      sound.gate();
+      setTimeout(() => {
+        const node = document.getElementById('rv-countdown');
+        if (node) node.classList.add('is-hidden');
+      }, 650);
+    }
+    updateRaceHud(run, dt);
+    renderRaceFrame(run, dt);
+    return;
+  }
+
+  if (run.phase === 'running') {
+    run.elapsed += dt;
+    if (run.race.id === 'arc' && run.live) {
+      const holding = run.holdingKey || run.holdingPointer;
+      run.live.step(dt, holding);
+      run.tau = run.live.tau;
+      if (run.live.finished) {
+        run.phase = 'finished';
+        run.tau = run.live.finishTau;
+        run.finishTimer = 0;
+        run.finishDelay = 2.6;
+        run.result = computeRaceResult(run);
+        sound.stopCrowd();
+      }
+    } else {
+      run.tau += dt * RACE_TAU_PER_SEC * run.speed;
+      if (run.tau >= run.sim.maxFinish + 0.02) {
+        run.phase = 'finished';
+        run.tau = run.sim.maxFinish + 0.02;
+        run.finishTimer = 0;
+        run.finishDelay = 2.4;
+        run.result = computeRaceResult(run);
+        sound.stopCrowd();
+      }
+    }
+    updateRaceHud(run, dt);
+    renderRaceFrame(run, dt);
+    return;
+  }
+
+  if (run.phase === 'finished') {
+    run.finishTimer += dt;
+    run.finishDelay -= dt;
+    if (run.race.id === 'arc') {
+      run.tau = Math.min(run.sim.maxFinish + 0.04, run.tau + dt * RACE_TAU_PER_SEC * 1.4);
+    } else {
+      run.tau = Math.min(run.sim.maxFinish + 0.08, run.tau + dt * RACE_TAU_PER_SEC * run.speed);
+    }
+    updateRaceHud(run, dt);
+    renderRaceFrame(run, dt);
+    if (run.finishDelay <= 0 && !run.finalized) {
+      run.finalized = true;
+      finishRace(run);
+    }
+  }
+}
+
+function renderRaceFrame(run, dt) {
+  if (!run.renderer) return;
+  const view = {
+    phase: run.phase,
+    tau: run.tau,
+    time: run.elapsed,
+    elapsed: run.elapsed,
+    gallopTime: run.elapsed * 0.55 + run.tau * 1.0,
+    finishTimer: run.phase === 'finished' ? run.finishTimer : 0,
+  };
+  if (run.race.id === 'arc' && run.live) {
+    view.progressOf = (i, tau) => (i === run.playerIdx ? run.live.progress : progressAt(run.sim, i, tau));
+    view.finishOf = (i) => (i === run.playerIdx ? (run.live.finished ? run.live.finishTau : Infinity) : run.sim.finish[i]);
+  }
+  run.renderer.render(view);
+}
+
+function computeRaceResult(run) {
+  let order, times, last3f, margins, photoFinish;
+  if (run.race.id === 'arc' && run.live) {
+    ({ order, times, last3f, margins, photoFinish } = buildArcLiveResult(run.sim, run.live, run.playerIdx));
+  } else {
+    ({ order, times, last3f, margins, photoFinish } = run.sim);
+  }
+  const pos = order.indexOf(run.playerIdx) + 1;
+  const rows = order.map((idx, rank) => {
+    const h = run.field[idx];
+    return {
+      rank: rank + 1,
+      idx,
+      num: h.num,
+      name: h.name,
+      jockey: h.jockey,
+      style: h.style,
+      silks: h.silks,
+      coat: h.coat,
+      isPlayer: !!h.isPlayer,
+      time: times[idx],
+      last3f: last3f[idx],
+      margin: margins[idx],
+      odds: run.odds.winOdds[idx],
+      popularity: run.odds.popByIndex[idx],
+    };
+  });
+  return { order, times, last3f, margins, photoFinish, pos, rows, playerIdx: run.playerIdx };
+}
+
+function arcOrderAndGaps(run) {
+  const n = run.sim.paths.length;
+  const prog = new Array(n);
+  for (let i = 0; i < n; i++) {
+    prog[i] = i === run.playerIdx ? run.live.progress : progressAt(run.sim, i, run.tau);
+  }
+  const arr = Array.from({ length: n }, (_, i) => i);
+  arr.sort((a, b) => {
+    const pa = prog[a], pb = prog[b];
+    if (pa >= 1 && pb >= 1) {
+      const fa = a === run.playerIdx ? run.live.finishTau : run.sim.finish[a];
+      const fb = b === run.playerIdx ? run.live.finishTau : run.sim.finish[b];
+      return fa - fb;
+    }
+    return pb - pa;
+  });
+  const leader = arr[0];
+  const lp = prog[leader];
+  const lf = leader === run.playerIdx ? run.live.finishTau : run.sim.finish[leader];
+  const gaps = new Map();
+  for (const idx of arr) {
+    const p = prog[idx];
+    let gap;
+    if (p >= 1 && lp >= 1) {
+      const f = idx === run.playerIdx ? run.live.finishTau : run.sim.finish[idx];
+      gap = ((f - lf) * run.sim.ctx.baseTime) / 0.165;
+    } else {
+      gap = ((lp - p) * run.sim.ctx.distance) / 2.4;
+    }
+    gaps.set(idx, Math.max(0, gap));
+  }
+  return { order: arr, gaps };
+}
+
+function updateRaceHud(run, dt) {
+  const finished = run.phase === 'finished' && run.result;
+  let order, gaps;
+  if (finished) {
+    order = run.result.order;
+    gaps = null;
+  } else if (run.race.id === 'arc' && run.live) {
+    ({ order, gaps } = arcOrderAndGaps(run));
+  } else {
+    order = orderAtTau(run.sim, run.tau);
+    gaps = gapAtTau(run.sim, run.tau, order);
+  }
+
+  const pos = finished ? run.result.pos : order.indexOf(run.playerIdx) + 1;
+  if (pos !== run.lastPos) {
+    run.lastPos = pos;
+    const placeEl = document.getElementById('rv-place');
+    if (placeEl) {
+      placeEl.classList.toggle('is-first', pos === 1);
+      placeEl.innerHTML = `<b>${pos}</b>${finished ? '着' : '番手'}`;
+    }
+  }
+
+  run.boardTimer -= dt;
+  if (run.boardTimer <= 0 || finished) {
+    run.boardTimer = 0.1;
+    updateBoard(run, order, gaps, finished);
+  }
+  updateCall(run);
+
+  if (finished && run.result.photoFinish) {
+    const photo = document.getElementById('rv-photo');
+    if (photo) photo.classList.add('is-show');
+  }
+  if (run.race.id === 'arc' && run.live) updateArcHud(run);
+}
+
+function updateBoard(run, order, gaps, finished) {
+  const board = document.getElementById('rv-board');
+  if (!board) return;
+  let html = '';
+  if (finished) {
+    html = run.result.rows.map((row) => `
+      <div class="rv-board-row${row.isPlayer ? ' is-player' : ''}">
+        <span class="rv-pos">${row.rank}</span>
+        <span class="rv-silk">${silkSVG(row.silks)}</span>
+        <span class="rv-name">${esc(row.name)}</span>
+        <span class="rv-gap">${row.rank === 1 ? '1着' : marginLabel(row.margin)}</span>
+      </div>`).join('');
+  } else {
+    html = order.map((idx, rank) => {
+      const h = run.field[idx];
+      const gap = gaps ? gaps.get(idx) : 0;
+      return `
+      <div class="rv-board-row${h.isPlayer ? ' is-player' : ''}">
+        <span class="rv-pos">${rank + 1}</span>
+        <span class="rv-silk">${silkSVG(h.silks)}</span>
+        <span class="rv-name">${esc(h.name)}</span>
+        <span class="rv-gap">${rank === 0 ? '先頭' : `+${gap.toFixed(1)}`}</span>
+      </div>`;
+    }).join('');
+  }
+  if (html !== run.lastBoardHTML) {
+    run.lastBoardHTML = html;
+    board.innerHTML = html;
+  }
+}
+
+function setCallText(run, text) {
+  const el = document.getElementById('rv-call-text');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove('is-new');
+  void el.offsetWidth;
+  el.classList.add('is-new');
+}
+
+function updateCall(run) {
+  if (run.phase === 'finished' && run.result) {
+    if (run.lastCallKey !== 'finish') {
+      run.lastCallKey = 'finish';
+      const pos = run.result.pos;
+      const winner = run.result.rows[0].name;
+      const text = pos === 1
+        ? `ゴールイン！${state.horse.name}が1着！`
+        : `ゴールイン！${winner}が1着。${state.horse.name}は${pos}着。`;
+      setCallText(run, text);
+    }
+    return;
+  }
+  const events = run.sim.callEvents;
+  let idx = -1;
+  for (let i = 0; i < events.length; i++) {
+    if (run.tau >= events[i].tau) idx = i;
+  }
+  if (idx >= 0 && idx !== run.lastCallIdx) {
+    run.lastCallIdx = idx;
+    setCallText(run, events[idx].text);
+  }
+}
+
+function updateArcHud(run) {
+  const live = run.live;
+  if (!live) return;
+  const fill = document.getElementById('arc-stamina-fill');
+  const text = document.getElementById('arc-stamina-text');
+  const prog = document.getElementById('arc-progress-fill');
+  const zoneLabel = document.getElementById('arc-zone-label');
+  const zoneHint = document.getElementById('arc-zone-hint');
+  const remaining = document.getElementById('arc-remaining');
+  const warn = document.getElementById('arc-warn');
+  const consoleEl = document.getElementById('arc-console');
+  const pushBtn = document.getElementById('arc-push');
+  if (!fill) return;
+  const ratio = live.stamina / live.staminaMax;
+  fill.style.width = `${Math.max(0, Math.min(100, ratio * 100))}%`;
+  fill.classList.toggle('is-low', ratio < 0.25);
+  fill.classList.toggle('is-empty', live.exhausted);
+  if (text) text.textContent = `${Math.round(live.stamina)} / ${Math.round(live.staminaMax)}`;
+  if (prog) prog.style.width = `${Math.min(100, live.progress * 100)}%`;
+  const zone = live.zone;
+  if (zoneLabel) zoneLabel.textContent = zone.label;
+  if (zoneHint) zoneHint.textContent = live.exhausted ? 'スタミナ切れ！脚が止まってしまった…' : zone.hint;
+  if (remaining) remaining.textContent = `残り ${Math.max(0, Math.round((1 - live.progress) * live.distance))}m`;
+  if (warn) warn.textContent = live.earlyWaste > 0.35 ? '早仕掛けで脚を使った！' : '';
+  if (consoleEl) {
+    consoleEl.dataset.zone = zone.key;
+    consoleEl.classList.toggle('is-boosting', live.boostEff > 0);
+    consoleEl.classList.toggle('is-exhausted', live.exhausted);
+  }
+  if (pushBtn) {
+    pushBtn.classList.toggle('is-holding', live.boostEff > 0);
+    pushBtn.classList.toggle('is-exhausted', live.exhausted);
+    pushBtn.disabled = live.finished;
+  }
+}
+
+function finishRace(run) {
+  const race = run.race;
+  const result = run.result || computeRaceResult(run);
+  const pos = result.pos;
+  const rewards = grantRaceRewards(state, race, pos);
+  const playerRow = result.rows.find((r) => r.isPlayer);
+  const entry = {
+    week: race.week,
+    raceId: race.id,
+    raceName: race.name,
+    nameEn: race.nameEn,
+    grade: race.grade,
+    gradeKey: race.gradeKey,
+    distance: race.distance,
+    course: race.course,
+    pos,
+    time: result.times[run.playerIdx],
+    last3f: result.last3f[run.playerIdx],
+    margin: playerRow ? playerRow.margin : 0,
+    photoFinish: result.photoFinish,
+    rows: result.rows,
+    rewards,
+    arc: race.id === 'arc' && run.live ? {
+      exhausted: run.live.exhausted,
+      earlyWaste: run.live.earlyWaste,
+      heldTime: run.live.heldTime,
+      staminaLeft: run.live.stamina,
+      staminaMax: run.live.staminaMax,
+    } : null,
+  };
+  state.races.push(entry);
+  if (race.id === 'grand-prix' && pos === 1) {
+    state.arcInvited = true;
+    state.g1Result = { pos, time: entry.time };
+    if (!state.titles.includes('grand-prix')) state.titles.push('grand-prix');
+  }
+  if (race.id === 'arc') {
+    state.arcResult = { pos, time: entry.time };
+    if (pos === 1 && !state.titles.includes('arc')) state.titles.push('arc');
+  }
+  if (race.week >= CAREER_WEEKS) {
+    state.finished = true;
+    state.week = CAREER_WEEKS;
+  } else {
+    state.week = race.week + 1;
+  }
+  ui.result = { ...entry, race };
+  ui.lastTraining = null;
+  ui.selectedRaceId = null;
+  sound.stopCrowd();
+  if (pos === 1) sound.win(); else sound.lose();
+  saveState();
+  stopRaceLoop();
+  ui.screen = 'result';
+  render();
+}
+
+// ---------------------------------------------------------------------------
+// Result screen
+// ---------------------------------------------------------------------------
+function renderResult() {
+  const res = ui.result;
+  if (!res) { ui.screen = 'stable'; return renderStable(); }
+  const race = res.race || getRaceById(res.raceId);
+  const pos = res.pos;
+  const isWin = pos === 1;
+  const heroCls = isWin ? 'is-win' : pos <= 3 ? 'is-place' : 'is-loss';
+  const playerRow = res.rows.find((r) => r.isPlayer) || res.rows[res.rows.length - 1];
+  const kicker = `WEEK ${race.week} ／ ${race.gradeKey === 'arc' ? "PRIX DE L'ARC DE TRIOMPHE" : race.nameEn}`;
+  const title = isWin
+    ? (race.id === 'arc' ? '世界の頂点に立つ' : race.id === 'grand-prix' ? '蒼穹の頂点へ' : '勝利を掴む')
+    : pos <= 3 ? '掲示板を確保' : '次へ向けて';
+  const podium = res.rows.slice(0, 3).map((row) => `
+    <div class="podium-card${row.isPlayer ? ' is-player' : ''}">
+      <span class="pc-pos">${row.rank}</span>
+      <span class="pc-silk">${silkSVG(row.silks)}</span>
+      <div class="pc-info">
+        <div class="pc-name">${esc(row.name)}</div>
+        <div class="pc-sub">${esc(row.jockey)} ／ ${esc(row.style)}</div>
+      </div>
+    </div>`).join('');
+  const fullRows = res.rows.map((row) => `
+    <div class="res-row${row.isPlayer ? ' is-player' : ''}${row.rank === 1 ? ' is-p1' : ''}">
+      <span class="rr-pos">${row.rank}</span>
+      <span class="num-badge" style="width:26px;height:26px;font-size:15px">${row.num}</span>
+      <span class="rr-silk">${silkSVG(row.silks)}</span>
+      <div class="rr-main">
+        <div class="rr-name">${esc(row.name)}${row.isPlayer ? '<span class="you-tag">あなた</span>' : ''}</div>
+        <div class="rr-sub">${esc(row.jockey)} ／ ${esc(row.style)} ／ ${row.popularity}番人気</div>
+      </div>
+      <span class="rr-time">${formatTime(row.time)}</span>
+      <span class="rr-margin">${row.rank === 1 ? '—' : marginLabel(row.margin)}</span>
+      <span class="rr-last">${formatLast3f(row.last3f)}</span>
+      <span class="rr-odds">${row.odds.toFixed(1)}</span>
+    </div>`).join('');
+  const rewards = res.rewards || { prize: 0, gains: {}, energyAfter: state.energy, conditionAfter: state.condition };
+  const gainChips = Object.entries(rewards.gains || {}).map(([k, v]) => {
+    const meta = STAT_META.find((m) => m.key === k);
+    return `<span class="gain-chip is-gold"><i>${esc(meta.short)}</i>+${v}</span>`;
+  }).join('');
+  const totalXp = Object.values(rewards.gains || {}).reduce((a, b) => a + b, 0);
+
+  let actions = '';
+  let inviteCallout = '';
+  if (race.id === 'grand-prix' && isWin) {
+    inviteCallout = `
+      <div class="invite-callout">
+        <div class="tricolor" aria-hidden="true"><i></i><i></i><i></i></div>
+        <p class="ic-eyebrow">OFFICIAL INVITATION</p>
+        <h3>凱旋門賞への招待</h3>
+        <p>蒼穹グランプリ制覇おめでとうございます。<b>WEEK 18</b> の凱旋門賞（GI・芝2400m）へ正式に招待します。<b>WEEK 17</b> は自動調整で万全を整えましょう。</p>
+      </div>`;
+    actions = `
+      <button type="button" class="btn btn-gold btn-lg" data-action="go-invite">招待状を読む ${ICON.arrow}</button>
+      <button type="button" class="btn btn-outline" data-action="go-stable">WEEK 17 の調整へ進む</button>`;
+  } else if (race.id === 'arc') {
+    actions = `<button type="button" class="btn btn-gold btn-lg" data-action="go-ending">18週間のキャリアを振り返る ${ICON.arrow}</button>`;
+  } else {
+    actions = `<button type="button" class="btn btn-gold btn-lg" data-action="go-stable">次週へ進む ${ICON.arrow}</button>`;
+  }
+
+  const arcExtra = res.arc ? `
+    <div class="pc-stat-grid" style="margin-top:8px">
+      <div class="pc-stat"><span>スタミナ残量</span><b>${Math.round(res.arc.staminaLeft)}</b></div>
+      <div class="pc-stat"><span>早仕掛け時間</span><b>${res.arc.earlyWaste.toFixed(1)}s</b></div>
+    </div>` : '';
+
+  return `
+  <div class="screen screen--paper">
+    <div class="container">
+      <section class="result-hero ${heroCls} grade-${race.gradeKey}">
+        <div class="res-hero-inner">
+          <div class="res-pos">
+            <span class="res-pos-num">${pos}</span>
+            <span class="res-pos-label">着</span>
+          </div>
+          <div class="res-headline">
+            <p class="res-kicker">${esc(kicker)}</p>
+            <h2 class="res-title">${esc(title)}</h2>
+            <div class="res-race">${gradeBadge(race)}<b>${esc(race.name)}</b><span>芝 ${race.distance}m ／ ${esc(race.course)}</span>${res.photoFinish ? '<span class="photo-chip">PHOTO FINISH</span>' : ''}</div>
+            <div class="res-time">
+              <div><span>タイム</span><b>${formatTime(res.time)}</b></div>
+              <div><span>上がり3F</span><b>${formatLast3f(res.last3f)}</b></div>
+              <div><span>着差</span><b>${pos === 1 ? '—' : marginLabel(playerRow.margin)}</b></div>
+              <div><span>人気</span><b>${playerRow.popularity}番</b></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="result-grid">
+        <div class="result-main">
+          <div class="podium">${podium}</div>
+          <section class="panel full-result" aria-label="全着順">
+            <div class="res-row res-head-row">
+              <span>着順</span><span>馬番</span><span>服</span><span>馬名 ／ 騎手</span><span style="text-align:right">タイム</span><span style="text-align:right">着差</span><span style="text-align:right">上がり</span><span style="text-align:right">単勝</span>
+            </div>
+            ${fullRows}
+          </section>
+        </div>
+        <aside class="result-side">
+          <section class="panel player-card">
+            <h3>愛馬の成長</h3>
+            <div class="pc-stat-grid">
+              <div class="pc-stat is-gold"><span>獲得賞金</span><b>${esc(formatMoney(rewards.prize || 0))}</b></div>
+              <div class="pc-stat"><span>獲得経験</span><b>+${totalXp}</b></div>
+              <div class="pc-stat"><span>体力</span><b>${Math.round(rewards.energyAfter)}</b></div>
+              <div class="pc-stat"><span>気合</span><b>${Math.round(rewards.conditionAfter)}</b></div>
+            </div>
+            ${arcExtra}
+            <div class="gain-chips">${gainChips || '<span class="gain-chip is-max"><i>経</i>経験なし</span>'}</div>
+          </section>
+          ${inviteCallout}
+          <div class="next-actions">${actions}</div>
+        </aside>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Invitation screen (week 16 win -> week 18 Arc de Triomphe)
+// ---------------------------------------------------------------------------
+function renderInvite() {
+  if (!state) { ui.screen = 'title'; return renderTitle(); }
+  const race = getRaceById('arc');
+  const rivals = race.rivals.map((r) => `
+    <div class="ir-rival">
+      <span class="silk-box">${silkSVG(r.silks)}</span>
+      <b>${esc(r.name)}</b>
+      <small>${esc(r.style)} ／ ${esc(r.jockey)}</small>
+    </div>`).join('');
+  const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
+  return `
+  <div class="screen screen--dark">
+    <div class="container invite-screen">
+      <div class="invite-letter">
+        <p class="invite-eyebrow">OFFICIAL INVITATION ／ PRIX DE L'ARC DE TRIOMPHE</p>
+        <h2 class="invite-title">凱旋門賞への招待</h2>
+        <p class="invite-sub">FRANCE GALOP ／ PARISLONGCHAMP</p>
+        <p class="invite-text">蒼穹グランプリ（GI）を制した<b>${esc(state.horse.name)}</b>陣営へ。<br>貴馬の輝かしい成績を称え、第${race.week}週にフランス・ロンシャン競馬場で行われる<b>凱旋門賞（GI・芝2400m）</b>への出走を正式に招待いたします。</p>
+        <div class="invite-divider"></div>
+        <div class="invite-race">
+          ${gradeBadge(race)}
+          <div>
+            <div class="ir-name">${esc(race.name)}</div>
+            <div class="ir-en">${esc(race.nameEn)}</div>
+          </div>
+        </div>
+        <div class="ir-meta">
+          <span>距離<b>芝 ${race.distance}m</b></span>
+          <span>コース<b>${esc(race.course)}</b></span>
+          <span>発走<b>${esc(race.postTime)}</b></span>
+          <span>1着賞金<b>${esc(formatMoney(firstPrize))}</b></span>
+        </div>
+        <div class="invite-rivals">
+          <h3>欧州の強豪</h3>
+          <div class="ir-list">${rivals}</div>
+        </div>
+        <div class="invite-actions">
+          <button type="button" class="btn btn-gold btn-lg" data-action="go-stable">WEEK 17 の調整へ進む ${ICON.arrow}</button>
+          <span class="invite-note">WEEK 17 は自動調整。WEEK 18 に凱旋門賞が待っています。<br>レースでは SPACE ／ PUSH 長押しで仕掛けます。</span>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Ending screen
+// ---------------------------------------------------------------------------
+function renderEnding() {
+  if (!state) { ui.screen = 'title'; return renderTitle(); }
+  const hasG1 = state.titles.includes('grand-prix');
+  const hasArc = state.titles.includes('arc');
+  const races = state.races.length;
+  const wins = state.races.filter((r) => r.pos === 1).length;
+  const sireName = state.breeding?.sireName || '—';
+  const damName = state.breeding?.damName || '—';
+  const title = hasArc ? '世界の頂点へ' : hasG1 ? '蒼穹の頂点へ' : '18週間の終わり';
+  const sub = hasArc
+    ? `欧州の強豪を退け、${state.horse.name}は凱旋門賞の頂点に立った。父${sireName}、母${damName}の血が、世界の舞台で花開いた。`
+    : hasG1
+      ? `蒼穹グランプリを制した${state.horse.name}。世界の頂点はわずかに届かなかったが、その走りは多くの人々の記憶に刻まれた。`
+      : `勝利の喜びも悔しさも、すべてが${state.horse.name}を強くした。18週間の歩みは、次の世代へと受け継がれる。`;
+  let evalLabel = '健闘';
+  if (hasArc) evalLabel = '世界制覇';
+  else if (hasG1) evalLabel = '国内頂点';
+  else if (wins >= 2) evalLabel = '重賞級';
+  else if (wins >= 1) evalLabel = '初勝利';
+  const medals = `
+    <div class="title-medal${hasG1 ? '' : ' is-locked'}">
+      <span class="tm-icon">${ICON.trophy}</span>
+      <span class="tm-text"><b>蒼穹グランプリ</b><small>${hasG1 ? 'GI WINNER' : 'NOT WON'}</small></span>
+    </div>
+    <div class="title-medal${hasArc ? '' : ' is-locked'}">
+      <span class="tm-icon">${ICON.trophy}</span>
+      <span class="tm-text"><b>凱旋門賞</b><small>${hasArc ? 'GI WINNER' : 'NOT WON'}</small></span>
+    </div>`;
+  const sorted = [...state.races].sort((a, b) => a.week - b.week);
+  const history = sorted.length
+    ? sorted.map((r) => `
+      <div class="history-row${r.pos === 1 ? ' is-won' : ''}">
+        <span class="hr-week">W${r.week}</span>
+        <span class="hr-grade">${gradeBadge({ gradeKey: r.gradeKey, grade: r.grade })}</span>
+        <span class="hr-race"><b>${esc(r.raceName)}</b><small>${esc(r.course)} 芝${r.distance}m</small></span>
+        <span class="hr-pos">${r.pos}着</span>
+        <span class="rr-margin">${r.pos === 1 ? '—' : marginLabel(r.margin)}</span>
+        <span class="hr-time">${formatTime(r.time)}</span>
+        <span class="hr-money">${r.rewards?.prize ? formatMoney(r.rewards.prize) : '—'}</span>
+      </div>`).join('')
+    : '<p class="preview-note">出走したレースはありませんでした。</p>';
+  const statRows = STAT_META.map((m) => `
+    <div class="stat-row">
+      <span class="stat-label">${esc(m.label)}</span>
+      <span class="stat-bar"><i class="stat-fill" style="width:${state.stats[m.key]}%"></i></span>
+      <span class="stat-val">${state.stats[m.key]}</span>
+    </div>`).join('');
+  const quote = hasArc
+    ? `「${state.horse.name}は世界の頂点に立ちました。生産からここまで、本当にありがとうございました」`
+    : hasG1
+      ? `「${state.horse.name}は蒼穹の頂点を極めました。凱旋門賞では惜しくも及びませんでしたが、立派な走りでした」`
+      : `「${state.horse.name}はよく走り抜きました。この18週間で得たものは、必ず次につながります」`;
+
+  return `
+  <div class="screen screen--paper">
+    <div class="container">
+      <section class="ending-hero${hasArc ? '' : ' is-defeat'}">
+        <p class="ending-eyebrow">CAREER COMPLETE ／ WEEK 18</p>
+        <h2 class="ending-title">${esc(title)}</h2>
+        <p class="ending-sub">${esc(sub)}</p>
+        <div class="titles-row">${medals}</div>
+        <div style="margin-top:16px;position:relative"><span class="eval-badge${hasArc || hasG1 ? '' : ' is-muted'}">${esc(evalLabel)}</span></div>
+      </section>
+
+      <div class="ending-grid">
+        <div class="ending-main">
+          <section class="panel full-result" aria-label="18週間の戦績">
+            <div class="field-head">
+              <h2>18週間の戦績</h2>
+              <span>${races}戦${wins}勝 ／ 獲得賞金 ${esc(formatMoney(state.money))}</span>
+            </div>
+            <div class="history-row history-head">
+              <span>WEEK</span><span>格</span><span>レース</span><span style="text-align:center">着順</span><span style="text-align:right">着差</span><span style="text-align:right">タイム</span><span style="text-align:right">賞金</span>
+            </div>
+            ${history}
+          </section>
+          <div class="ending-quote">${esc(quote)}<small>— 調教師より</small></div>
+        </div>
+        <aside class="ending-side">
+          ${horseCardHTML(null)}
+          <section class="panel">
+            <div class="ending-total">
+              <div class="et-cell"><b>${races}</b><span>出走</span></div>
+              <div class="et-cell"><b>${wins}</b><span>勝利</span></div>
+              <div class="et-cell"><b>${esc(formatMoney(state.money))}</b><span>獲得賞金</span></div>
+            </div>
+            <div class="ending-final-stats">${statRows}</div>
+          </section>
+        </aside>
+      </div>
+
+      <div class="ending-actions">
+        <button type="button" class="btn btn-gold btn-lg" data-action="new-career">新しいキャリアを始める ${ICON.arrow}</button>
+        <button type="button" class="btn btn-outline btn-lg" data-action="go-title">タイトルへ戻る</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Screen renderer
+// ---------------------------------------------------------------------------
+function render() {
+  if (ui.screen !== 'title' && titleAnim) {
+    cancelAnimationFrame(titleAnim.raf);
+    titleAnim = null;
+  }
+  if (ui.screen !== 'raceview' && ui.raceRun) stopRaceLoop();
+  if (state && state.finished && ui.screen === 'stable') ui.screen = 'ending';
+  renderChrome();
+  const view = document.getElementById('view');
+  let html = '';
+  switch (ui.screen) {
+    case 'title': html = renderTitle(); break;
+    case 'breeding': html = renderBreeding(); break;
+    case 'naming': html = renderNaming(); break;
+    case 'stable': html = renderStable(); break;
+    case 'race': html = renderRaceDay(); break;
+    case 'raceview': html = renderRaceView(); break;
+    case 'result': html = renderResult(); break;
+    case 'invite': html = renderInvite(); break;
+    case 'ending': html = renderEnding(); break;
+    default: ui.screen = 'title'; html = renderTitle();
+  }
+  view.innerHTML = html;
+  renderedScreen = ui.screen;
+  if (ui.screen === 'title') startTitleAnimation();
+  if (ui.screen === 'raceview') startRaceView();
+}
+
+// ---------------------------------------------------------------------------
+// Actions
+// ---------------------------------------------------------------------------
+function handleAutoTraining() {
+  if (!state || state.finished) return;
+  if (getAvailableRaces(state, state.week).length) return;
+  const week = state.week;
+  const plan = computeAutoTraining(state, week);
+  const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: true });
+  ui.lastTraining = res;
+  state.autoLog.push({ week, trainingId: res.trainingId, intensityId: res.intensityId, gains: res.gains });
+  sound.training();
+  if (week >= CAREER_WEEKS) {
+    state.finished = true;
+    state.week = CAREER_WEEKS;
+    saveState();
+    ui.screen = 'ending';
+    render();
+    return;
+  }
+  saveState();
+  render();
+  const gainText = Object.entries(res.gains).map(([k, v]) => `${STAT_META.find((m) => m.key === k).label} +${v}`).join('・');
+  toast(`おまかせ調教 完了！ ${gainText || '体力と気合を整えました'}`);
+}
+
+function handleSkipWeek() {
+  if (!state || state.finished) return;
+  if (state.week >= CAREER_WEEKS) {
+    state.finished = true;
+    saveState();
+    ui.screen = 'ending';
+    render();
+    return;
+  }
+  const week = state.week;
+  const plan = computeAutoTraining(state, week);
+  const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: true });
+  ui.lastTraining = res;
+  state.autoLog.push({ week, trainingId: res.trainingId, intensityId: res.intensityId, gains: res.gains });
+  sound.training();
+  saveState();
+  render();
+  toast(`WEEK ${week} は見送り。おまかせ調教で調整しました。`);
+}
+
+function handleAction(action, el, e) {
+  switch (action) {
+    case 'go-title':
+      stopRaceLoop();
+      ui.screen = 'title';
+      ui.result = null;
+      closeModal();
+      render();
+      break;
+    case 'new-career':
+      stopRaceLoop();
+      clearSave();
+      state = null;
+      ui.breeding = null;
+      ui.naming = null;
+      ui.lastTraining = null;
+      ui.result = null;
+      ui.selectedRaceId = null;
+      ui.screen = 'breeding';
+      closeModal();
+      render();
+      break;
+    case 'continue-career': {
+      const loaded = loadSave();
+      if (!loaded) { toast('セーブデータが見つかりません'); break; }
+      state = loaded;
+      ui.lastTraining = null;
+      ui.result = null;
+      ui.selectedRaceId = null;
+      ui.screen = state.finished ? 'ending' : 'stable';
+      render();
+      break;
+    }
+    case 'open-help':
+      openModal(helpModalHTML());
+      break;
+    case 'close-modal':
+      closeModal();
+      break;
+    case 'modal-overlay':
+      if (e.target === el) closeModal();
+      break;
+    case 'toggle-sound':
+      sound.setEnabled(!sound.enabled);
+      try { localStorage.setItem(SOUND_KEY, sound.enabled ? '1' : '0'); } catch { /* ignore */ }
+      renderChrome();
+      break;
+    case 'open-reset':
+      if (state) openModal(resetModalHTML());
+      break;
+    case 'confirm-reset':
+      stopRaceLoop();
+      clearSave();
+      state = null;
+      ui.screen = 'title';
+      ui.result = null;
+      closeModal();
+      render();
+      break;
+    case 'select-sire':
+      ensureBreeding().sireId = el.dataset.id;
+      sound.select();
+      render();
+      break;
+    case 'select-dam':
+      ensureBreeding().damId = el.dataset.id;
+      sound.select();
+      render();
+      break;
+    case 'breed-confirm':
+      if (!currentFoal().foal) break;
+      ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId };
+      ui.screen = 'naming';
+      sound.select();
+      render();
+      break;
+    case 'go-breeding':
+      ui.screen = 'breeding';
+      render();
+      break;
+    case 'select-silk':
+      ensureNaming().silkId = el.dataset.value;
+      sound.select();
+      render();
+      break;
+    case 'start-career':
+      if (!currentFoal().foal) break;
+      state = createState(ensureNaming());
+      saveState();
+      ui.lastTraining = null;
+      ui.result = null;
+      ui.screen = 'stable';
+      sound.select();
+      render();
+      break;
+    case 'auto-training':
+      handleAutoTraining();
+      break;
+    case 'dismiss-training-result':
+      ui.lastTraining = null;
+      render();
+      break;
+    case 'select-race':
+      ui.selectedRaceId = el.dataset.id;
+      ui.screen = 'race';
+      sound.select();
+      render();
+      break;
+    case 'back-stable':
+      ui.screen = 'stable';
+      ui.selectedRaceId = null;
+      render();
+      break;
+    case 'skip-week':
+      handleSkipWeek();
+      break;
+    case 'start-race':
+      if (prepareRace()) {
+        ui.screen = 'raceview';
+        render();
+      }
+      break;
+    case 'race-speed': {
+      if (!ui.raceRun) break;
+      ui.raceRun.speed = Number(el.dataset.speed) || 2;
+      const controls = document.getElementById('rv-controls');
+      if (controls) {
+        controls.querySelectorAll('[data-action="race-speed"]').forEach((btn) => {
+          btn.classList.toggle('is-active', Number(btn.dataset.speed) === ui.raceRun.speed);
+        });
+      }
+      break;
+    }
+    case 'race-skip': {
+      if (!ui.raceRun || ui.raceRun.race.id === 'arc') break;
+      const run = ui.raceRun;
+      run.result = computeRaceResult(run);
+      run.finalized = true;
+      finishRace(run);
+      break;
+    }
+    case 'arc-push':
+      break;
+    case 'go-invite':
+      ui.screen = 'invite';
+      render();
+      break;
+    case 'go-stable':
+      ui.screen = 'stable';
+      ui.selectedRaceId = null;
+      render();
+      break;
+    case 'go-ending':
+      if (state) { state.finished = true; saveState(); }
+      ui.screen = 'ending';
+      render();
+      break;
+    case 'finish-career':
+      if (state) { state.finished = true; saveState(); }
+      ui.screen = 'ending';
+      render();
+      break;
+    default:
+      break;
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const action = el.dataset.action;
+  if (action === 'arc-push') return;
+  handleAction(action, el, e);
+});
+
+document.addEventListener('input', (e) => {
+  if (e.target && e.target.id === 'horse-name') {
+    const n = ensureNaming();
+    n.name = e.target.value;
+    const count = document.getElementById('name-count');
+    if (count) count.textContent = `${[...n.name].length} / 12`;
+    paintNamingPreview();
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    if (ui.screen === 'raceview' && ui.raceRun && ui.raceRun.race.id === 'arc') {
+      e.preventDefault();
+      if (!e.repeat) ui.raceRun.holdingKey = true;
+    }
+  } else if (e.key === 'Escape') {
+    const root = document.getElementById('modal-root');
+    if (root && root.innerHTML) closeModal();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space' && ui.raceRun) {
+    e.preventDefault();
+    ui.raceRun.holdingKey = false;
+  }
+});
+
+window.addEventListener('blur', () => {
+  if (ui.raceRun) {
+    ui.raceRun.holdingKey = false;
+    ui.raceRun.holdingPointer = false;
+  }
+});
+
+function init() {
+  try {
+    const s = localStorage.getItem(SOUND_KEY);
+    if (s === '0') sound.setEnabled(false);
+  } catch { /* ignore */ }
+  state = null;
+  ui.screen = 'title';
+  render();
+}
+
+init();

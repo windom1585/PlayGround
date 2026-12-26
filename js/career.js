@@ -1,0 +1,449 @@
+// 蒼穹のターフ — pure career logic
+// Breeding, automatic training, race rewards and the interactive Arc de Triomphe model.
+// No DOM access in this module, so it can be exercised from Node for balance checks.
+
+import {
+  CAREER_WEEKS, STAT_META, TRAININGS, INTENSITIES,
+  getTrainingById, getIntensityById, getRacesByWeek,
+} from './data.js';
+import { clamp, mulberry32, hashString, progressAt } from './engine.js';
+
+// ---------------------------------------------------------------------------
+// Production (breeding)
+// ---------------------------------------------------------------------------
+export function potentialGrade(p) {
+  if (p >= 1.08) return 'S';
+  if (p >= 1.03) return 'A';
+  if (p >= 0.98) return 'B';
+  if (p >= 0.93) return 'C';
+  return 'D';
+}
+
+/** Deterministically combine a real stallion and mare into a foal profile. */
+export function breedFoal(sire, dam, seed) {
+  const rng = mulberry32(hashString(`${seed}:${sire.id}:${dam.id}:foal`));
+  const stats = {};
+  for (const m of STAT_META) {
+    const mean = sire.stats[m.key] * 0.52 + dam.stats[m.key] * 0.48;
+    const jitter = (rng() * 2 - 1) * 3.2;
+    stats[m.key] = clamp(Math.round(46 + (mean - 70) * 0.55 + jitter), 32, 68);
+  }
+  const styleFromSire = rng() < 0.5;
+  const style = styleFromSire ? sire.style : dam.style;
+  const coatFromSire = rng() < 0.5;
+  let coat = coatFromSire ? sire.coat : dam.coat;
+  let coatFrom = coatFromSire ? '父ゆずり' : '母ゆずり';
+  if (rng() < 0.07) {
+    coat = Math.floor(rng() * 6);
+    coatFrom = '突然変異';
+  }
+  const allStats = STAT_META.flatMap((m) => [sire.stats[m.key], dam.stats[m.key]]);
+  const parentAvg = allStats.reduce((a, b) => a + b, 0) / allStats.length;
+  const variance = (rng() * 2 - 1) * 0.035;
+  const potential = clamp(0.88 + (parentAvg - 65) * 0.01 + variance, 0.86, 1.13);
+  return {
+    stats,
+    style,
+    styleFrom: styleFromSire ? '父ゆずり' : '母ゆずり',
+    coat,
+    coatFrom,
+    potential,
+    potentialGrade: potentialGrade(potential),
+    overall: Math.round(STAT_META.reduce((a, m) => a + stats[m.key], 0) / STAT_META.length),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Schedule helpers
+// ---------------------------------------------------------------------------
+export function getAvailableRaces(state, week) {
+  if (!state || week < 1 || week > CAREER_WEEKS) return [];
+  return getRacesByWeek(week).filter((race) => {
+    if (race.id === 'arc') return !!state.arcInvited;
+    return true;
+  });
+}
+
+/** Next race the player can still enter at or after `week` (feature race first). */
+export function getUpcomingRace(state, week = state.week) {
+  for (let w = Math.max(1, week); w <= CAREER_WEEKS; w++) {
+    if ((state.races || []).some((r) => r.week === w)) continue;
+    const list = getAvailableRaces(state, w);
+    if (list.length) return list[0];
+  }
+  return null;
+}
+
+export function entryFeeShare(pos) {
+  return [0.55, 0.22, 0.12, 0.06, 0.03, 0.015, 0.005, 0][pos - 1] || 0;
+}
+
+// ---------------------------------------------------------------------------
+// Automatic training
+// ---------------------------------------------------------------------------
+const DIST_WEIGHTS = {
+  sprint: { speed: 1.35, stamina: 0.65, kick: 1.05, start: 1.4, grit: 0.85 },
+  mile: { speed: 1.3, stamina: 0.8, kick: 1.15, start: 1.2, grit: 0.85 },
+  middle: { speed: 1.2, stamina: 1.05, kick: 1.2, start: 0.95, grit: 0.95 },
+  classic: { speed: 1.1, stamina: 1.25, kick: 1.15, start: 0.8, grit: 1.0 },
+  long: { speed: 1.02, stamina: 1.36, kick: 1.15, start: 0.95, grit: 1.02 },
+};
+
+const STYLE_WEIGHTS = {
+  '逃げ': { speed: 0.25, stamina: 0.1, kick: -0.15, start: 0.35, grit: 0.0 },
+  '先行': { speed: 0.1, stamina: 0.1, kick: 0.1, start: 0.1, grit: 0.1 },
+  '差し': { speed: 0.15, stamina: 0.05, kick: 0.3, start: -0.1, grit: 0.05 },
+  '追込': { speed: 0.1, stamina: 0.0, kick: 0.35, start: -0.25, grit: 0.15 },
+};
+
+function distanceWeights(distance) {
+  if (distance <= 1400) return DIST_WEIGHTS.sprint;
+  if (distance <= 1600) return DIST_WEIGHTS.mile;
+  if (distance <= 1800) return DIST_WEIGHTS.middle;
+  if (distance <= 2000) return DIST_WEIGHTS.classic;
+  return DIST_WEIGHTS.long;
+}
+
+function statWeightsFor(distance, style) {
+  const base = distanceWeights(distance);
+  const sw = STYLE_WEIGHTS[style] || STYLE_WEIGHTS['先行'];
+  const out = {};
+  for (const m of STAT_META) out[m.key] = Math.max(0.25, base[m.key] + sw[m.key]);
+  return out;
+}
+
+// Global tuning knob: keeps a six-session preparation block from maxing out stats.
+export const TRAINING_SCALE = 0.86;
+
+const AUTO_REASONS = {
+  hill: 'スピードと根性を伸ばします。',
+  canter: 'スタミナの土台を作ります。',
+  workout: '終盤の切れ味と闘争心を磨きます。',
+  gate: '発馬の反応を鍛えます。',
+  pool: '疲労を抜きながらコンディションを整えます。',
+  rest: '体力を回復させ、万全の状態へ整えます。',
+};
+
+function bestTrainingFor(state, intensityId) {
+  const upcoming = getUpcomingRace(state);
+  const dist = upcoming ? upcoming.distance : 2400;
+  const weights = statWeightsFor(dist, state.horse.style);
+  const inten = getIntensityById(intensityId);
+  let best = null;
+  for (const t of TRAININGS) {
+    if (t.id === 'rest' || t.id === 'pool') continue;
+    let score = 0;
+    for (const [key, [lo, hi]] of Object.entries(t.gains)) {
+      const avg = (lo + hi) / 2;
+      const cur = state.stats[key] || 40;
+      const priority = 1 + ((100 - cur) / 100) * 1.6;
+      score += avg * inten.gain * weights[key] * priority;
+      if (t.main === key) score *= 1.04;
+    }
+    // Slight penalty for training above 90: returns are naturally lower, but avoid waste.
+    const mainCur = state.stats[t.main] || 0;
+    if (mainCur >= 96) score *= 0.7;
+    if (!best || score > best.score) best = { trainingId: t.id, score };
+  }
+  return best.trainingId;
+}
+
+/**
+ * Choose this week's training and intensity for the player.
+ * Training is fully automatic; the player only decides which weeks to race.
+ */
+export function computeAutoTraining(state, week = state.week) {
+  const energy = state.energy;
+  const cond = state.condition;
+  const hasRaceNextWeek = getAvailableRaces(state, week + 1).length > 0;
+  const upcoming = getUpcomingRace(state, week);
+  const weeksToRace = upcoming ? upcoming.week - week : 99;
+
+  // Very low energy: rest is mandatory.
+  if (energy < 33) {
+    return { trainingId: 'rest', intensityId: 'normal', reason: '体力が少ないため、今週はゆっくり休ませます。' };
+  }
+
+  // Taper week right before a race: arrive as close to 100% as possible.
+  if (hasRaceNextWeek) {
+    if (energy < 70) {
+      return { trainingId: 'rest', intensityId: 'normal', reason: '来週はレース。まずは休養でスタミナを整えます。' };
+    }
+    if (energy < 88 || cond < 64) {
+      return { trainingId: 'pool', intensityId: 'light', reason: '来週のレースへ向け、プールで疲労を抜きつつ気合を高めます。' };
+    }
+    return { trainingId: bestTrainingFor(state, 'light'), intensityId: 'light', reason: '来週のレースへ向けた最終調整。軽めにまとめます。' };
+  }
+
+  // Low condition: rest restores energy and mood.
+  if (cond < 38) {
+    if (energy < 74) {
+      return { trainingId: 'rest', intensityId: 'normal', reason: '気合が落ちています。休養で立て直します。' };
+    }
+    return { trainingId: 'pool', intensityId: 'light', reason: '気合を戻しながら、軽く脚を動かします。' };
+  }
+
+  // Post-race recovery: one rest when energy is low.
+  if (energy < 46) {
+    return { trainingId: 'rest', intensityId: 'normal', reason: 'レースの疲れが残っています。休養で回復を優先します。' };
+  }
+
+  // Choose intensity based on remaining energy and how close the next race is.
+  let intensityId = 'normal';
+  const cost = (id) => getTrainingById(id).energy;
+  if (cond < 50) intensityId = 'light';
+  if (energy >= 76 && cond >= 52 && weeksToRace >= 2) intensityId = 'hard';
+  else if (energy < 62) intensityId = 'light';
+
+  let trainingId = bestTrainingFor(state, intensityId);
+  // If the chosen plan would overdraw energy, step the intensity down.
+  while (intensityId !== 'light' && energy < cost(trainingId) * getIntensityById(intensityId).energy * 1.12) {
+    intensityId = intensityId === 'hard' ? 'normal' : 'light';
+    trainingId = bestTrainingFor(state, intensityId);
+  }
+  return {
+    trainingId,
+    intensityId,
+    reason: `${AUTO_REASONS[trainingId]}${intensityId === 'hard' ? '追い切りで一気に強化します。' : intensityId === 'light' ? '疲労を残さないよう軽めに調整します。' : 'バランスを見て標準強度で進めます。'}`,
+  };
+}
+
+export function trainingParams(state, t, inten) {
+  const isRest = t.id === 'rest';
+  const cost = isRest ? 0 : t.energy * inten.energy;
+  const overdraw = !isRest && state.energy < cost;
+  const lowEnergy = !isRest && state.energy < 25;
+  let eff = 1;
+  if (overdraw) eff *= 0.55;
+  if (lowEnergy) eff *= 0.8;
+  if (state.condition < 30) eff *= 0.85;
+  if (state.condition > 85) eff *= 1.08;
+  const energyAfter = isRest ? Math.min(100, state.energy + t.recovery) : Math.max(0, Math.min(100, state.energy - cost));
+  const conditionAfter = isRest
+    ? Math.min(100, state.condition + t.condition)
+    : Math.max(0, Math.min(100, state.condition + t.condition + inten.condition + (overdraw ? -4 : 0)));
+  return { cost, overdraw, lowEnergy, lowCondition: state.condition < 30, eff, energyAfter, conditionAfter };
+}
+
+export function previewTrainingGain(state, t, inten, statKey) {
+  const gainDef = t.gains[statKey];
+  if (!gainDef) return null;
+  const cur = state.stats[statKey];
+  if (cur >= 100) return null;
+  const [lo, hi] = gainDef;
+  const { eff } = trainingParams(state, t, inten);
+  const growth = state.breeding?.potential ?? 1;
+  const dim = 1 - Math.max(0, cur - 75) * 0.012;
+  const min = Math.min(100 - cur, Math.max(0, Math.round(lo * inten.gain * eff * dim * growth * TRAINING_SCALE)));
+  const max = Math.min(100 - cur, Math.max(0, Math.round(hi * inten.gain * eff * dim * growth * TRAINING_SCALE * (inten.id === 'hard' ? 1.1 : 1))));
+  return { min, max };
+}
+
+/** Apply the automatic training session to state and advance one week. */
+export function applyTraining(state, week, trainingId, intensityId, opts = {}) {
+  const t = getTrainingById(trainingId);
+  const isRest = t.id === 'rest';
+  const inten = isRest ? getIntensityById('normal') : getIntensityById(intensityId);
+  const rng = mulberry32(hashString(`${state.seed}:${week}:${t.id}:${inten.id}`));
+  const growth = state.breeding?.potential ?? 1;
+  const eb = state.energy;
+  const cb = state.condition;
+  const { cost, overdraw, eff } = trainingParams(state, t, inten);
+  const gains = {};
+  for (const [stat, [lo, hi]] of Object.entries(t.gains)) {
+    const base = lo + Math.floor(rng() * (hi - lo + 1));
+    const dim = 1 - Math.max(0, state.stats[stat] - 75) * 0.012;
+    let g = base * inten.gain * eff * dim * growth * TRAINING_SCALE;
+    if (inten.id === 'hard' && rng() < 0.3) g *= 1.15;
+    const before = state.stats[stat];
+    state.stats[stat] = Math.min(100, state.stats[stat] + Math.max(0, Math.round(g)));
+    if (state.stats[stat] > before) gains[stat] = state.stats[stat] - before;
+  }
+  if (isRest) {
+    state.energy = Math.min(100, state.energy + t.recovery);
+    state.condition = Math.min(100, state.condition + t.condition);
+  } else {
+    state.energy = Math.max(0, Math.min(100, state.energy - cost));
+    state.condition = Math.max(0, Math.min(100, state.condition + t.condition + inten.condition + (overdraw ? -4 : 0)));
+  }
+  state.week += 1;
+  return {
+    week, trainingId: t.id, intensityId: inten.id, gains,
+    energyBefore: eb, energyAfter: state.energy,
+    conditionBefore: cb, conditionAfter: state.condition, overdraw,
+    auto: !!opts.auto,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Race rewards (money, experience, fatigue)
+// ---------------------------------------------------------------------------
+const RACE_XP_BASE = { maiden: 4, one: 5, two: 6, g2: 7, g1: 9, arc: 10 };
+
+/** Apply prize money, stat experience and fatigue after a race. */
+export function grantRaceRewards(state, race, pos) {
+  const eb = state.energy;
+  const cb = state.condition;
+  const prize = Math.round(race.purse * entryFeeShare(pos));
+  const placeFactor = pos === 1 ? 1 : pos === 2 ? 0.8 : pos === 3 ? 0.62 : pos <= 5 ? 0.42 : 0.27;
+  const basePool = RACE_XP_BASE[race.gradeKey] || 4;
+  const total = Math.max(1, Math.round(basePool * placeFactor));
+  const weights = statWeightsFor(race.distance, state.horse.style);
+  const assigned = {};
+  const gains = {};
+  for (let i = 0; i < total; i++) {
+    let bestKey = null;
+    let bestScore = -Infinity;
+    for (const m of STAT_META) {
+      if (state.stats[m.key] >= 100) continue;
+      const dim = 1 - Math.max(0, state.stats[m.key] - 82) * 0.02;
+      const score = (weights[m.key] * dim) / (1 + (assigned[m.key] || 0) * 0.55);
+      if (score > bestScore) { bestScore = score; bestKey = m.key; }
+    }
+    if (!bestKey) break;
+    assigned[bestKey] = (assigned[bestKey] || 0) + 1;
+    state.stats[bestKey] = Math.min(100, state.stats[bestKey] + 1);
+    gains[bestKey] = (gains[bestKey] || 0) + 1;
+  }
+  const fatigue = Math.round(15 + race.distance / 300);
+  state.money += prize;
+  state.energy = Math.max(0, Math.min(100, state.energy - fatigue));
+  const condDelta = pos === 1 ? 3 : pos <= 3 ? 1 : pos <= 5 ? -1 : -3;
+  state.condition = Math.max(0, Math.min(100, state.condition + condDelta));
+  return {
+    prize, gains, fatigue,
+    energyBefore: eb, energyAfter: state.energy,
+    conditionBefore: cb, conditionAfter: state.condition,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Interactive Arc de Triomphe model
+// ---------------------------------------------------------------------------
+// Calibrated so that:
+//  - holding PUSH from the start drains stamina early and loses almost always,
+//  - waiting until the 60-70% mark (remaining 600-900m) and pushing to the line
+//    gives a strong but not guaranteed edge depending on the horse's ability.
+export const ARC_TAU_PER_SEC = 1 / 34;
+export const ARC_PARAMS = {
+  maxBoost: 0.02,
+  staminaBase: 58,
+  staminaCoef: 0.46,
+  drainRate: 9.2,
+  earlyThreshold: 0.5,
+  earlyK: 0.012,
+  earlyCap: 0.13,
+  exhaustedPenalty: 0.055,
+};
+
+export function arcZoneAt(p) {
+  if (p < 0.45) return { key: 'wait', label: '我慢の時', hint: 'まだ仕掛けない。脚を溜めます。' };
+  if (p < 0.58) return { key: 'warm', label: '勝負所が近い', hint: 'そろそろ準備。残り900mを切る頃が合図です。' };
+  if (p <= 0.85) return { key: 'go', label: '勝負所', hint: '今だ！ PUSHを押し続けて押し切れ！' };
+  return { key: 'last', label: 'ラストスパート', hint: '最後まで脚を止めずに押し切れ！' };
+}
+
+export function createArcLive(sim, playerIdx, stats, opts = {}) {
+  const P = { ...ARC_PARAMS, ...(opts.params || {}) };
+  const distance = sim.ctx.distance;
+  const baseFinish = sim.finish[playerIdx];
+  const baseProg = (t) => progressAt(sim, playerIdx, t);
+  // Velocity of the no-push base run. Integrating this from 0 to baseFinish lands
+  // exactly on 1, so a player who never pushes finishes at the base time; after
+  // the base finish they keep cruising at their average race speed.
+  const cruiseSpeed = 1 / baseFinish;
+  const baseVel = (tau) => {
+    if (tau >= baseFinish) return cruiseSpeed;
+    const lo = Math.max(0, tau - 0.004);
+    const hi = Math.min(baseFinish, tau + 0.001);
+    if (hi - lo < 1e-7) return cruiseSpeed;
+    return (baseProg(hi) - baseProg(lo)) / (hi - lo);
+  };
+  const staminaMax = P.staminaBase + (stats?.stamina ?? 70) * P.staminaCoef;
+  const target600 = 1 - 600 / distance;
+  let tau = 0;
+  let p = 0;
+  let stamina = staminaMax;
+  let earlyWaste = 0;
+  let exhausted = false;
+  let finishTau = null;
+  let last3f = null;
+  let t600 = null;
+  let heldTime = 0;
+  let pushHoldCount = 0;
+  let boosting = false;
+  let lastBoostEff = 0;
+  let finished = false;
+
+  function step(dtSec, holding) {
+    if (finished) return;
+    const dt = Math.max(0, dtSec);
+    const dtTau = dt * ARC_TAU_PER_SEC;
+    let eff = 0;
+    boosting = false;
+    if (holding && stamina > 0 && !exhausted) {
+      boosting = true;
+      eff = p < 0.45 ? 0.25 : p < 0.58 ? 0.6 : p <= 0.85 ? 1.0 : 0.85;
+      lastBoostEff = eff;
+      const drain = P.drainRate * (p < P.earlyThreshold ? 1.35 : 1.0) * dt;
+      stamina -= drain;
+      heldTime += dt;
+      if (p < P.earlyThreshold) earlyWaste += dt;
+      if (stamina <= 0) { stamina = 0; exhausted = true; }
+    } else {
+      lastBoostEff = 0;
+    }
+    const boost = boosting ? P.maxBoost * eff : 0;
+    const fatiguePenalty = Math.min(P.earlyCap, earlyWaste * P.earlyK) + (exhausted ? P.exhaustedPenalty : 0);
+    const v = baseVel(tau) + boost - fatiguePenalty;
+    const prev = p;
+    p += v * dtTau;
+    tau += dtTau;
+    if (t600 === null && prev < target600 && p >= target600) {
+      const frac = (target600 - prev) / Math.max(1e-9, p - prev);
+      t600 = (tau - dtTau) + dtTau * frac;
+    }
+    if (p >= 1 && !finished) {
+      const overshoot = p - 1;
+      const frac = overshoot / Math.max(1e-9, v * dtTau);
+      finishTau = tau - dtTau * frac;
+      finished = true;
+      last3f = t600 !== null ? Math.max(0, (finishTau - t600) * sim.ctx.baseTime) : null;
+    }
+  }
+
+  return {
+    P, distance, playerIdx,
+    get progress() { return Math.min(1, p); },
+    get rawProgress() { return p; },
+    get tau() { return tau; },
+    get stamina() { return Math.max(0, stamina); },
+    get staminaMax() { return staminaMax; },
+    get earlyWaste() { return earlyWaste; },
+    get exhausted() { return exhausted; },
+    get finished() { return finished; },
+    get finishTau() { return finishTau != null ? finishTau : Math.max(baseFinish, tau); },
+    get last3f() { return last3f; },
+    get heldTime() { return heldTime; },
+    get boostEff() { return lastBoostEff; },
+    get zone() { return arcZoneAt(Math.min(1, p)); },
+    step,
+    baseVel,
+  };
+}
+
+/** Combine the live player run with the pre-simulated rivals. */
+export function buildArcLiveResult(sim, live, playerIdx) {
+  const n = sim.paths.length;
+  const finishes = Array.from(sim.finish);
+  finishes[playerIdx] = live.finishTau;
+  const baseTime = sim.ctx.baseTime;
+  const times = finishes.map((f) => f * baseTime);
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => finishes[a] - finishes[b]);
+  const winnerFinish = finishes[order[0]];
+  const margins = finishes.map((f) => (f - winnerFinish) * baseTime);
+  const last3f = Array.from(sim.last3f);
+  if (live.last3f != null) last3f[playerIdx] = live.last3f;
+  const photoFinish = margins[order[1]] < 0.065;
+  return { order, finishes, times, last3f, margins, photoFinish };
+}
