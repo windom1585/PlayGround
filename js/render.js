@@ -102,6 +102,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
   const runners = sim.ctx.runners;
   const isArc = race.id === 'arc';
   const isFinal = race.id === 'grand-prix';
+  const isDirt = race.surface === 'ダート';
   let W = 0, H = 0, dpr = 1;
 
   function resize() {
@@ -347,7 +348,8 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.font = `700 ${Math.max(9, H * 0.022)}px "Barlow Condensed", "Zen Kaku Gothic New", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(isArc ? 'LONGCHAMP' : isFinal ? 'SOKYU GRAND PRIX' : 'SOKYU RACECOURSE', gx + gw * 0.5, topY + gh * 0.32);
+    const venueSign = isArc ? 'LONGCHAMP' : isFinal ? 'SOKYU GRAND PRIX' : isDirt ? 'SOKYU DIRT COURSE' : 'SOKYU RACECOURSE';
+    ctx.fillText(venueSign, gx + gw * 0.5, topY + gh * 0.32);
 
     // French tricolour flags for the Arc
     if (isArc) {
@@ -422,7 +424,11 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     drawFloodlights(camera, m);
 
     // Ad boards along the rail
-    const labels = isArc ? ['ARC DE TRIOMPHE', 'LONGCHAMP', 'FRANCE', 'PRIX'] : ['蒼穹杯', 'SKY TURF', 'GRAND PRIX', 'TURF', 'SOKYU'];
+    const labels = isArc
+      ? ['ARC DE TRIOMPHE', 'LONGCHAMP', 'FRANCE', 'PRIX']
+      : isDirt
+        ? ['蒼穹ダート', 'SOKYU DIRT', 'GRAND PRIX', 'SAND', 'DIRT RACING']
+        : ['蒼穹杯', 'SKY TURF', 'GRAND PRIX', 'TURF', 'SOKYU'];
     const boardColors = isArc
       ? [['#1f3a7a', '#f6f2e8'], ['#f6f2e8', '#1f3a7a'], ['#b3202a', '#f6f2e8'], ['#1c2b4a', '#e7b84b']]
       : [['#123c2f', '#f4efe2'], ['#f4efe2', '#123c2f'], ['#b3202a', '#f4efe2'], ['#1b2a5c', '#e7b84b'], ['#123c2f', '#e7b84b']];
@@ -461,31 +467,67 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
   // Track
   // -------------------------------------------------------------------------
   function drawTrack(camera, m) {
-    const g = ctx.createLinearGradient(0, m.trackTop, 0, m.trackBottom);
-    g.addColorStop(0, pal.turfTop);
-    g.addColorStop(0.55, pal.turfMid);
-    g.addColorStop(1, pal.turfBottom);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, m.trackTop, W, m.trackBottom - m.trackTop);
+    if (isDirt) {
+      const g = ctx.createLinearGradient(0, m.trackTop, 0, m.trackBottom);
+      g.addColorStop(0, shade(pal.dirtTop, 0.18));
+      g.addColorStop(0.5, pal.dirtTop);
+      g.addColorStop(1, shade(pal.dirtBottom, -0.04));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, m.trackTop, W, m.trackBottom - m.trackTop);
 
-    // Mowing stripes
-    const stripeW = 150;
-    const offset = -((camera % (stripeW * 2)) + stripeW * 2) % (stripeW * 2);
-    for (let x = offset - stripeW * 2; x < W + stripeW * 2; x += stripeW * 2) {
-      ctx.fillStyle = 'rgba(255,255,255,.045)';
-      ctx.fillRect(x, m.trackTop, stripeW, m.trackBottom - m.trackTop);
-      ctx.fillStyle = 'rgba(0,0,0,.035)';
-      ctx.fillRect(x + stripeW, m.trackTop, stripeW, m.trackBottom - m.trackTop);
-    }
+      // Rake lines and subtle track bands
+      ctx.strokeStyle = 'rgba(255,242,216,.075)';
+      ctx.lineWidth = 1;
+      const bandGap = Math.max(9, H * 0.024);
+      for (let y = m.trackTop + bandGap * 0.8; y < m.trackBottom; y += bandGap) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y + Math.sin(camera * 0.002 + y) * 1.2);
+        ctx.stroke();
+      }
+      // Clods and pebbles scrolling with the camera
+      for (let i = 0; i < 170; i++) {
+        const wx = hash01(i * 4.7 + 1.3) * 3600;
+        const x = wx - camera;
+        if (x < -8 || x > W + 8) continue;
+        const y = m.trackTop + hash01(i * 8.9 + 2.7) * (m.trackBottom - m.trackTop);
+        const rw = 1.5 + hash01(i * 2.1) * 3.5;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(255,236,204,.16)' : 'rgba(48,28,16,.18)';
+        ctx.fillRect(x, y, rw, Math.max(1, rw * 0.45));
+      }
+      // Shaded strip near the inside rail
+      const inner = ctx.createLinearGradient(0, m.trackTop, 0, m.trackTop + H * 0.07);
+      inner.addColorStop(0, 'rgba(40,22,12,.2)');
+      inner.addColorStop(1, 'rgba(40,22,12,0)');
+      ctx.fillStyle = inner;
+      ctx.fillRect(0, m.trackTop, W, H * 0.07);
+    } else {
+      const g = ctx.createLinearGradient(0, m.trackTop, 0, m.trackBottom);
+      g.addColorStop(0, pal.turfTop);
+      g.addColorStop(0.55, pal.turfMid);
+      g.addColorStop(1, pal.turfBottom);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, m.trackTop, W, m.trackBottom - m.trackTop);
 
-    // Subtle grass flecks
-    ctx.fillStyle = 'rgba(255,255,255,.07)';
-    for (let i = 0; i < 70; i++) {
-      const wx = hash01(i * 5.3) * 3600;
-      const x = wx - camera;
-      if (x < -10 || x > W + 10) continue;
-      const y = m.trackTop + hash01(i * 9.1 + 3) * (m.trackBottom - m.trackTop);
-      ctx.fillRect(x, y, 2 + hash01(i) * 3, 1);
+      // Mowing stripes
+      const stripeW = 150;
+      const offset = -((camera % (stripeW * 2)) + stripeW * 2) % (stripeW * 2);
+      for (let x = offset - stripeW * 2; x < W + stripeW * 2; x += stripeW * 2) {
+        ctx.fillStyle = 'rgba(255,255,255,.045)';
+        ctx.fillRect(x, m.trackTop, stripeW, m.trackBottom - m.trackTop);
+        ctx.fillStyle = 'rgba(0,0,0,.035)';
+        ctx.fillRect(x + stripeW, m.trackTop, stripeW, m.trackBottom - m.trackTop);
+      }
+
+      // Subtle grass flecks
+      ctx.fillStyle = 'rgba(255,255,255,.07)';
+      for (let i = 0; i < 70; i++) {
+        const wx = hash01(i * 5.3) * 3600;
+        const x = wx - camera;
+        if (x < -10 || x > W + 10) continue;
+        const y = m.trackTop + hash01(i * 9.1 + 3) * (m.trackBottom - m.trackTop);
+        ctx.fillRect(x, y, 2 + hash01(i) * 3, 1);
+      }
     }
 
     // Rail
@@ -513,8 +555,8 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
 
     // Dirt / foreground strip
     const dg = ctx.createLinearGradient(0, m.trackBottom, 0, H);
-    dg.addColorStop(0, pal.dirtTop);
-    dg.addColorStop(1, pal.dirtBottom);
+    dg.addColorStop(0, isDirt ? shade(pal.dirtBottom, -0.22) : pal.dirtTop);
+    dg.addColorStop(1, isDirt ? shade(pal.dirtBottom, -0.48) : pal.dirtBottom);
     ctx.fillStyle = dg;
     ctx.fillRect(0, m.trackBottom, W, H - m.trackBottom);
     ctx.strokeStyle = pal.rail;
@@ -700,9 +742,10 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
       for (let k = 0; k < 4; k++) {
         const dp = ((phase * 0.22 + k * 0.27) % 1);
         ctx.fillStyle = pal.dust;
-        ctx.globalAlpha = (1 - dp) * 0.55;
+        ctx.globalAlpha = (1 - dp) * (isDirt ? 0.82 : 0.55);
         ctx.beginPath();
-        ctx.arc(-72 - dp * 46, -4 - dp * 12, 4 + dp * 9, 0, Math.PI * 2);
+        const dr = (isDirt ? 6 : 4) + dp * (isDirt ? 15 : 9);
+        ctx.arc(-72 - dp * (isDirt ? 58 : 46), -4 - dp * 12, dr, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;

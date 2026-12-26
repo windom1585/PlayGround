@@ -511,7 +511,7 @@ em { font-style: normal; }
 .ladder-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .ladder-head h2 { font-family: var(--serif); font-size: 19px; letter-spacing: .1em; font-weight: 600; }
 .ladder-head span { font-size: 12px; color: var(--cream-muted); letter-spacing: .06em; }
-.ladder-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.ladder-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .ladder-card {
   position: relative;
   padding: 14px 14px 13px;
@@ -1623,6 +1623,8 @@ em { font-style: normal; }
 .race-option.grade-g2::before { background: linear-gradient(180deg, #c42a32, #9a1a22); }
 .race-option.grade-g1::before { background: linear-gradient(180deg, #2a55bd, #1a3a8c); }
 .race-option.grade-arc::before { background: linear-gradient(180deg, #14224f, #2e4694); }
+.race-option.is-dirt { background: linear-gradient(180deg, #fffdf8, #fbf3e7); }
+.race-option.is-dirt .ro-meta span:first-child { background: rgba(141, 108, 75, .16); border-color: rgba(141, 108, 75, .32); color: #6b4a2f; font-weight: 700; }
 .ro-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ro-no { font-family: var(--cond); font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--muted); }
 .ro-week { margin-left: auto; font-family: var(--cond); font-size: 12px; font-weight: 700; letter-spacing: .1em; color: var(--gold-deep); }
