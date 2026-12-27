@@ -7,7 +7,7 @@ import {
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
-  progressAt,
+  progressAt, buildCallEvents,
 } from './engine.js';
 import {
   breedFoal, getAvailableRaces, getUpcomingRace, computeAutoTraining,
@@ -1650,6 +1650,26 @@ function updateCall(run) {
     return;
   }
   const events = run.sim.callEvents;
+  if (run.live) {
+    // In the hand-played final the player's own run can differ from the base
+    // simulation, so rebuild the latest call with the live order and progress.
+    let idx = -1;
+    for (let i = 0; i < events.length - 1; i++) {
+      if (run.tau >= events[i].tau) idx = i;
+    }
+    if (idx >= 0 && idx !== run.lastCallIdx) {
+      run.lastCallIdx = idx;
+      const playerIdx = run.playerIdx;
+      const liveEvents = buildCallEvents(run.sim, {
+        progressAt: (i, tau) => (i === playerIdx ? run.live.progress : progressAt(run.sim, i, tau)),
+        finishAt: (i) => (i === playerIdx ? (run.live.finished ? run.live.finishTau : Infinity) : run.sim.finish[i]),
+      });
+      const baseTau = events[idx].tau;
+      const matched = liveEvents.find((ev) => Math.abs(ev.tau - baseTau) < 1e-6);
+      setCallText(run, (matched || events[idx]).text);
+    }
+    return;
+  }
   let idx = -1;
   for (let i = 0; i < events.length; i++) {
     if (run.tau >= events[i].tau) idx = i;
