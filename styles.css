@@ -1180,10 +1180,10 @@ em { font-style: normal; }
 .paddock-rail { position: absolute; z-index: 3; left: -2%; width: 104%; height: 12px; border: 2px solid rgba(255,255,255,.86); border-left: 0; border-right: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.9) 0 42px, rgba(224,224,214,.68) 42px 84px); box-shadow: 0 4px 9px rgba(18,35,26,.18); }
 .rail-near { bottom: 5%; transform: rotate(-1deg); }
 .rail-far { top: 16%; height: 7px; opacity: .82; }
-.paddock-horse-svg { position: absolute; z-index: 4; left: 50%; bottom: 5%; width: min(72%, 560px); transform: translateX(-50%); overflow: visible; }
-.paddock-silk-mark { opacity: .96; }
-.paddock-nameplate { position: absolute; z-index: 5; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 9px; min-width: 260px; padding: 9px 12px; border: 1px solid rgba(244,239,226,.22); border-radius: 8px; background: rgba(8,31,22,.78); backdrop-filter: blur(8px); }
-.paddock-nameplate strong { font-family: var(--serif); font-size: 16px; }
+.paddock-horse-svg { position: absolute; z-index: 4; left: 50%; bottom: 5%; width: min(68%, 520px); height: auto; transform: translateX(-50%); overflow: visible; }
+.paddock-silk-badge { position: absolute; z-index: 6; top: 14px; right: 14px; width: 36px; height: 36px; padding: 4px; border-radius: 10px; border: 1px solid rgba(244,239,226,.24); background: rgba(10,29,22,.68); box-shadow: 0 5px 14px rgba(0,0,0,.18); backdrop-filter: blur(6px); }
+.paddock-nameplate { position: absolute; z-index: 6; top: 14px; left: 14px; bottom: auto; display: flex; align-items: center; gap: 9px; min-width: 0; max-width: calc(100% - 76px); padding: 9px 12px; border: 1px solid rgba(244,239,226,.22); border-radius: 8px; background: rgba(8,31,22,.78); backdrop-filter: blur(8px); }
+.paddock-nameplate strong { min-width: 0; overflow: hidden; font-family: var(--serif); font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .paddock-nameplate > span:last-child { font-size: 10.5px; color: rgba(244,239,226,.68); }
 .pn-num { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: #f4efdf; color: #16372a; font-family: var(--cond); font-size: 16px; font-weight: 900; }
 .my-horse-tag { display: inline-flex; align-items: center; padding: 3px 6px; border-radius: 999px; background: #dcae48; color: #251c08; font-size: 9px; font-weight: 900; letter-spacing: .08em; }
@@ -1240,8 +1240,9 @@ em { font-style: normal; }
   .paddock-race-title strong { font-size: 16px; }
   .paddock-stage { min-height: 276px; max-height: 34dvh; border-radius: 11px; }
   .paddock-grandstand { top: 21%; }
-  .paddock-horse-svg { width: min(82%, 430px); bottom: 3%; }
-  .paddock-nameplate { left: 8px; bottom: 8px; min-width: 0; max-width: calc(100% - 16px); padding: 6px 8px; }
+  .paddock-horse-svg { width: min(86%, 430px); bottom: 5%; }
+  .paddock-silk-badge { top: 8px; right: 8px; }
+  .paddock-nameplate { top: 8px; left: 8px; bottom: auto; max-width: calc(100% - 58px); padding: 6px 8px; }
   .paddock-nameplate strong { font-size: 13px; }
   .paddock-nameplate > span:last-child { display: none; }
   .pn-num { width: 28px; height: 28px; }
