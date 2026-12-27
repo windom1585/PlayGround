@@ -421,6 +421,14 @@ em { font-style: normal; }
 .reset-danger-row { margin: 14px 0 0; text-align: right; }
 .reset-danger-link { background: none; border: 0; padding: 2px 0; color: #8b3a31; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .reset-danger-link:hover { color: #6f241c; }
+.transfer-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.transfer-title { margin: 0 0 10px; color: var(--forest); font-size: 15px; }
+.transfer-block { margin-top: 10px; }
+.transfer-action { margin: 0 0 8px; }
+.transfer-label { display: block; margin: 0 0 5px; color: var(--muted); font-size: 12px; }
+.transfer-code { display: block; width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 255, 255, .78); padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.45; color: var(--text); }
+.transfer-code:focus { outline: none; border-color: var(--gold-deep); box-shadow: 0 0 0 3px rgba(231, 184, 75, .18); }
+.transfer-feedback { min-height: 20px; margin: 7px 0 0; color: var(--forest); font-size: 12px; line-height: 1.5; }
 
 #toast-root { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 120; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
 .toast {

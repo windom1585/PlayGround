@@ -267,6 +267,51 @@ function clearPersistent() {
   try { localStorage.removeItem(PERSIST_KEY); } catch { /* ignore */ }
 }
 
+function encodeSaveCode(payload) {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function decodeSaveCode(code) {
+  if (typeof code !== 'string') throw new Error('invalid code');
+  let base64 = code.trim().replace(/-/g, '+').replace(/_/g, '/');
+  if (!base64 || base64.length % 4 === 1) throw new Error('invalid code');
+  base64 += '='.repeat((4 - base64.length % 4) % 4);
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+  const payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  if (!payload || payload.kind !== 'sky-turf-save' || payload.version !== 1) throw new Error('invalid code');
+  if (!payload.persistent || typeof payload.persistent !== 'object') throw new Error('invalid code');
+  if (!payload.career || typeof payload.career !== 'object') throw new Error('invalid code');
+  return payload;
+}
+
+function createTransferPayload() {
+  const p = normalizePersistent(ensurePersistent());
+  const career = normalizeState(state ? { ...state } : null);
+  if (!career) throw new Error('career unavailable');
+  return {
+    kind: 'sky-turf-save',
+    version: 1,
+    exportedAt: Date.now(),
+    persistent: p,
+    career,
+  };
+}
+
+function validateTransferPayload(payload) {
+  const p = normalizePersistent(payload.persistent);
+  const career = normalizeState(payload.career);
+  if (!career || career.version !== SAVE_VERSION || !career.horse || !career.stats) return null;
+  if (!Object.prototype.hasOwnProperty.call(payload.persistent, 'funds')) return null;
+  if (!payload.persistent.facilities || typeof payload.persistent.facilities !== 'object') return null;
+  return { persistent: p, career: { ...career, version: SAVE_VERSION } };
+}
+
 const FACILITY_UPGRADE_COSTS = {
   hill: { 1: 1000, 2: 4000, 3: 9000, 4: 18000 },
   track: { 1: 1000, 2: 3000, 3: 7000, 4: 14000 },
@@ -532,7 +577,21 @@ function resetModalHTML() {
       <button type="button" class="btn btn-outline" data-action="close-modal">キャンセル</button>
       <button type="button" class="btn btn-gold" data-action="confirm-reset">新しい馬で始める ${ICON.arrow}</button>
     </div>
-    <p class="reset-danger-row"><button type="button" class="reset-danger-link" data-action="open-full-reset">所持金・施設も含めて完全初期化する</button></p>`;
+    <p class="reset-danger-row"><button type="button" class="reset-danger-link" data-action="open-full-reset">所持金・施設も含めて完全初期化する</button></p>
+    <section class="transfer-section" aria-labelledby="transfer-title">
+      <h4 id="transfer-title" class="transfer-title">データ引き継ぎ（セーブコード）</h4>
+      <div class="transfer-block">
+        <button type="button" class="btn btn-outline transfer-action" data-action="export-save-code">コードを作成してコピー</button>
+        <label class="transfer-label" for="save-code-export">作成したコード</label>
+        <textarea id="save-code-export" class="transfer-code" readonly rows="3" placeholder="ここに引き継ぎコードが表示されます"></textarea>
+      </div>
+      <div class="transfer-block">
+        <label class="transfer-label" for="save-code-import">引き継ぎコードを貼り付け</label>
+        <textarea id="save-code-import" class="transfer-code" rows="3" placeholder="セーブコードを貼り付け"></textarea>
+        <button type="button" class="btn btn-gold transfer-action" data-action="import-save-code">コードから復元する</button>
+        <p id="transfer-feedback" class="transfer-feedback" role="status" aria-live="polite"></p>
+      </div>
+    </section>`;
 }
 
 function fullResetModalHTML() {
@@ -2774,6 +2833,62 @@ function handleAction(action, el, e) {
     case 'open-full-reset':
       if (state) openModal(fullResetModalHTML());
       break;
+    case 'export-save-code': {
+      const output = document.getElementById('save-code-export');
+      const feedback = document.getElementById('transfer-feedback');
+      try {
+        const code = encodeSaveCode(createTransferPayload());
+        if (output) {
+          output.value = code;
+          output.focus();
+          output.select();
+        }
+        let copied = false;
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(code).then(() => {
+            if (feedback) feedback.textContent = 'コードを作成してコピーしました';
+          }).catch(() => {
+            if (feedback) feedback.textContent = 'コードを作成しました。テキストを選択して手動でコピーしてください';
+          });
+          copied = true;
+        }
+        if (!copied && document.execCommand) {
+          try { copied = document.execCommand('copy'); } catch { /* Manual copy remains available. */ }
+        }
+        if (feedback && !copied) feedback.textContent = 'コードを作成しました。テキストを選択して手動でコピーしてください';
+      } catch {
+        if (feedback) feedback.textContent = 'コードを作成できませんでした';
+      }
+      break;
+    }
+    case 'import-save-code': {
+      const input = document.getElementById('save-code-import');
+      const feedback = document.getElementById('transfer-feedback');
+      if (!input) break;
+      try {
+        const payload = decodeSaveCode(input.value);
+        const valid = validateTransferPayload(payload);
+        if (!valid) throw new Error('invalid save');
+
+        localStorage.setItem(PERSIST_KEY, JSON.stringify({ ...valid.persistent, version: PERSIST_VERSION }));
+        localStorage.setItem(SAVE_KEY, JSON.stringify(valid.career));
+
+        persistent = valid.persistent;
+        state = valid.career;
+        ui.lastTraining = null;
+        ui.result = null;
+        ui.selectedRaceId = null;
+        ui.route = valid.career.route;
+        ui.screen = state.finished ? 'ending' : 'stable';
+        stopRaceLoop();
+        closeModal();
+        render();
+        toast('データを復元しました');
+      } catch {
+        if (feedback) feedback.textContent = 'コードが正しくありません';
+      }
+      break;
+    }
     case 'confirm-full-reset':
       stopRaceLoop();
       clearSave();
