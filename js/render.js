@@ -1115,79 +1115,138 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     }
     ctx.globalAlpha = 1;
 
-    // Neck
+    // Neck — slightly leaned forward into the shoulder
     ctx.fillStyle = coat.body;
     ctx.beginPath();
     ctx.moveTo(34, -84 + bob);
-    ctx.bezierCurveTo(42, -104 + bob, 54, -118 + bob, 68, -126 + bob);
-    ctx.lineTo(84, -110 + bob);
-    ctx.bezierCurveTo(72, -98 + bob, 64, -84 + bob, 56, -68 + bob);
+    ctx.bezierCurveTo(43, -103 + bob, 54, -119 + bob, 69, -130 + bob);
+    ctx.bezierCurveTo(77, -126 + bob, 84, -119 + bob, 88, -111 + bob);
+    ctx.bezierCurveTo(75, -99 + bob, 67, -83 + bob, 56, -68 + bob);
     ctx.closePath();
     ctx.fill();
     // Neck underside shade
     ctx.fillStyle = coat.dark;
-    ctx.globalAlpha = 0.3;
+    ctx.globalAlpha = 0.34;
     ctx.beginPath();
     ctx.moveTo(56, -70 + bob);
-    ctx.bezierCurveTo(64, -84 + bob, 72, -98 + bob, 84, -110 + bob);
-    ctx.lineTo(76, -108 + bob);
-    ctx.bezierCurveTo(66, -94 + bob, 58, -82 + bob, 50, -70 + bob);
+    ctx.bezierCurveTo(65, -84 + bob, 72, -98 + bob, 88, -111 + bob);
+    ctx.lineTo(80, -108 + bob);
+    ctx.bezierCurveTo(67, -94 + bob, 59, -82 + bob, 50, -70 + bob);
     ctx.closePath();
     ctx.fill();
     ctx.globalAlpha = 1;
 
-    // Head
+    // Thoroughbred head, drawn in a side profile with a long forward muzzle
     ctx.save();
     ctx.translate(82, -116 + bob);
-    ctx.rotate(-0.28);
+    ctx.rotate(-0.18);
     ctx.fillStyle = coat.body;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 21, 11.5, 0, 0, Math.PI * 2);
+    ctx.moveTo(-20, -6);
+    ctx.bezierCurveTo(-16, -16, -5, -20, 8, -16);
+    ctx.bezierCurveTo(16, -13, 18, -7, 20, 0);
+    ctx.bezierCurveTo(25, 7, 32, 10, 39, 13);
+    ctx.bezierCurveTo(43, 16, 40, 23, 31, 24);
+    ctx.bezierCurveTo(21, 24, 13, 20, 7, 16);
+    ctx.bezierCurveTo(-1, 12, -10, 11, -16, 7);
+    ctx.bezierCurveTo(-21, 4, -22, -1, -20, -6);
+    ctx.closePath();
     ctx.fill();
-    // Muzzle
+
+    // Fine, rounded muzzle
     ctx.fillStyle = coat.dark;
     ctx.beginPath();
-    ctx.ellipse(16, 3, 8, 7, 0, 0, Math.PI * 2);
+    ctx.moveTo(24, 12);
+    ctx.bezierCurveTo(31, 8, 40, 10, 44, 16);
+    ctx.bezierCurveTo(45, 21, 40, 25, 33, 24);
+    ctx.bezierCurveTo(27, 23, 23, 18, 24, 12);
+    ctx.closePath();
     ctx.fill();
-    // Ears
+    ctx.fillStyle = '#d0c1ad';
+    ctx.globalAlpha = 0.7;
+    ctx.beginPath();
+    ctx.arc(39, 18, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Two forward-pointing, sharply triangular ears
     ctx.fillStyle = coat.body;
     ctx.beginPath();
-    ctx.moveTo(-9, -9); ctx.lineTo(-12, -22); ctx.lineTo(-2, -12); ctx.closePath(); ctx.fill();
+    ctx.moveTo(-12, -16);
+    ctx.lineTo(-16, -31);
+    ctx.lineTo(-3, -19);
+    ctx.closePath();
+    ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(1, -11); ctx.lineTo(2, -23); ctx.lineTo(9, -11); ctx.closePath(); ctx.fill();
-    // Eye
-    ctx.fillStyle = '#f8f5ec';
-    ctx.beginPath(); ctx.ellipse(5, -4, 3.2, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1a1410';
-    ctx.beginPath(); ctx.arc(6, -4, 1.8, 0, Math.PI * 2); ctx.fill();
-    // Nostril
-    ctx.fillStyle = '#1a1410';
-    ctx.beginPath(); ctx.arc(19, 2, 1.5, 0, Math.PI * 2); ctx.fill();
-    // Bridle
-    ctx.strokeStyle = '#2a1c14';
-    ctx.lineWidth = 1.6;
+    ctx.moveTo(-2, -18);
+    ctx.lineTo(4, -34);
+    ctx.lineTo(9, -15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = coat.dark;
+    ctx.globalAlpha = 0.55;
     ctx.beginPath();
-    ctx.moveTo(2, -11); ctx.lineTo(10, 8);
-    ctx.moveTo(14, -8); ctx.lineTo(20, 6);
+    ctx.moveTo(-12, -18); ctx.lineTo(-14, -27); ctx.lineTo(-6, -19); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, -20); ctx.lineTo(3, -29); ctx.lineTo(6, -17); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Small alert eye
+    ctx.fillStyle = '#15120f';
+    ctx.beginPath();
+    ctx.moveTo(7, -10);
+    ctx.quadraticCurveTo(11, -12, 15, -9);
+    ctx.quadraticCurveTo(12, -6, 8, -7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#eee8d9';
+    ctx.beginPath(); ctx.arc(10.5, -9.2, 0.65, 0, Math.PI * 2); ctx.fill();
+
+    // Nostril and cheek plane
+    ctx.fillStyle = '#18110d';
+    ctx.beginPath(); ctx.ellipse(39, 16, 2.2, 1.25, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = coat.dark;
+    ctx.globalAlpha = 0.38;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(5, 1); ctx.quadraticCurveTo(16, 8, 25, 10);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Bridle: cheek strap, noseband, brow band and fine curb
+    ctx.strokeStyle = '#3a2518';
+    ctx.lineWidth = 1.7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-13, -14); ctx.quadraticCurveTo(-7, 3, 7, 16);
+    ctx.moveTo(8, -12); ctx.quadraticCurveTo(20, -2, 28, 10);
+    ctx.moveTo(-16, 1); ctx.quadraticCurveTo(6, 7, 29, 12);
+    ctx.stroke();
+    ctx.strokeStyle = '#17130f';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(27, 12); ctx.lineTo(31, 20);
     ctx.stroke();
     ctx.restore();
 
-    // Mane
+    // Mane following the raised neck edge
     ctx.strokeStyle = coat.mane;
     ctx.lineCap = 'round';
-    for (let k = 0; k < 5; k++) {
-      const mw = Math.sin(p * 0.9 + k * 0.9) * 3;
-      ctx.lineWidth = 5.5 - k * 0.5;
+    ctx.lineJoin = 'round';
+    for (let k = 0; k < 6; k++) {
+      const mw = Math.sin(p * 0.9 + k * 0.75) * 2.5;
+      ctx.lineWidth = 5.2 - k * 0.55;
       ctx.beginPath();
-      ctx.moveTo(38 + k * 6, -92 - k * 7 + bob);
-      ctx.quadraticCurveTo(30 + k * 6 + mw, -100 - k * 7 + bob, 26 + k * 6 + mw, -108 - k * 6 + bob);
+      ctx.moveTo(36 + k * 5.2, -88 - k * 6.3 + bob);
+      ctx.bezierCurveTo(31 + k * 4 + mw, -96 - k * 6 + bob, 29 + k * 4 + mw, -104 - k * 5 + bob, 38 + k * 3.8 + mw, -112 - k * 4 + bob);
       ctx.stroke();
     }
     // Forelock
+    ctx.strokeStyle = coat.mane;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(72, -128 + bob);
-    ctx.quadraticCurveTo(80 + tw * 0.4, -132 + bob, 86 + tw * 0.5, -124 + bob);
+    ctx.moveTo(70, -132 + bob);
+    ctx.bezierCurveTo(72, -138 + bob, 82 + tw * 0.35, -139 + bob, 84 + tw * 0.5, -126 + bob);
     ctx.stroke();
 
     // Near front leg
@@ -1351,13 +1410,19 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.arc(43, -127 + bob, 1.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Reins
+    // Reins — connect the jockey's hand to the bridle bit
     ctx.strokeStyle = '#2a1c14';
-    ctx.lineWidth = 1.6;
-    ctx.globalAlpha = 0.85;
+    ctx.lineWidth = 1.35;
+    ctx.globalAlpha = 0.9;
     ctx.beginPath();
     ctx.moveTo(49, -104 + bob);
-    ctx.quadraticCurveTo(72, -98 + bob, 94, -110 + bob);
+    ctx.quadraticCurveTo(65, -99 + bob, 82, -108 + bob);
+    ctx.quadraticCurveTo(96, -111 + bob, 110, -101 + bob);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(49, -104 + bob);
+    ctx.quadraticCurveTo(67, -96 + bob, 84, -102 + bob);
+    ctx.quadraticCurveTo(101, -104 + bob, 114, -95 + bob);
     ctx.stroke();
     ctx.globalAlpha = 1;
 
