@@ -958,6 +958,12 @@ em { font-style: normal; }
 .record-cell { line-height: 1.2; }
 .record-cell b { display: block; font-family: var(--cond); font-size: 21px; font-weight: 800; color: var(--forest); letter-spacing: .02em; }
 .record-cell span { font-size: 10.5px; color: var(--muted); letter-spacing: .06em; }
+.title-history { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; min-height: 24px; }
+.title-history-label { font-size: 10.5px; font-weight: 800; color: var(--muted); letter-spacing: .08em; margin-right: 1px; }
+.title-badge { display: inline-flex; align-items: center; max-width: 100%; min-height: 22px; padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(16, 38, 31, .12); background: rgba(16, 38, 31, .07); color: #52665f; font-size: 10.5px; font-weight: 700; line-height: 1.25; }
+.title-badge.is-g1 { border-color: rgba(217, 164, 65, .75); background: linear-gradient(180deg, #f3cb69, #dba840); color: #332306; }
+.title-badge.is-major { background: rgba(91, 116, 106, .11); color: #4c625a; }
+.title-empty { font-size: 11px; color: #9a9a91; }
 .stat-list { margin-top: 16px; display: flex; flex-direction: column; gap: 9px; }
 .stat-row { display: grid; grid-template-columns: 68px minmax(0, 1fr) 30px 48px; align-items: center; gap: 8px; }
 .stat-label { font-size: 12.5px; font-weight: 700; letter-spacing: .03em; }
@@ -1640,6 +1646,9 @@ em { font-style: normal; }
   white-space: nowrap;
 }
 .auto-reason { font-size: 12.5px; color: #4c5e57; line-height: 1.75; margin-top: 5px; }
+.stable-comment { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(16, 38, 31, .08); background: rgba(16, 38, 31, .035); }
+.stable-comment-label { flex-shrink: 0; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; color: #7a5413; }
+.stable-comment p { margin: 0; font-size: 12px; line-height: 1.7; color: #52665f; }
 
 /* Race selection */
 .race-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -2004,6 +2013,8 @@ em { font-style: normal; }
   .stable-side { grid-template-columns: minmax(0, 1fr); }
   .training-grid { grid-template-columns: minmax(0, 1fr); }
   .training-summary { flex-direction: column; align-items: stretch; }
+  .title-history { gap: 5px; }
+  .stable-comment { align-items: flex-start; }
   .training-summary .btn { width: 100%; }
   .intensity-desc { margin-left: 0; flex-basis: 100%; }
   .rc-actions .btn { flex: 1 1 auto; min-width: 0; }
