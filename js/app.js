@@ -1786,7 +1786,7 @@ function startRaceView() {
   run.hoofTimer = 0.24;
   run.wasBoosting = false;
   const g1Race = isG1Race(run.race);
-  run.fanfareTimer = g1Race ? 4.15 : 2.92;
+  run.fanfareTimer = g1Race ? 12.55 : 2.92;
   sound.startCrowd();
   sound.setCrowd(0.18);
   sound.postFanfare(g1Race);
@@ -2331,67 +2331,352 @@ function finishRace(run) {
 // ---------------------------------------------------------------------------
 // Result screen
 // ---------------------------------------------------------------------------
-function jockeyLossComment(res) {
-  const pos = res.pos;
-  const stats = state?.stats || {};
-  const weakest = STAT_META
-    .map((m) => ({ key: m.key, value: Number(stats[m.key]) || 0 }))
-    .sort((a, b) => a.value - b.value)[0] || { key: 'kick', value: 0 };
-  const seed = Math.abs(hashString(`${res.raceId || res.race?.id || ''}:${pos}:${state?.seed || 0}`));
-  const pick = (list) => list[seed % list.length];
-
-  if (pos === 2 || pos === 3) {
-    if (res.photoFinish && pos === 2) return '写真判定まで持ち込んだ接戦でした。馬はよく伸びてくれています。';
-    return pick([
-      'あと一歩でした！馬はよく伸びてくれています。',
-      'ゴール前で差されましたが、勝てる力はある馬です。',
-      '勝ち馬との差はわずか。次はこの悔しさを力に変えましょう。',
-    ]);
-  }
-  if (pos >= 6) {
-    return pick([
-      '今日は流れに乗り切れませんでした。しっかり休ませて立て直しましょう。',
-      '道中でリズムを崩してしまいました。立て直して次へ向かいます。',
-      '厳しい結果でしたが、収穫もあったレースです。休ませて調整しましょう。',
-    ]);
-  }
-
-  const exhausted = !!(res.final && res.final.exhausted);
-  const stamina = Number(stats.stamina) || 0;
-  if (exhausted || stamina <= 55) {
-    return pick([
-      '直線で少し脚色が鈍りましたね。スタミナをつければ次は押し切れます。',
-      '最後の坂で脚が止まりました。スタミナ強化が次の課題です。',
-    ]);
-  }
-  if (weakest.key === 'stamina') {
-    return pick([
-      '直線で少し脚色が鈍りましたね。スタミナをつければ次は押し切れます。',
-      '息が続かず最後は脚が上がりました。スタミナ強化が次の鍵です。',
-    ]);
-  }
-  if (weakest.key === 'kick' || weakest.key === 'speed') {
-    return pick([
+// Post-race interview parts: flow (how the race unfolded), analysis (why the
+// horse lost) and advice (what to work on before the next start). Each factor
+// has several interchangeable lines so repeated losses do not read identically.
+const JOCKEY_COMMENT_PARTS = {
+  stamina: {
+    tag: 'スタミナ不足',
+    flow: [
+      '道中は折り合い良く運べましたが、4コーナーから手応えが怪しくなりました。',
+      '道中はリズム良く運べましたが、直線に向いてから脚が止まりました。',
+      '道中はスムーズに運べましたが、直線で脚が上がり、上位に食らいつけませんでした。',
+    ],
+    analysis: [
+      '直線で脚色が鈍ったのは、終盤まで脚を残すスタミナが足りなかった証拠ですね。',
+      '直線で脚が止まったのは、終盤のスタミナがまだ足りないからですね。',
+      '息が続かず終盤で失速したのは、スタミナ配分が課題ということですね。',
+    ],
+    advice: [
+      '次は長距離キャンターでスタミナを鍛え、休養を挟んで臨みましょう。',
+      '次はスタミナを鍛え直し、余裕のあるローテで長い距離に備えましょう。',
+      'スタミナ強化を優先し、一度休ませてから次走へ向かいましょう。',
+    ],
+  },
+  kick: {
+    tag: '切れ味不足',
+    flow: [
+      '道中は落ち着いて運び、4コーナーから直線勝負に持ち込みました。',
+      '道中は折り合いを保ち、4コーナーも手応え良く回ってこられました。',
+      '道中は流れに乗り、4コーナーでは十分な手応えを感じました。',
+    ],
+    analysis: [
       '道中は良い手応えでしたが、最後の切れ味で一歩及びませんでした。',
-      'スピード負けしましたが、位置取りは悪くありません。次は差し切れます。',
-    ]);
+      '直線で前との差を詰め切れず、終盤の加速力が敗因ですね。',
+      '4コーナーの反応は悪くなく、そこから突き放す切れ味が足りませんでした。',
+    ],
+    advice: [
+      '次は終盤の切れ味を磨く調教を重ね、直線勝負に持ち込みましょう。',
+      '次は切れ味を磨いて、直線でしっかり差し切れる脚を作りましょう。',
+      '終盤の加速力を鍛えれば、次は同じ展開でも届くはずです。',
+      '一度休ませて状態を整え、終盤の切れ味を磨く調教を重ねましょう。',
+    ],
+  },
+  speed: {
+    tag: 'スピード負け',
+    flow: [
+      'スタートは悪くなく、道中もスムーズに運べましたが、直線で伸び切れませんでした。',
+      '道中はリズム良く運べましたが、4コーナーから直線でスピードが上がりませんでした。',
+      '道中はスムーズでしたが、直線で前を捉えるだけの勢いがありませんでした。',
+    ],
+    analysis: [
+      '位置取りは悪くなかったのですが、直線のトップスピードで見劣りしました。',
+      '道中は流れに乗れたものの、最後はスピード差がそのまま出てしまいました。',
+      '4コーナーまでは互角でしたが、直線で伸びるスピードが足りませんでした。',
+    ],
+    advice: [
+      '次は坂路ダッシュでスピードを強化し、直線で抜け出せる脚を作りましょう。',
+      'スピードを底上げすれば、次は同じ相手でも互角に渡り合えます。',
+      '次はスピード重視の調教を重ね、レース前半から流れに乗りましょう。',
+      '一度休ませてから、坂路ダッシュでスピードを鍛え直しましょう。',
+    ],
+  },
+  start: {
+    tag: 'スタートで後手',
+    flow: [
+      'スタートで後手を踏み、道中は後ろから追いかける形になりました。',
+      '発馬がひと息で、ポジションを取り戻すのに手間取りました。',
+      'スタートで遅れ、4コーナーまで流れに乗り切れませんでした。',
+    ],
+    analysis: [
+      'スタートで後手を踏み、前半で脚を使ってしまったのが響きました。',
+      '出遅れを取り戻そうと焦ったことで、道中のリズムを崩しました。',
+      'ゲートの出が遅れたことで、終始後手に回る競馬になりました。',
+    ],
+    advice: [
+      '次はゲート練習を重ね、先手を取れるようにして臨みましょう。',
+      '発馬を改善できれば、次は自分のペースで運べるはずです。',
+      'スタート練習で反応を磨き、次は前目の位置を確保しましょう。',
+      '一度休ませてから、ゲート練習で発馬の反応を磨きましょう。',
+    ],
+  },
+  grit: {
+    tag: '競り負け',
+    flow: [
+      '道中は競り合いながら進み、4コーナーでは外から並びかける形でした。',
+      '道中は好位で粘り、直線は勝ち馬との叩き合いになりました。',
+      '4コーナーで並びかけ、直線では最後まで食い下がる展開でした。',
+    ],
+    analysis: [
+      '直線の叩き合いで競り負けたのは、最後の踏ん張りが足りなかったからです。',
+      '勝ち馬との競り合いで、あと一歩踏ん張り切れませんでした。',
+      '最後の押し合いで競り負けたのは、あと一歩の粘りが足りなかったからです。',
+    ],
+    advice: [
+      '次は根性を磨く調教を重ね、接戦でも粘り切れる馬に育てましょう。',
+      '次は最後の競り合いを想定した調教で、踏ん張る力を鍛えましょう。',
+      '根性を鍛えれば、次は接戦でも押し切れるようになります。',
+      '一度休ませてから、根性を磨く調教で踏ん張る力を鍛えましょう。',
+    ],
+  },
+  condition: {
+    tag: '気合・疲労の影響',
+    flow: [
+      'スタートはまずまずでしたが、道中で推進力が続かず、4コーナーで手応えが怪しくなりました。',
+      '道中は無難に運びましたが、直線に向いた時の反応が今ひとつでした。',
+      '道中は流れに乗れましたが、直線で踏ん張りが利かず後退してしまいました。',
+    ],
+    analysis: [
+      '気合が乗り切らず、最後の競り合いで本来の粘りが出ませんでした。',
+      'レース前の疲れが残っていて、4コーナーからの反応が今ひとつでした。',
+      '状態面が整い切らず、力を出し切れないレースになりました。',
+    ],
+    advice: [
+      'まずはしっかり休ませて体力と気合を整え、次走に向かいましょう。',
+      '次は休養を挟んで万全の状態に戻し、本来の力を出しましょう。',
+      '一度休ませてコンディションを整えれば、次は巻き返せます。',
+    ],
+  },
+  class: {
+    tag: '相手が一枚上',
+    flow: [
+      'スタートは決まりましたが、道中から相手のペースに付いていくのが精一杯でした。',
+      '道中は必死に食らいつきましたが、4コーナーで前との差が開いてしまいました。',
+      '道中は食い下がりましたが、直線に入ると上位との力差がはっきり出ました。',
+    ],
+    analysis: [
+      '相手が一枚上で、このメンバーでは地力差を感じる内容でした。',
+      'レースのレベルが高く、直線でも上位勢の脚には付いていけませんでした。',
+      '格上の相手に食らいつく場面は作れず、力差を見せつけられました。',
+    ],
+    advice: [
+      '次は基礎能力を底上げし、展開が向くレースで自信を取り戻しましょう。',
+      '相手関係が緩むレースを選びつつ、基礎から鍛え直しましょう。',
+      '次は休養も挟みながら基礎を固め、この舞台での再挑戦に備えましょう。',
+      '一度休ませてから基礎能力を鍛え直し、次は立て直しましょう。',
+    ],
+  },
+  close: {
+    tag: 'あと一歩の展開負け',
+    flow: [
+      'スタートはまずまずで、道中は折り合い良く運べました。',
+      '道中は落ち着いて運び、4コーナーも手応え十分に回ってきました。',
+      '道中は流れに乗り、4コーナーからスムーズに加速できました。',
+    ],
+    analysis: [
+      '勝ち馬との差はわずかで、展開が向けばすぐ逆転できる内容でした。',
+      'ゴール前で差された形ですが、勝てる力は十分にあります。',
+      '上位と互角に渡り合っており、内容は決して悪くありません。',
+    ],
+    advice: [
+      'この内容なら展開次第で勝てるので、状態を整えて次へ向かいましょう。',
+      '次は展開が向けば十分勝機があるので、この調子で調整しましょう。',
+      '力は示せましたから、次は折り合いを大切に、もう一度この舞台で狙いましょう。',
+      '展開次第で勝てる内容ですから、一度休ませて状態を整え次へ向かいましょう。',
+    ],
+  },
+  pace: {
+    tag: '展開がかみ合わず',
+    flow: [
+      '道中は脚をためて運びましたが、前が止まらず差し届きませんでした。',
+      '道中は前目で運びましたが、ペースが落ち着かず直線で脚を使わされました。',
+      '道中は折り合いを欠く場面があり、思うように運べませんでした。',
+    ],
+    analysis: [
+      'レースの流れが馬の得意な形と合わず、力を出し切れませんでした。',
+      '展開が向かず、道中でロスが重なってしまったのが痛かったですね。',
+      'ペースが合わず、4コーナーで持ち味を活かせませんでした。',
+    ],
+    advice: [
+      '次は展開が向くレースを選び、得意な形に持ち込みましょう。',
+      '次は折り合いを重視し、脚をためて直線に賭ける競馬をしましょう。',
+      '一度休ませて気持ちをリセットし、次は展開が向く舞台で狙いましょう。',
+    ],
+  },
+  photo: {
+    tag: '写真判定の惜敗',
+    flow: [
+      'ゴール前までもつれた接戦で、4コーナーからの伸びも悪くありませんでした。',
+      '道中は落ち着いて運び、直線では勝ち馬と並ぶ勢いでした。',
+      '道中は流れに乗り、4コーナーからスムーズに加速できました。',
+    ],
+    analysis: [
+      '写真判定まで持ち込んだのは収穫ですし、内容は決して悪くありません。',
+      'ゴール前で並ばれたのは悔しいですが、勝ち馬と遜色ない走りでした。',
+      'あと一歩で届かなかったものの、勝ち馬と遜色ない走りはできました。',
+    ],
+    advice: [
+      '力は示せましたから、状態を維持して次へ向かえば結果はついてきます。',
+      '次は展開が向けば十分勝機があるので、この調子で調整しましょう。',
+      'この内容なら次も勝ち負けできますから、折り合いを大切に臨みましょう。',
+      '一度休ませて状態を整え、この調子を次走につなげましょう。',
+    ],
+  },
+  'early-push': {
+    tag: '早仕掛けで脚を使った',
+    flow: [
+      '道中は前目で運びましたが、早めに仕掛けた分、直線では伸びを欠いてしまいました。',
+      '道中から徐々にペースを上げましたが、4コーナーで脚を使い切ってしまいました。',
+    ],
+    analysis: [
+      '早めに仕掛けたことで、肝心の直線で脚が残らなかったのが痛いですね。',
+      '仕掛けが早く、直線を向いた時点で脚が残っていなかったのが敗因です。',
+    ],
+    advice: [
+      '次は仕掛けのタイミングを合わせ、直線で脚を残せるようにしましょう。',
+      '次は道中で脚をため、直線勝負に徹すれば違う結果になります。',
+      '一度休ませて脚をリフレッシュし、次は仕掛けのタイミングを見直しましょう。',
+    ],
+  },
+  big: {
+    tag: '流れに乗れず',
+    flow: [
+      'スタートはまずまずでしたが、道中でポジションを下げてしまいました。',
+      '道中から流れに乗れず、4コーナーでは後方のまま直線を迎えました。',
+      '道中で折り合いを欠き、直線では見せ場を作れませんでした。',
+    ],
+    analysis: [
+      '道中で流れに乗れず、自分の競馬ができなかったのが大きいですね。',
+      '4コーナーからの反応が鈍く、上位との力差を感じるレースでした。',
+      'リズムを崩したまま最後まで立て直せなかったのが敗因ですね。',
+    ],
+    advice: [
+      'しっかり休ませて立て直し、基礎から鍛え直して次へ向かいましょう。',
+      '一度休養を挟んで気力を取り戻し、得意な展開で立て直しましょう。',
+      '次は休養を挟んで基礎能力を見直し、立て直しを図りましょう。',
+    ],
+  },
+};
+
+function jockeyLossComment(res) {
+  const safe = res || {};
+  const pos = Math.max(2, Number(safe.pos) || 8);
+  const race = safe.race || {};
+  const gradeKey = String(safe.gradeKey || race.gradeKey || '').toLowerCase();
+  const distance = Number(safe.distance ?? race.distance) || 1600;
+  const rows = Array.isArray(safe.rows) ? safe.rows : [];
+  const playerRow = rows.find((r) => r && r.isPlayer) || {};
+  const style = String(playerRow.style || state?.horse?.style || '先行');
+  const rewards = safe.rewards || {};
+  const gains = rewards.gains || {};
+  const stateStats = state?.stats || {};
+  const stats = {};
+  for (const m of STAT_META) {
+    const cur = Number(stateStats[m.key]);
+    const gain = Number(gains[m.key]) || 0;
+    stats[m.key] = Number.isFinite(cur) ? Math.max(0, cur - gain) : 50;
   }
-  if (weakest.key === 'start') {
-    return pick([
-      'スタートで後手を踏みました。ゲート練習を重ねて次は先手を取りましょう。',
-      '発馬がひと息でした。流れに乗れればもっとやれる馬です。',
-    ]);
+  const pickNumber = (value, fallback) => (
+    value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : fallback
+  );
+  const energyBefore = pickNumber(rewards.energyBefore, pickNumber(state?.energy, 70));
+  const conditionBefore = pickNumber(rewards.conditionBefore, pickNumber(state?.condition, 70));
+  const energyAfter = pickNumber(rewards.energyAfter, energyBefore);
+  const conditionAfter = pickNumber(rewards.conditionAfter, conditionBefore);
+  const live = safe.final || safe.arc || null;
+  const exhausted = !!(live && live.exhausted);
+  const earlyWaste = Number(live?.earlyWaste) || 0;
+
+  const ranked = STAT_META
+    .map((m) => ({ key: m.key, value: stats[m.key] || 0 }))
+    .sort((a, b) => a.value - b.value);
+  const weakest = ranked[0] || { key: 'kick', value: 0 };
+  const avgStat = ranked.reduce((sum, s) => sum + s.value, 0) / Math.max(1, ranked.length);
+
+  const last3f = Number(playerRow.last3f);
+  const last3fValues = rows.map((r) => Number(r?.last3f)).filter(Number.isFinite);
+  const last3fRank = Number.isFinite(last3f) && last3fValues.length
+    ? last3fValues.filter((v) => v < last3f - 0.001).length + 1
+    : 0;
+  const slowKick = last3fRank > 0 && last3fRank > Math.ceil(last3fValues.length / 2);
+  const margin = Number(playerRow.margin);
+  const narrowMargin = Number.isFinite(margin) && margin > 0 && margin < 0.42;
+  const longRace = distance >= 2000;
+  const sprintRace = distance <= 1400;
+  const highGrade = ['g1', 'g2', 'arc', 'dubai'].includes(gradeKey);
+  const frontStyle = style === '逃げ' || style === '先行';
+  const closingStyle = style === '差し' || style === '追込';
+  const lowEnergy = energyBefore <= 38 || energyAfter <= 25;
+  const lowCondition = conditionBefore <= 38 || conditionAfter <= 28;
+  const popularity = Number(playerRow.popularity) || 9;
+
+  const scores = [];
+  const addScore = (key, score) => { if (score > 0) scores.push({ key, score }); };
+
+  // A relative weakness only becomes a defeat cause when the stat is actually
+  // low, so strong horses are not blamed for their "least best" ability.
+  const weakestBonus = (key) => (
+    weakest.key === key && stats[key] <= 58 ? 20 + (58 - stats[key]) : 0
+  );
+
+  if (earlyWaste >= 0.35) addScore('early-push', 96);
+  if (exhausted) addScore('stamina', 99);
+  addScore('stamina',
+    weakestBonus('stamina') +
+    (longRace && stats.stamina <= 62 ? 20 + (62 - stats.stamina) : 0) +
+    (stats.stamina <= 48 ? 28 + (48 - stats.stamina) * 1.2 : 0) +
+    (frontStyle && longRace && stats.stamina <= 60 ? 10 : 0));
+  addScore('kick',
+    weakestBonus('kick') +
+    (stats.kick <= 50 ? 24 + (50 - stats.kick) : 0) +
+    (closingStyle && stats.kick <= 58 ? 16 : 0) +
+    (slowKick ? 16 : 0));
+  addScore('speed',
+    weakestBonus('speed') +
+    (stats.speed <= 50 ? 24 + (50 - stats.speed) : 0) +
+    (sprintRace && stats.speed <= 62 ? 16 + (62 - stats.speed) * 0.5 : 0) +
+    (slowKick && sprintRace ? 6 : 0));
+  addScore('start',
+    weakestBonus('start') +
+    (stats.start <= 48 ? 24 + (48 - stats.start) : 0) +
+    (frontStyle && stats.start <= 56 ? 14 + (56 - stats.start) * 0.4 : 0));
+  addScore('grit',
+    weakestBonus('grit') +
+    (stats.grit <= 48 ? 22 + (48 - stats.grit) : 0) +
+    ((pos <= 4 || narrowMargin) && stats.grit <= 58 ? 14 : 0));
+  addScore('condition',
+    (lowCondition ? 42 + Math.max(0, 42 - conditionBefore) * 0.9 : 0) +
+    (lowEnergy ? 34 + Math.max(0, 38 - energyBefore) * 1.1 : 0));
+  addScore('class',
+    (highGrade ? Math.max(0, 72 - avgStat) * 1.6 + (pos >= 4 ? 16 : 0) : 0) +
+    (popularity <= 2 && pos >= 4 ? 12 : 0));
+  if (pos === 2) {
+    if (safe.photoFinish) addScore('photo', 88);
+    else addScore('close', 70 + (avgStat >= 66 ? 4 : 0));
   }
-  if (weakest.key === 'grit') {
-    return pick([
-      '直線の叩き合いで競り負けました。根性を磨けば次は粘り切れます。',
-      '最後の競り合いで一歩譲りました。気持ちの強さが次の鍵です。',
-    ]);
+  if (pos === 3) addScore('close', 62 + (avgStat >= 66 ? 4 : 0));
+  if (pos >= 4 && pos <= 5 && narrowMargin) addScore('close', 54);
+  if (pos >= 4 && pos <= 5) addScore('pace', 30 + (narrowMargin ? 8 : 0));
+  if (pos >= 6) addScore('big', 62 + (pos - 6) * 6 + (avgStat < 58 ? 12 : 0) + (highGrade ? 8 : 0));
+
+  scores.sort((a, b) => b.score - a.score);
+  const factorKey = scores.length ? scores[0].key : 'close';
+  const parts = JOCKEY_COMMENT_PARTS[factorKey] || JOCKEY_COMMENT_PARTS.close;
+  const restNeeded = lowEnergy || lowCondition || energyAfter <= 30 || exhausted || pos >= 6;
+
+  // Keep the description of the trip consistent with a heavy defeat.
+  const flowKey = pos >= 6 && factorKey !== 'early-push' ? 'big' : factorKey;
+  const flowList = (JOCKEY_COMMENT_PARTS[flowKey] || parts).flow;
+  let adviceList = parts.advice;
+  if (restNeeded) {
+    const restChoices = adviceList.filter((line) => /休|整え|立て直/.test(line));
+    if (restChoices.length) adviceList = restChoices;
   }
-  return pick([
-    '惜しい競馬でした。今日の経験を次走につなげましょう。',
-    'あと少しの粘りが足りませんでした。立て直して次へ向かいます。',
-  ]);
+
+  const base = `${safe.raceId || race.id || ''}:${safe.week || ''}:${pos}:${state?.seed || 0}:${factorKey}`;
+  const pick = (list, salt) => list[hashString(`${base}:${salt}`) % list.length];
+  const text = `${pick(flowList, 'flow')}${pick(parts.analysis, 'analysis')}${pick(adviceList, 'advice')}`;
+  return { tag: parts.tag, text };
 }
 
 function renderResult() {
@@ -2466,7 +2751,7 @@ function renderResult() {
     actions = `<button type="button" class="btn btn-gold btn-lg" data-action="go-stable">次週へ進む ${ICON.arrow}</button>`;
   }
 
-  const jockeyComment = isWin ? '' : jockeyLossComment(res);
+  const jockeyComment = isWin ? null : jockeyLossComment(res);
   const live = res.final || res.arc;
   const arcExtra = live ? `
     <div class="pc-stat-grid" style="margin-top:8px">
@@ -2534,7 +2819,8 @@ function renderResult() {
           ${jockeyComment ? `
           <section class="jockey-comment" aria-label="騎手からの敗戦コメント">
             <div class="jc-head"><span class="jc-label">騎手からの敗戦コメント</span><span class="jc-name">${esc(JOCKEY)}</span></div>
-            <p class="jc-text">「${esc(jockeyComment)}」</p>
+            <p class="jc-tag">敗因メモ：${esc(jockeyComment.tag)}</p>
+            <p class="jc-text">「${esc(jockeyComment.text)}」</p>
           </section>` : ''}
           ${inviteCallout}
           <div class="next-actions">${actions}</div>
