@@ -950,6 +950,8 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     const boost = clamp(opts.boost || 0, 0, 1);
     const exhaust = !!opts.exhausted;
     const excitement = clamp(opts.intensity ?? 0.35, 0, 1.4);
+    const finalDrive = !!opts.finalDrive;
+    const whipping = !!opts.whipping;
 
     // Shadow and player ring
     ctx.save();
@@ -1115,13 +1117,20 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     }
     ctx.globalAlpha = 1;
 
-    // Neck — slightly leaned forward into the shoulder
+    // Neck — small gallop rhythm, lowered and extended in the final 400 m
+    const neckRhythm = Math.sin(p) * (finalDrive ? 1.7 : 1.1);
+    const neckLift = finalDrive ? -5.5 : 0;
+    const neckReach = finalDrive ? 8 : Math.sin(p * 0.5) * 1.2;
     ctx.fillStyle = coat.body;
     ctx.beginPath();
-    ctx.moveTo(34, -84 + bob);
-    ctx.bezierCurveTo(43, -103 + bob, 54, -119 + bob, 69, -130 + bob);
-    ctx.bezierCurveTo(77, -126 + bob, 84, -119 + bob, 88, -111 + bob);
-    ctx.bezierCurveTo(75, -99 + bob, 67, -83 + bob, 56, -68 + bob);
+    ctx.moveTo(34 + neckReach * 0.15, -84 + bob);
+    ctx.bezierCurveTo(43 + neckReach * 0.35, -103 + bob + neckLift * 0.45,
+      54 + neckReach * 0.65 + neckRhythm, -119 + bob + neckLift,
+      69 + neckReach + neckRhythm, -130 + bob + neckLift);
+    ctx.bezierCurveTo(77 + neckReach + neckRhythm, -126 + bob + neckLift * 0.75,
+      84 + neckReach, -119 + bob + neckLift * 0.45,
+      88 + neckReach * 0.7, -111 + bob + neckLift * 0.25);
+    ctx.bezierCurveTo(75 + neckReach * 0.45, -99 + bob, 67, -83 + bob, 56, -68 + bob);
     ctx.closePath();
     ctx.fill();
     // Neck underside shade
@@ -1138,8 +1147,8 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
 
     // Thoroughbred head, drawn in a side profile with a long forward muzzle
     ctx.save();
-    ctx.translate(82, -116 + bob);
-    ctx.rotate(-0.18);
+    ctx.translate(82 + neckReach + neckRhythm * 0.6, -116 + bob + neckLift * 0.7);
+    ctx.rotate(-0.18 - neckRhythm * 0.008 - (finalDrive ? 0.07 : 0));
     ctx.fillStyle = coat.body;
     ctx.beginPath();
     ctx.moveTo(-20, -6);
@@ -1278,29 +1287,64 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.fillText(String(horse.num), 2, -74 + bob);
 
     // Jockey
-    const jHipX = -2, jHipY = -93 + bob;
-    const jShoulderX = 26, jShoulderY = -119 + bob;
-    // Far arm + whip
+    const drive = finalDrive ? 1 : 0;
+    const driveWave = Math.sin(p);
+    const jHipX = -2;
+    const jHipY = -93 + bob;
+    const jShoulderX = 26 + drive * 4 * driveWave;
+    const jShoulderY = -119 + bob + drive * 4 * Math.sin(p + Math.PI * 0.5);
+
+    // Far arm. Normal running uses a low pair of hands on the reins; only
+    // whipping horses raise the far arm for a few-strides-down action.
+    const nearHandX = 49 + drive * 5 * driveWave;
+    const nearHandY = -104 + bob + drive * 3 * driveWave;
     ctx.strokeStyle = silks.sleeve;
     ctx.lineWidth = 8;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(jShoulderX - 2, jShoulderY + 1);
-    ctx.lineTo(14, -130 + bob);
-    ctx.lineTo(7, -140 + bob);
+    ctx.moveTo(jShoulderX - 4, jShoulderY + 1);
+    if (whipping) {
+      const rise = -1 - 0.55 * Math.sin(p);
+      ctx.lineTo(18 + rise * 8, -132 + bob + drive * 2);
+      ctx.lineTo(10 + rise * 5, -143 + bob);
+    } else if (finalDrive) {
+      ctx.lineTo(29 + 3 * driveWave, -113 + bob);
+      ctx.lineTo(nearHandX - 3, nearHandY - 1);
+    } else {
+      ctx.lineTo(20, -111 + bob);
+      ctx.lineTo(31, -107 + bob);
+    }
     ctx.stroke();
+
     ctx.strokeStyle = '#f0d9c2';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.moveTo(10, -137 + bob);
-    ctx.lineTo(7, -140 + bob);
+    if (whipping) {
+      ctx.moveTo(13, -140 + bob);
+      ctx.lineTo(10, -143 + bob);
+    } else if (finalDrive) {
+      ctx.moveTo(nearHandX - 5, nearHandY);
+      ctx.lineTo(nearHandX - 1, nearHandY);
+    } else {
+      ctx.moveTo(28, -108 + bob);
+      ctx.lineTo(32, -107 + bob);
+    }
     ctx.stroke();
-    ctx.strokeStyle = '#2a1c14';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(7, -140 + bob);
-    ctx.lineTo(-10 + tw * 0.5, -156 + bob);
-    ctx.stroke();
+
+    if (whipping) {
+      // The whip is kept down after the strike; it rises briefly, then sweeps
+      // forward and down once per several complete gallop cycles.
+      const whipPhase = ((phase / (Math.PI * 2)) % 3.2);
+      const strike = whipPhase < 0.48;
+      const whipBaseX = strike ? 10 - Math.sin(whipPhase / 0.48 * Math.PI) * 12 : 10;
+      const whipBaseY = strike ? -143 + bob + Math.sin(whipPhase / 0.48 * Math.PI) * 16 : -143 + bob;
+      ctx.strokeStyle = '#2a1c14';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(whipBaseX, whipBaseY);
+      ctx.lineTo(whipBaseX - 18 - (strike ? 18 : 0), whipBaseY + (strike ? 22 : 10));
+      ctx.stroke();
+    }
 
     // Legs (white breeches, black boots)
     ctx.strokeStyle = '#f4f1e8';
@@ -1371,13 +1415,13 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.strokeStyle = silks.sleeve;
     ctx.lineWidth = 8;
     ctx.beginPath();
-    ctx.moveTo(jShoulderX, jShoulderY + 2);
-    ctx.lineTo(38, -108 + bob);
-    ctx.lineTo(48, -104 + bob);
+    ctx.moveTo(jShoulderX + 2, jShoulderY + 2);
+    ctx.lineTo(38 + drive * 4 * driveWave, -108 + bob + drive * 3 * driveWave);
+    ctx.lineTo(nearHandX - 1, nearHandY);
     ctx.stroke();
     ctx.fillStyle = '#f0d9c2';
     ctx.beginPath();
-    ctx.arc(49, -104 + bob, 4.2, 0, Math.PI * 2);
+    ctx.arc(nearHandX, nearHandY, 4.2, 0, Math.PI * 2);
     ctx.fill();
 
     // Helmet
@@ -1415,12 +1459,12 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.lineWidth = 1.35;
     ctx.globalAlpha = 0.9;
     ctx.beginPath();
-    ctx.moveTo(49, -104 + bob);
+    ctx.moveTo(nearHandX, nearHandY);
     ctx.quadraticCurveTo(65, -99 + bob, 82, -108 + bob);
     ctx.quadraticCurveTo(96, -111 + bob, 110, -101 + bob);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(49, -104 + bob);
+    ctx.moveTo(nearHandX - 3, nearHandY + 2);
     ctx.quadraticCurveTo(67, -96 + bob, 84, -102 + bob);
     ctx.quadraticCurveTo(101, -104 + bob, 114, -95 + bob);
     ctx.stroke();
@@ -1629,12 +1673,32 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
       const gallopPhase = view.gallopTime * Math.PI * 2 * 3.1 + lane * 1.17;
       const running = phase === 'running' || phase === 'finished';
       const isPlayer = i === playerIdx;
+      const remainingM = race.distance * (1 - positions[i].p);
+      const finalDrive = remainingM <= 400 && remainingM >= -30;
+      let competing = false;
+      if (finalDrive) {
+        const myProgress = positions[i].p;
+        for (let j = 0; j < n; j++) {
+          if (j === i) continue;
+          const gap = Math.abs(myProgress - positions[j].p);
+          if (gap * race.distance <= 8) {
+            competing = true;
+            break;
+          }
+        }
+      }
+      const spurt = finalDrive && (boost > 0 || (isPlayer ? false : excitement >= 0.72));
+      const shouldWhip = finalDrive && (spurt || competing);
+      const fullCycle = (gallopPhase / (Math.PI * 2));
+      const whipping = shouldWhip && (Math.floor(fullCycle) % 3 !== 1);
       drawHorse(horse, x, y, s, gallopPhase, {
         isPlayer,
         running,
         boost: isPlayer ? boost : 0,
         exhausted: isPlayer && !!view.exhausted,
         intensity: excitement,
+        finalDrive,
+        whipping,
       });
     }
 
