@@ -1117,10 +1117,10 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     }
     ctx.globalAlpha = 1;
 
-    // Neck — small gallop rhythm, lowered and extended in the final 400 m
-    const neckRhythm = Math.sin(p) * (finalDrive ? 1.7 : 1.1);
-    const neckLift = finalDrive ? -5.5 : 0;
-    const neckReach = finalDrive ? 8 : Math.sin(p * 0.5) * 1.2;
+    // Neck — strong gallop rhythm, lowered and extended in the final 400 m
+    const neckRhythm = Math.sin(p) * (finalDrive ? 5.1 : 3.3);
+    const neckLift = finalDrive ? -16.5 : Math.sin(p * 0.5) * 2.4;
+    const neckReach = finalDrive ? 24 : Math.sin(p * 0.5) * 3.6;
     ctx.fillStyle = coat.body;
     ctx.beginPath();
     ctx.moveTo(34 + neckReach * 0.15, -84 + bob);
@@ -1147,8 +1147,8 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
 
     // Thoroughbred head, drawn in a side profile with a long forward muzzle
     ctx.save();
-    ctx.translate(82 + neckReach + neckRhythm * 0.6, -116 + bob + neckLift * 0.7);
-    ctx.rotate(-0.18 - neckRhythm * 0.008 - (finalDrive ? 0.07 : 0));
+    ctx.translate(82 + neckReach + neckRhythm * 0.75, -116 + bob + neckLift * 0.75);
+    ctx.rotate(-0.18 - neckRhythm * 0.018 - (finalDrive ? 0.12 : 0));
     ctx.fillStyle = coat.body;
     ctx.beginPath();
     ctx.moveTo(-20, -6);
