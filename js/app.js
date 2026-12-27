@@ -1,6 +1,7 @@
 // 蒼穹のターフ — game application
 import {
   CAREER_WEEKS, PLAYER_SILKS, DEFAULT_HORSE, STAT_META, ROUTE_INFO, getRouteInfo,
+  TRAININGS, INTENSITIES,
   getSiresForSurface, getDamsForSurface,
   getRaceById, getRaceByWeek, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
 } from './data.js';
@@ -209,6 +210,9 @@ const ui = {
   breeding: null,
   naming: null,
   selectedRaceId: null,
+  trainingMode: 'auto',
+  manualTrainingId: null,
+  manualIntensityId: 'normal',
   helpOpen: false,
 };
 
@@ -917,11 +921,44 @@ function trainingResultHTML() {
   </div>`;
 }
 
+function trainingStableComment(t, inten, params, final = false) {
+  const route = stateRoute();
+  const upcoming = getUpcomingRace(state, state.week);
+  const weeksToRace = upcoming ? upcoming.week - state.week : 99;
+  if (final) return '最終調整は控えめに。体力と気合を保ったまま、キャリアの締めくくりへ。';
+  if (upcoming && (upcoming.id === route.finalId || upcoming.id === route.qualifierId)) {
+    const mainRace = upcoming.id === route.finalId ? '大一番の最終戦' : '最終へ進む大一番';
+    return weeksToRace <= 1
+      ? `${mainRace}は明後週ではなく、今週の調整で仕上げます。集中を切らさず送り出しましょう。`
+      : `${mainRace}まであと${weeksToRace}週。無理をせず、体力と気合を万全に整えます。`;
+  }
+  if (t.id === 'rest') {
+    return state.energy < 33
+      ? '体力がかなり落ちています。今週は完全休養。無理に追い込まず回復を優先します。'
+      : '調子を崩さない休養週です。気合も落ち着かせ、次走へ向けて脚を戻します。';
+  }
+  if (params.overdraw) return '体力が足りません。無理な追い切りを避け、回復できる調整を選びましょう。';
+  if (state.energy < 55) return '疲れがやや残る週。強度は抑えめにして、次のレースに余力を残します。';
+  if (inten.id === 'hard') return '追い切りで仕上げます。気合は十分ですが、体力の消費には注意します。';
+  if (state.condition >= 82) return '気合は十分です。調教予定通りに仕上げ、よい切れ味を保ちましょう。';
+  if (upcoming && upcoming.gradeKey === 'g1') return `次走はG1・${upcoming.name}。調教の段階から一つのレースへ集中させます。`;
+  return '今週も調教予定に沿って進めます。体力と気合のバランスを見ながら仕上げます。';
+}
+
 function autoTrainingPanelHTML(final = false) {
-  const plan = computeAutoTraining(state, state.week);
+  const auto = computeAutoTraining(state, state.week);
+  if (ui.manualTrainingId == null) {
+    ui.manualTrainingId = auto.trainingId;
+    ui.manualIntensityId = getTrainingById(auto.trainingId).id === 'rest' ? 'normal' : auto.intensityId;
+  }
+  const manualMode = ui.trainingMode === 'manual';
+  const plan = manualMode
+    ? { trainingId: ui.manualTrainingId, intensityId: ui.manualIntensityId, reason: '厩舎スタッフの提案ではなく、選択した調教メニューです。' }
+    : auto;
   const t = getTrainingById(plan.trainingId);
   const inten = t.id === 'rest' ? getIntensityById('normal') : getIntensityById(plan.intensityId);
   const params = trainingParams(state, t, inten);
+
   let chips = '';
   if (t.id === 'rest') {
     chips = `<span class="gain-chip is-rest"><i>体</i>体力 +${t.recovery}</span><span class="gain-chip is-rest"><i>気</i>気合 +${t.condition}</span>`;
@@ -937,52 +974,50 @@ function autoTrainingPanelHTML(final = false) {
   const costHTML = t.id === 'rest'
     ? `<span class="tc-cost">体力 <b>+${t.recovery}</b></span>`
     : `<span class="tc-cost">体力 <b>-${fmtNum(params.cost)}</b></span>`;
-  const route = stateRoute();
-  const upcoming = getUpcomingRace(state, state.week);
-  const weeksToRace = upcoming ? upcoming.week - state.week : 99;
-  let stableComment = '';
-  if (final) {
-    stableComment = '最終調整は控えめに。体力と気合を保ったまま、キャリアの締めくくりへ。';
-  } else if (upcoming && (upcoming.id === route.finalId || upcoming.id === route.qualifierId)) {
-    const mainRace = upcoming.id === route.finalId ? '大一番の最終戦' : '最終へ進む大一番';
-    stableComment = weeksToRace <= 1
-      ? `${mainRace}は明後週ではなく、今週の調整で仕上げます。集中を切らさず送り出しましょう。`
-      : `${mainRace}まであと${weeksToRace}週。無理をせず、体力と気合を万全に整えます。`;
-  } else if (t.id === 'rest') {
-    stableComment = state.energy < 33
-      ? '体力がかなり落ちています。今週は完全休養。無理に追い込まず回復を優先します。'
-      : '調子を崩さない休養週です。気合も落ち着かせ、次走へ向けて脚を戻します。';
-  } else if (state.energy < 55) {
-    stableComment = '疲れがやや残る週。強度は抑えめにして、次のレースに余力を残します。';
-  } else if (state.condition >= 82) {
-    stableComment = '気合は十分です。調教予定通りに仕上げ、よい切れ味を保ちましょう。';
-  } else if (upcoming && upcoming.gradeKey === 'g1') {
-    stableComment = `次走はG1・${upcoming.name}。調教の段階から一つのレースへ集中させます。`;
-  } else {
-    stableComment = '今週も調教予定に沿って進めます。体力と気合のバランスを見ながら仕上げます。';
+  const stableComment = trainingStableComment(t, inten, params, final);
+
+  const modeTabs = `
+    <div class="training-mode-tabs" role="tablist" aria-label="調教選択モード">
+      <button type="button" class="training-mode-tab${manualMode ? '' : ' is-active'}" data-action="training-mode" data-mode="auto" role="tab" aria-selected="${manualMode ? 'false' : 'true'}">おまかせ</button>
+      <span aria-hidden="true">｜</span>
+      <button type="button" class="training-mode-tab${manualMode ? ' is-active' : ''}" data-action="training-mode" data-mode="manual" role="tab" aria-selected="${manualMode ? 'true' : 'false'}">自分で選ぶ</button>
+    </div>`;
+
+  let manualHTML = '';
+  if (manualMode) {
+    manualHTML = `<div class="manual-training-grid" aria-label="調教メニュー選択">${TRAININGS.map((mt) => {
+      const selected = mt.id === t.id;
+      return `<button type="button" class="training-card${selected ? ' is-selected' : ''}" data-action="select-training" data-id="${esc(mt.id)}" aria-pressed="${selected ? 'true' : 'false'}">
+        <span class="tc-icon">${TRAIN_ICON[mt.id] || ICON.hill}</span>
+        <span class="tc-body"><span class="tc-top"><span class="tc-name">${esc(mt.name)}</span><span class="tc-en">${esc(mt.en)}</span></span><span class="tc-desc">${esc(mt.desc)}</span></span>
+      </button>`;
+    }).join('')}</div>
+    <div class="intensity-row${t.id === 'rest' ? ' is-disabled' : ''}">
+      <span class="intensity-label">強度</span>
+      <span class="intensity-options">${INTENSITIES.map((ii) => `<button type="button" class="intensity-btn${ii.id === inten.id ? ' is-selected' : ''}" data-action="select-intensity" data-id="${esc(ii.id)}"${t.id === 'rest' ? ' disabled' : ''} aria-pressed="${ii.id === inten.id ? 'true' : 'false'}">${esc(ii.label)} <small>×${ii.gain.toFixed(2)}</small></button>`).join('')}</span>
+      <span class="intensity-desc">${t.id === 'rest' ? '休養は標準強度で回復します' : esc(inten.desc)}</span>
+    </div>`;
   }
+
   return `
-  <section class="panel training-panel auto-panel" aria-label="おまかせ調教">
+  <section class="panel training-panel auto-panel" aria-label="調教">
     <div class="panel-head">
       <div>
-        <p class="eyebrow">AUTO TRAINING</p>
-        <h2>おまかせ調教 <span>WEEK ${state.week}</span></h2>
+        <p class="eyebrow">${manualMode ? 'MANUAL TRAINING' : 'AUTO TRAINING'}</p>
+        <h2>${manualMode ? '調教メニュー選択' : 'おまかせ調教'} <span>WEEK ${state.week}</span></h2>
+        ${modeTabs}
       </div>
-      <p class="panel-note">${final ? '最終週。厩舎が最後の調整を整えます。' : '調教は自動。厩舎スタッフが今週のメニューを組みます。'}</p>
+      <p class="panel-note">${manualMode ? 'メニューと強度を選んで調整します。' : (final ? '最終週。厩舎が最後の調整を整えます。' : '調教は自動。厩舎スタッフが今週のメニューを組みます。')}</p>
     </div>
     ${trainingResultHTML()}
-    <div class="auto-plan">
+    ${manualMode ? manualHTML : `<div class="auto-plan">
       <span class="tc-icon">${TRAIN_ICON[t.id] || ICON.hill}</span>
       <div class="tc-body">
-        <div class="tc-top">
-          <span class="tc-name">${esc(t.name)}</span>
-          <span class="tc-en">${esc(t.en)}</span>
-          <span class="auto-inten">${esc(inten.label)} ×${inten.gain.toFixed(2)}</span>
-        </div>
+        <div class="tc-top"><span class="tc-name">${esc(t.name)}</span><span class="tc-en">${esc(t.en)}</span><span class="auto-inten">${esc(inten.label)} ×${inten.gain.toFixed(2)}</span></div>
         <p class="auto-reason">${esc(plan.reason)}</p>
         <div class="tc-chips">${chips}${costHTML}</div>
       </div>
-    </div>
+    </div>`}
     <div class="stable-comment" aria-label="厩舎コメント">
       <span class="stable-comment-label">厩舎コメント</span>
       <p>「${esc(stableComment)}」</p>
@@ -992,7 +1027,7 @@ function autoTrainingPanelHTML(final = false) {
         <div class="ts-title">${esc(t.name)}${t.id === 'rest' ? '' : `<i>×</i>${esc(inten.label)}`}</div>
         <div class="ts-sub">${esc(t.tip)} ／ 実行後：体力 <b>${fmtNum(params.energyAfter)}</b>・気合 <b>${fmtNum(params.conditionAfter)}</b></div>
       </div>
-      <button type="button" class="btn btn-gold btn-lg" data-action="auto-training">${final ? '最終調整をしてキャリアを終える' : 'おまかせして次週へ'} ${ICON.arrow}</button>
+      <button type="button" class="btn btn-gold btn-lg" data-action="auto-training">${manualMode ? (final ? 'この調教でキャリアを終える' : 'この調教で次週へ') : (final ? '最終調整をしてキャリアを終える' : 'おまかせして次週へ')} ${ICON.arrow}</button>
     </div>
   </section>`;
 }
@@ -1062,8 +1097,14 @@ function renderStable() {
   if (isRaceWeek) main = raceSelectPanelHTML();
   else if (isFinalWeek) main = autoTrainingPanelHTML(true);
   else main = autoTrainingPanelHTML(false);
-  const plan = !isRaceWeek ? computeAutoTraining(state, state.week) : null;
-  const preview = plan ? { trainingId: plan.trainingId, intensityId: plan.intensityId } : null;
+  let preview = null;
+  if (!isRaceWeek) {
+    if (ui.trainingMode === 'manual') {
+      preview = { trainingId: ui.manualTrainingId, intensityId: ui.manualIntensityId };
+    } else {
+      preview = computeAutoTraining(state, state.week);
+    }
+  }
   return `
   <div class="screen screen--paper">
     <div class="container stable-screen">
@@ -2252,8 +2293,10 @@ function handleAutoTraining() {
   if (!state || state.finished) return;
   if (getAvailableRaces(state, state.week).length) return;
   const week = state.week;
-  const plan = computeAutoTraining(state, week);
-  const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: true });
+  const plan = ui.trainingMode === 'manual'
+    ? { trainingId: ui.manualTrainingId, intensityId: ui.manualIntensityId }
+    : computeAutoTraining(state, week);
+  const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: ui.trainingMode === 'auto' });
   ui.lastTraining = res;
   state.autoLog.push({ week, trainingId: res.trainingId, intensityId: res.intensityId, gains: res.gains });
   sound.training();
@@ -2268,7 +2311,7 @@ function handleAutoTraining() {
   saveState();
   render();
   const gainText = Object.entries(res.gains).map(([k, v]) => `${STAT_META.find((m) => m.key === k).label} +${v}`).join('・');
-  toast(`おまかせ調教 完了！ ${gainText || '体力と気合を整えました'}`);
+  toast(`${ui.trainingMode === 'manual' ? '選択調教' : 'おまかせ調教'} 完了！ ${gainText || '体力と気合を整えました'}`);
 }
 
 function handleSkipWeek() {
@@ -2407,6 +2450,34 @@ function handleAction(action, el, e) {
       sound.select();
       render();
       break;
+    case 'training-mode':
+      if (el.dataset.mode === 'auto' || el.dataset.mode === 'manual') {
+        ui.trainingMode = el.dataset.mode;
+        if (ui.manualTrainingId == null && state) {
+          ui.manualTrainingId = computeAutoTraining(state, state.week).trainingId;
+        }
+        sound.select();
+        render();
+      }
+      break;
+    case 'select-training': {
+      const training = getTrainingById(el.dataset.id);
+      if (!training) break;
+      ui.manualTrainingId = training.id;
+      if (training.id === 'rest') ui.manualIntensityId = 'normal';
+      sound.select();
+      render();
+      break;
+    }
+    case 'select-intensity': {
+      const training = getTrainingById(ui.manualTrainingId);
+      const intensity = getIntensityById(el.dataset.id);
+      if (!intensity || !training || training.id === 'rest') break;
+      ui.manualIntensityId = intensity.id;
+      sound.select();
+      render();
+      break;
+    }
     case 'auto-training':
       handleAutoTraining();
       break;
