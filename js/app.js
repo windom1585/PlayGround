@@ -122,6 +122,10 @@ function styleTag(style) {
   return `<span class="style-tag style-${STYLE_KEY[style] || 'senko'}">${esc(style)}</span>`;
 }
 
+function styleMiniTag(style) {
+  return `<span class="style-tag style-${STYLE_KEY[style] || 'senko'}" title="${esc(style)}" style="padding:0 4px;margin-right:4px;border-radius:3px;font-size:9px;line-height:1.5;vertical-align:1px">${esc(String(style || '先行').slice(0, 1))}</span>`;
+}
+
 function winsCount() {
   return state ? state.races.filter((r) => r.pos === 1).length : 0;
 }
@@ -1597,7 +1601,7 @@ function updateBoard(run, order, gaps, finished) {
       <div class="rv-board-row${row.isPlayer ? ' is-player' : ''}">
         <span class="rv-pos">${row.rank}</span>
         <span class="rv-silk">${silkSVG(row.silks)}</span>
-        <span class="rv-name">${esc(row.name)}</span>
+        <span class="rv-name">${styleMiniTag(row.style)}${esc(row.name)}</span>
         <span class="rv-gap">${row.rank === 1 ? '1着' : marginLabel(row.margin)}</span>
       </div>`).join('');
   } else {
@@ -1608,7 +1612,7 @@ function updateBoard(run, order, gaps, finished) {
       <div class="rv-board-row${h.isPlayer ? ' is-player' : ''}">
         <span class="rv-pos">${rank + 1}</span>
         <span class="rv-silk">${silkSVG(h.silks)}</span>
-        <span class="rv-name">${esc(h.name)}</span>
+        <span class="rv-name">${styleMiniTag(h.style)}${esc(h.name)}</span>
         <span class="rv-gap">${rank === 0 ? '先頭' : `+${gap.toFixed(1)}`}</span>
       </div>`;
     }).join('');
