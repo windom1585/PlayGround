@@ -2247,11 +2247,72 @@ em { font-style: normal; }
   *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
 }
 
+/* Facility hall */
+.facility-open-btn {
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 1px solid rgba(231, 184, 75, .48);
+  border-radius: 999px;
+  background: rgba(231, 184, 75, .12);
+  color: #fff4d8;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.facility-open-btn:hover { background: rgba(231, 184, 75, .22); }
+.facility-modal { max-width: 860px; }
+.facility-funds {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(231, 184, 75, .32);
+  border-radius: 12px;
+  background: rgba(231, 184, 75, .09);
+}
+.facility-funds b { color: var(--forest); font-family: var(--cond); font-size: 20px; }
+.facility-feedback {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #edf5ee;
+  color: var(--forest);
+  border: 1px solid rgba(38, 95, 68, .18);
+}
+.facility-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.facility-card { padding: 14px; border: 1px solid rgba(53, 91, 73, .18); border-radius: 14px; background: rgba(255, 255, 255, .72); }
+.facility-card-head { display: flex; align-items: center; gap: 10px; }
+.facility-card-head h4 { margin: 0; color: var(--forest); font-size: 18px; }
+.facility-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--forest); color: #fff4d8; }
+.facility-icon svg { width: 24px; height: 24px; }
+.facility-level { font-family: var(--cond); color: #7a652e; font-size: 13px; }
+.facility-bonus, .facility-detail, .facility-next { margin: 8px 0 0; font-size: 12.5px; }
+.facility-bonus b, .facility-next b { color: var(--forest); }
+.facility-cost { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 12.5px; }
+.facility-cost b { color: #9a7227; }
+.facility-upgrade { width: 100%; min-height: 38px; margin-top: 8px; border: 0; border-radius: 9px; background: var(--forest); color: #fffdf5; font-weight: 700; cursor: pointer; }
+.facility-upgrade:disabled { background: #d8ddd8; color: #7b837e; cursor: not-allowed; }
+.facility-upgrade.is-max { background: #e8d99e; color: #5d4d20; }
+
+@media (max-width: 640px) {
+  .facility-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Persistent funds header + reset flow */
 @media (max-width: 860px) {
-  .topbar-inner { flex-wrap: wrap; row-gap: 6px; }
-  .topbar-meta { order: 3; flex: 1 0 100%; margin-left: 0; gap: 5px; }
+  .topbar-inner { flex-wrap: nowrap; row-gap: 6px; }
+  .topbar-meta { order: 0; flex: 0 1 auto; margin-left: 0; gap: 5px; flex-wrap: nowrap; }
   .topbar-actions { margin-left: auto; }
+  .facility-open-btn { min-height: 30px; padding: 4px 8px; }
+}
+@media (max-width: 430px) {
+  .topbar-inner { gap: 5px; padding-inline: 8px; }
+  .brand-text { display: none; }
+  .topbar-meta { min-width: 0; }
+  .topbar-meta .meta-chip--gold, .topbar-meta .meta-optional { display: none; }
+  .topbar-actions { gap: 3px; }
 }
 @media (max-width: 430px) {
   .rp-cell { padding: 8px 9px; }
