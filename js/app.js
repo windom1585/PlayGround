@@ -20,9 +20,24 @@ import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
 
 const SAVE_KEY = 'sky-turf-career-v4';
+const PERSIST_KEY = 'sky-turf-persistent-v1';
+const PERSIST_VERSION = 1;
 const SOUND_KEY = 'sky-turf-sound';
 const SAVE_VERSION = 4;
 const JOCKEY = '藤原 翔';
+const DEFAULT_FACILITIES = { hill: 1, track: 1, pool: 1, stable: 1 };
+const FUNDS_FIRST_PRIZE = {
+  maiden: 700,
+  one: 1200,
+  two: 1800,
+  open: 2000,
+  g3: 3500,
+  g2: 5000,
+  g1: 12000,
+  arc: 15000,
+  dubai: 15000,
+};
+const FUNDS_PLACE_SHARE = [1, 0.4, 0.25, 0.15, 0.1];
 
 const ICON = {
   soundOn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/></svg>',
@@ -76,6 +91,23 @@ function formatMoney(yen) {
   }
   if (yen >= 10000) return `${Math.round(yen / 10000).toLocaleString('ja-JP')}万円`;
   return `${Math.round(yen).toLocaleString('ja-JP')}円`;
+}
+
+function formatFunds(man) {
+  const value = Number.isFinite(Number(man)) ? Math.max(0, Math.round(Number(man))) : 0;
+  if (value >= 10000) {
+    const oku = Math.floor(value / 10000);
+    const rest = value % 10000;
+    return `${oku}億${rest ? `${rest.toLocaleString('ja-JP')}万` : ''}円`;
+  }
+  return `${value.toLocaleString('ja-JP')}万円`;
+}
+
+function prizeFundsFor(race, pos) {
+  if (!race || !Number.isInteger(pos) || pos < 1 || pos > 5) return 0;
+  const key = String(race.gradeKey || '').toLowerCase();
+  const firstPrize = FUNDS_FIRST_PRIZE[key] ?? FUNDS_FIRST_PRIZE.maiden;
+  return Math.round(firstPrize * (FUNDS_PLACE_SHARE[pos - 1] || 0));
 }
 
 function formatLast3f(sec) {
@@ -194,7 +226,54 @@ function clearSave() {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
 }
 
+// Persistent meta-progression kept outside the 18-week career save so it
+// survives retiring a horse and starting the next generation.
+function normalizePersistent(p) {
+  const out = {
+    version: PERSIST_VERSION,
+    funds: 0,
+    facilities: { ...DEFAULT_FACILITIES },
+  };
+  if (!p || typeof p !== 'object') return out;
+  const funds = Number(p.funds);
+  out.funds = Number.isFinite(funds) && funds > 0 ? Math.floor(funds) : 0;
+  const facilities = p.facilities && typeof p.facilities === 'object' ? p.facilities : {};
+  for (const key of Object.keys(DEFAULT_FACILITIES)) {
+    const level = Number(facilities[key]);
+    out.facilities[key] = Number.isFinite(level) && level >= 1
+      ? Math.floor(level)
+      : DEFAULT_FACILITIES[key];
+  }
+  return out;
+}
+
+function loadPersistent() {
+  let parsed = null;
+  try {
+    const raw = localStorage.getItem(PERSIST_KEY);
+    if (raw) parsed = JSON.parse(raw);
+  } catch { /* fall through to defaults */ }
+  const normalized = normalizePersistent(parsed);
+  try { localStorage.setItem(PERSIST_KEY, JSON.stringify(normalized)); } catch { /* ignore */ }
+  return normalized;
+}
+
+function savePersistent() {
+  if (!persistent) return;
+  try { localStorage.setItem(PERSIST_KEY, JSON.stringify({ ...persistent, version: PERSIST_VERSION })); } catch { /* ignore */ }
+}
+
+function clearPersistent() {
+  try { localStorage.removeItem(PERSIST_KEY); } catch { /* ignore */ }
+}
+
+function ensurePersistent() {
+  if (!persistent) persistent = loadPersistent();
+  return persistent;
+}
+
 let state = null;
+let persistent = null;
 let titleSave = null;
 let renderedScreen = null;
 let titleAnim = null;
@@ -316,6 +395,8 @@ function renderChrome() {
     } else {
       meta += `<span class="meta-chip meta-chip--gold">WEEK <b>${Math.min(state.week, CAREER_WEEKS)}</b>/${CAREER_WEEKS}</span>`;
     }
+    const p = ensurePersistent();
+    meta += `<span class="meta-chip meta-chip--funds" title="周回を引き継ぐ所持金"><span class="funds-label">資金</span><b>${esc(formatFunds(p.funds))}</b></span>`;
     if (ui.screen !== 'ending') {
       meta += `<span class="meta-chip meta-optional">賞金 <b>${esc(formatMoney(state.money))}</b></span>`;
       meta += `<span class="meta-chip meta-optional">成績 <b>${state.races.length}戦${winsCount()}勝</b></span>`;
@@ -371,15 +452,33 @@ function helpModalHTML() {
 }
 
 function resetModalHTML() {
+  const p = ensurePersistent();
   return `
     <p class="eyebrow">RESET CAREER</p>
-    <h3 class="modal-title">最初からやり直しますか？</h3>
+    <h3 class="modal-title">新しい馬で始めますか？</h3>
     <div class="modal-body">
-      <p>現在の愛馬「${esc(state?.horse?.name || '')}」のキャリア（WEEK ${state?.week || 1}）とセーブデータは削除されます。この操作は取り消せません。</p>
+      <p>現在の愛馬「${esc(state?.horse?.name || '')}」のキャリア（WEEK ${state?.week || 1}）とセーブデータは終了し、新しい馬で最初から育成します。</p>
+      <p class="reset-carry-note"><b>引き継ぎ：</b>所持金 ${esc(formatFunds(p.funds))} と育成施設レベルは、次の周回へそのまま引き継がれます。</p>
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" data-action="close-modal">キャンセル</button>
-      <button type="button" class="btn btn-gold" data-action="confirm-reset">削除してタイトルへ</button>
+      <button type="button" class="btn btn-gold" data-action="confirm-reset">新しい馬で始める ${ICON.arrow}</button>
+    </div>
+    <p class="reset-danger-row"><button type="button" class="reset-danger-link" data-action="open-full-reset">所持金・施設も含めて完全初期化する</button></p>`;
+}
+
+function fullResetModalHTML() {
+  const p = ensurePersistent();
+  return `
+    <p class="eyebrow">FULL RESET</p>
+    <h3 class="modal-title">全データを初期化しますか？</h3>
+    <div class="modal-body">
+      <p>現在の愛馬のキャリアに加えて、<b>所持金 ${esc(formatFunds(p.funds))}</b> と <b>育成施設レベル</b> もすべて消去されます。</p>
+      <p class="reset-warning">この操作は取り消せません。通常は「新しい馬で始める」を選ぶと、所持金・施設を引き継いだまま次の周回へ進めます。</p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-action="open-reset">戻る</button>
+      <button type="button" class="btn btn-danger" data-action="confirm-full-reset">完全初期化する</button>
     </div>`;
 }
 
@@ -2025,6 +2124,12 @@ function finishRace(run) {
   const result = run.result || computeRaceResult(run);
   const pos = result.pos;
   const rewards = grantRaceRewards(state, race, pos);
+  const persistentData = ensurePersistent();
+  const prizeMan = prizeFundsFor(race, pos);
+  const fundsBefore = persistentData.funds;
+  persistentData.funds = fundsBefore + prizeMan;
+  savePersistent();
+  const fundsAfter = persistentData.funds;
   const playerRow = result.rows.find((r) => r.isPlayer);
   const entry = {
     week: race.week,
@@ -2044,6 +2149,9 @@ function finishRace(run) {
     photoFinish: result.photoFinish,
     rows: result.rows,
     rewards,
+    prizeMan,
+    fundsBefore,
+    fundsAfter,
     final: run.live ? {
       exhausted: run.live.exhausted,
       earlyWaste: run.live.earlyWaste,
@@ -2130,6 +2238,10 @@ function renderResult() {
       <span class="rr-odds">${row.odds.toFixed(1)}</span>
     </div>`).join('');
   const rewards = res.rewards || { prize: 0, gains: {}, energyAfter: state.energy, conditionAfter: state.condition };
+  const persistentData = ensurePersistent();
+  const prizeMan = Number.isFinite(res.prizeMan) ? res.prizeMan : prizeFundsFor(race, pos);
+  const fundsAfter = Number.isFinite(res.fundsAfter) ? res.fundsAfter : persistentData.funds;
+  const prizeClass = GRADE_LABEL[race.gradeKey] || race.grade || '';
   const gainChips = Object.entries(rewards.gains || {}).map(([k, v]) => {
     const meta = STAT_META.find((m) => m.key === k);
     return `<span class="gain-chip is-gold"><i>${esc(meta.short)}</i>+${v}</span>`;
@@ -2202,11 +2314,23 @@ function renderResult() {
         <aside class="result-side">
           <section class="panel player-card">
             <h3>愛馬の成長</h3>
+            <div class="result-prize" aria-label="賞金と所持金">
+              <div class="rp-cell is-earned">
+                <span>獲得賞金</span>
+                <b>+${esc(formatFunds(prizeMan))}</b>
+                <small>${esc(prizeClass)} ／ ${pos <= 5 ? `${pos}着` : '6着以下・賞金対象外'}</small>
+              </div>
+              <div class="rp-cell is-total">
+                <span>現在の所持金</span>
+                <b>${esc(formatFunds(fundsAfter))}</b>
+                <small>次回の周回へ引き継ぎ</small>
+              </div>
+            </div>
             <div class="pc-stat-grid">
-              <div class="pc-stat is-gold"><span>獲得賞金</span><b>${esc(formatMoney(rewards.prize || 0))}</b></div>
               <div class="pc-stat"><span>獲得経験</span><b>+${totalXp}</b></div>
               <div class="pc-stat"><span>体力</span><b>${Math.round(rewards.energyAfter)}</b></div>
               <div class="pc-stat"><span>気合</span><b>${Math.round(rewards.conditionAfter)}</b></div>
+              <div class="pc-stat"><span>通算賞金</span><b>${esc(formatMoney(state.money))}</b></div>
             </div>
             ${arcExtra}
             <div class="gain-chips">${gainChips || '<span class="gain-chip is-max"><i>経</i>経験なし</span>'}</div>
@@ -2485,6 +2609,7 @@ function handleAction(action, el, e) {
     case 'new-career':
       stopRaceLoop();
       clearSave();
+      ensurePersistent();
       state = null;
       ui.route = null;
       ui.breeding = null;
@@ -2541,11 +2666,38 @@ function handleAction(action, el, e) {
     case 'confirm-reset':
       stopRaceLoop();
       clearSave();
+      ensurePersistent();
       state = null;
-      ui.screen = 'title';
+      ui.route = null;
+      ui.breeding = null;
+      ui.naming = null;
+      ui.lastTraining = null;
       ui.result = null;
+      ui.selectedRaceId = null;
+      ui.screen = 'route';
       closeModal();
       render();
+      toast('資金・施設を引き継いで新しい周回を始めます');
+      break;
+    case 'open-full-reset':
+      if (state) openModal(fullResetModalHTML());
+      break;
+    case 'confirm-full-reset':
+      stopRaceLoop();
+      clearSave();
+      clearPersistent();
+      persistent = normalizePersistent(null);
+      state = null;
+      ui.route = null;
+      ui.breeding = null;
+      ui.naming = null;
+      ui.lastTraining = null;
+      ui.result = null;
+      ui.selectedRaceId = null;
+      ui.screen = 'title';
+      closeModal();
+      render();
+      toast('すべてのデータを初期化しました');
       break;
     case 'select-sire': {
       const sire = getSireById(el.dataset.id);
@@ -2750,6 +2902,7 @@ function init() {
     const s = localStorage.getItem(SOUND_KEY);
     if (s === '0') sound.setEnabled(false);
   } catch { /* ignore */ }
+  persistent = loadPersistent();
   state = null;
   ui.screen = 'title';
   render();
