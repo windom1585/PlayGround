@@ -270,8 +270,170 @@ class SoundEngine {
     }
   }
 
-  /** Race-day post fanfare: an original brass arrangement in the classic JRA fanfare spirit. */
-  postFanfare() {
+  fmBrass(freq, dur = 0.2, vol = 0.08, when = 0, opts = {}) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const out = this.fanfareBus || this.master;
+    const t = ctx.currentTime + when;
+    const bright = opts.bright ?? 3600;
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(bright, t);
+    filt.frequency.exponentialRampToValueAtTime(Math.max(700, bright * 0.42), t + Math.max(0.08, dur));
+    filt.Q.value = 1.35;
+    const g = ctx.createGain();
+    const saw = ctx.createOscillator();
+    const sq = ctx.createOscillator();
+    const sawGain = ctx.createGain();
+    const sqGain = ctx.createGain();
+    const detune = opts.detune ?? 6;
+    saw.type = 'sawtooth';
+    sq.type = 'square';
+    saw.frequency.setValueAtTime(freq, t);
+    sq.frequency.setValueAtTime(freq, t);
+    saw.detune.setValueAtTime(-detune, t);
+    sq.detune.setValueAtTime(detune, t);
+    sawGain.gain.value = 0.6;
+    sqGain.gain.value = 0.4;
+    saw.connect(sawGain).connect(filt);
+    sq.connect(sqGain).connect(filt);
+    filt.connect(g).connect(out);
+    const attack = opts.attack ?? 0.006;
+    const hold = Math.max(attack + 0.012, dur * 0.55);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.setValueAtTime(vol, t + hold);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    saw.start(t);
+    sq.start(t);
+    saw.stop(t + dur + 0.05);
+    sq.stop(t + dur + 0.05);
+  }
+
+  fanfareNoise(dur = 0.08, vol = 0.1, freq = 1800, when = 0, type = 'highpass', q = 0.7, attack = 0.002) {
+    const ctx = this.ensure();
+    if (!ctx || !this.noiseBuffer) return;
+    const out = this.fanfareBus || this.master;
+    const t = ctx.currentTime + when;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filt = ctx.createBiquadFilter();
+    filt.type = type;
+    filt.frequency.setValueAtTime(freq, t);
+    filt.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filt).connect(g).connect(out);
+    src.start(t, Math.random() * 1.4, dur + 0.05);
+  }
+
+  snare(when = 0, vol = 0.08) {
+    this.fanfareNoise(0.085, vol, 1700, when, 'highpass', 0.75, 0.0015);
+    this.fanfareNoise(0.14, vol * 0.32, 900, when, 'bandpass', 0.9, 0.002);
+  }
+
+  cymbal(when = 0, dur = 1.35, vol = 0.1) {
+    this.fanfareNoise(dur, vol, 5200, when, 'highpass', 0.65, 0.004);
+    this.fanfareNoise(dur * 0.72, vol * 0.45, 8200, when, 'bandpass', 0.6, 0.004);
+  }
+
+  /** Original G1 fanfare: 90s arcade FM-style brass, snare roll and bright cymbal finish. */
+  g1Fanfare() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    this.stopFanfare();
+    const bus = ctx.createGain();
+    bus.gain.value = 1;
+    bus.connect(this.master);
+    this.fanfareBus = bus;
+
+    const D4 = 293.66, E4 = 329.63, Fs4 = 369.99, A4 = 440, B4 = 493.88, Cs5 = 554.37;
+    const D5 = 587.33, E5 = 659.25, Fs5 = 739.99, G5 = 783.99, A5 = 880;
+    const B5 = 987.77, Cs6 = 1108.73, D6 = 1174.66;
+
+    // Sharp snare roll and ascending pickup punches.
+    for (let i = 0; i < 12; i++) {
+      this.snare(i * 0.055, 0.035 + (i / 11) * 0.042);
+    }
+    const stabs = [
+      [D4, 0.12, 0.09, 0.045, 3000],
+      [D4, 0.30, 0.09, 0.05, 3200],
+      [Fs4, 0.48, 0.10, 0.055, 3400],
+      [A4, 0.63, 0.09, 0.06, 3600],
+    ];
+    for (const [freq, when, dur, vol, bright] of stabs) {
+      this.fmBrass(freq, dur, vol, when, { bright, detune: 6 });
+    }
+
+    // Original D-major lead line: quick upward run, answering peak, then bright resolve.
+    const lead = [
+      [A4, 0.70, 0.16, 0.082],
+      [D5, 0.86, 0.16, 0.086],
+      [Fs5, 1.02, 0.16, 0.088],
+      [A5, 1.18, 0.26, 0.09],
+      [B5, 1.46, 0.14, 0.084],
+      [A5, 1.62, 0.14, 0.082],
+      [Fs5, 1.78, 0.14, 0.08],
+      [A5, 1.94, 0.22, 0.086],
+      [G5, 2.18, 0.14, 0.082],
+      [A5, 2.34, 0.13, 0.084],
+      [B5, 2.48, 0.13, 0.086],
+      [Cs6, 2.62, 0.15, 0.084],
+      [D6, 2.82, 1.02, 0.09],
+    ];
+    for (const [freq, when, dur, vol] of lead) {
+      this.fmBrass(freq, dur, vol, when, { bright: 3900 + Math.min(700, freq * 0.4), detune: 6 });
+    }
+
+    const harmony = [
+      [D4, 0.70, 0.16, 0.045, 2100], [Fs4, 0.70, 0.16, 0.04, 2200],
+      [Fs4, 0.86, 0.16, 0.045, 2200], [A4, 0.86, 0.16, 0.038, 2200],
+      [A4, 1.02, 0.16, 0.044, 2300], [D5, 1.02, 0.16, 0.035, 2400],
+      [Fs4, 1.18, 0.26, 0.046, 2100], [D5, 1.18, 0.26, 0.04, 2300],
+      [D5, 1.46, 0.14, 0.042, 2300], [Fs4, 1.46, 0.14, 0.038, 2100],
+      [Cs5, 1.62, 0.14, 0.042, 2300], [E4, 1.62, 0.14, 0.036, 2100],
+      [D4, 1.78, 0.14, 0.042, 2100], [A4, 1.78, 0.14, 0.038, 2200],
+      [Cs5, 1.94, 0.22, 0.044, 2300], [E4, 1.94, 0.22, 0.038, 2100],
+      [B4, 2.18, 0.14, 0.043, 2200], [D5, 2.18, 0.14, 0.038, 2300],
+      [Cs5, 2.34, 0.13, 0.043, 2300], [E4, 2.34, 0.13, 0.038, 2100],
+      [D5, 2.48, 0.13, 0.044, 2300], [Fs4, 2.48, 0.13, 0.038, 2100],
+      [E5, 2.62, 0.15, 0.044, 2400], [A4, 2.62, 0.15, 0.038, 2200],
+      // Bright final D-major spread.
+      [146.83, 2.82, 1.02, 0.06, 1500], [220, 2.82, 1.02, 0.048, 1700],
+      [293.66, 2.82, 1.02, 0.05, 1800], [369.99, 2.82, 1.02, 0.048, 2000],
+      [440, 2.82, 1.02, 0.046, 2200], [587.33, 2.82, 1.02, 0.042, 2400],
+      [739.99, 2.82, 1.02, 0.04, 2600], [880, 2.82, 1.02, 0.036, 2800],
+    ];
+    for (const [freq, when, dur, vol, bright] of harmony) {
+      this.fmBrass(freq, dur, vol, when, { bright, detune: 6 });
+    }
+
+    const snareHits = [
+      [0.66, 0.075], [0.70, 0.06], [1.18, 0.055], [1.46, 0.05],
+      [1.94, 0.055], [2.48, 0.055], [2.62, 0.06], [2.82, 0.08],
+    ];
+    for (const [when, vol] of snareHits) this.snare(when, vol);
+    this.cymbal(0.70, 0.5, 0.045);
+    this.cymbal(2.82, 1.35, 0.105);
+
+    const hits = [
+      [73.42, 0.00, 0.24, 0.11], [73.42, 0.33, 0.22, 0.09], [110, 0.66, 0.24, 0.1],
+      [73.42, 1.18, 0.26, 0.1], [98, 1.46, 0.22, 0.085], [110, 1.94, 0.24, 0.09],
+      [98, 2.18, 0.22, 0.085], [110, 2.48, 0.22, 0.09], [73.42, 2.82, 0.8, 0.14],
+    ];
+    for (const [freq, when, dur, vol] of hits) this.timpani(freq, when, dur, vol);
+
+    setTimeout(() => {
+      if (this.fanfareBus !== bus) return;
+      try { bus.disconnect(); } catch {}
+      this.fanfareBus = null;
+    }, 5000);
+  }
+
+  /** Standard race-day post fanfare for non-G1 races. */
+  standardPostFanfare() {
     const ctx = this.ensure();
     if (!ctx) return;
     this.stopFanfare();
@@ -320,6 +482,11 @@ class SoundEngine {
       try { bus.disconnect(); } catch {}
       this.fanfareBus = null;
     }, 3600);
+  }
+
+  postFanfare(isG1 = true) {
+    if (isG1) this.g1Fanfare();
+    else this.standardPostFanfare();
   }
 
   fanfare(win = false) {
