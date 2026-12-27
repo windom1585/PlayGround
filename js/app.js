@@ -282,18 +282,32 @@ function facilitiesModalHTML(feedback = '') {
     const maxed = level >= 5;
     const cost = FACILITY_UPGRADE_COSTS[level];
     const canAfford = cost != null && p.funds >= cost;
-    const nextBonus = key === 'stable'
-      ? `Lv${level + 1}：休養回復 +${15 * level}%（Lvごと+15%）`
+    const percentPerLevel = key === 'stable' ? 15 : 12;
+    const currentBonus = (level - 1) * percentPerLevel;
+    const currentBonusText = currentBonus === 0
+      ? '標準（+0%）'
+      : `+${currentBonus}%${maxed ? '（最大）' : ''}`;
+    const nextLevel = level + 1;
+    const nextBonus = (level) * percentPerLevel;
+    const nextBonusText = key === 'stable'
+      ? `Lv${nextLevel}：休養回復 +${nextBonus}%（+${percentPerLevel}%アップ）`
       : key === 'pool'
-        ? `Lv${level + 1}：調教・回復 +${12 * level}%（Lvごと+12%）`
-        : `Lv${level + 1}：ボーナス +${12 * level}%（Lvごと+12%）`;
+        ? `Lv${nextLevel}：調教・回復 +${nextBonus}%（+${percentPerLevel}%アップ）`
+        : key === 'hill'
+          ? `Lv${nextLevel}：+${nextBonus}%（+${percentPerLevel}%アップ）`
+          : `Lv${nextLevel}：+${nextBonus}%（+${percentPerLevel}%アップ）`;
+    const detail = key === 'hill'
+      ? (level === 1
+        ? '坂路調教の上昇量は標準。Lv2以降、調教上昇量と体力消費軽減が強化されます。'
+        : `坂路調教の上昇量と体力消費軽減：+${currentBonus}%相当。`)
+      : info.detail;
     return `<article class="facility-card">
       <div class="facility-card-head"><span class="facility-icon">${TRAIN_ICON[info.icon] || ''}</span><div><h4>${esc(info.name)}</h4><span class="facility-level">Lv ${level} / 5</span></div></div>
-      <p class="facility-bonus"><b>現在：</b>${esc(info.bonus)}</p>
-      <p class="facility-detail">${esc(info.detail)}</p>
+      <p class="facility-bonus"><b>現在効果：</b>${esc(currentBonusText)}</p>
+      <p class="facility-detail">${esc(detail)}</p>
       ${maxed
-        ? '<div class="facility-next"><b>次Lv：</b>なし</div><button type="button" class="facility-upgrade is-max" disabled>MAX</button>'
-        : `<div class="facility-next"><b>次Lv効果：</b>${esc(nextBonus)}</div><div class="facility-cost"><span>強化費用</span><b>${esc(formatFunds(cost))}</b></div><button type="button" class="facility-upgrade" data-action="upgrade-facility" data-facility="${key}" ${canAfford ? '' : 'disabled'}>${canAfford ? '強化する' : '資金不足'}</button>`}
+        ? '<div class="facility-next"><b>次Lv効果：</b>最大レベル到達</div><button type="button" class="facility-upgrade is-max" disabled>MAX</button>'
+        : `<div class="facility-next"><b>次Lv効果：</b>${esc(nextBonusText)}</div><div class="facility-cost"><span>強化費用</span><b>${esc(formatFunds(cost))}</b></div><button type="button" class="facility-upgrade" data-action="upgrade-facility" data-facility="${key}" ${canAfford ? '' : 'disabled'}>${canAfford ? '強化する' : '資金不足'}</button>`}
     </article>`;
   }).join('');
   return `<h3 class="modal-title">育成場</h3><div class="modal-body facility-modal"><div class="facility-funds"><span>所持金</span><b>${esc(formatFunds(p.funds))}</b></div>${feedback ? `<div class="facility-feedback" role="status">${esc(feedback)}</div>` : ''}<div class="facility-grid">${cards}</div></div>`;
