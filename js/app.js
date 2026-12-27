@@ -159,7 +159,11 @@ function normalizeState(s) {
   if (!s || typeof s !== 'object') return null;
   if (!s.breeding) s.breeding = { potential: 1, potentialGrade: 'B', sireName: '—', damName: '—' };
   if (!Array.isArray(s.races)) s.races = [];
-  if (!Array.isArray(s.titles)) s.titles = [];
+  if (!Array.isArray(s.titles)) {
+    s.titles = [];
+  } else {
+    s.titles = [...new Set(s.titles.filter((id) => typeof id === 'string' && !!getRaceById(id)))];
+  }
   if (!Array.isArray(s.autoLog)) s.autoLog = [];
   if (s.route !== '芝' && s.route !== 'ダート') s.route = '芝';
   if (typeof s.finalInvited !== 'boolean') s.finalInvited = !!s.arcInvited;
@@ -848,6 +852,15 @@ function horseCardHTML(preview) {
       <div class="record-cell"><b>${wins}</b><span>勝利</span></div>
       <div class="record-cell"><b>${races ? Math.round((wins / races) * 100) : 0}%</b><span>勝率</span></div>
     </div>
+    <div class="title-history" aria-label="主な勝鞍">
+      <span class="title-history-label">主な勝鞍</span>
+      ${state.titles.length ? state.titles.map((id) => {
+        const race = getRaceById(id);
+        if (!race) return '';
+        const cls = String(race.gradeKey || '').toLowerCase() === 'g1' ? ' is-g1' : ' is-major';
+        return `<span class="title-badge${cls}">${esc(race.name)}</span>`;
+      }).join('') : '<span class="title-empty">まだなし</span>'}
+    </div>
     <div class="stat-list">${stats}</div>
     <div class="vitals">
       <div class="vital${state.energy < 30 ? ' is-low' : ''}">
@@ -924,6 +937,30 @@ function autoTrainingPanelHTML(final = false) {
   const costHTML = t.id === 'rest'
     ? `<span class="tc-cost">体力 <b>+${t.recovery}</b></span>`
     : `<span class="tc-cost">体力 <b>-${fmtNum(params.cost)}</b></span>`;
+  const route = stateRoute();
+  const upcoming = getUpcomingRace(state, state.week);
+  const weeksToRace = upcoming ? upcoming.week - state.week : 99;
+  let stableComment = '';
+  if (final) {
+    stableComment = '最終調整は控えめに。体力と気合を保ったまま、キャリアの締めくくりへ。';
+  } else if (upcoming && (upcoming.id === route.finalId || upcoming.id === route.qualifierId)) {
+    const mainRace = upcoming.id === route.finalId ? '大一番の最終戦' : '最終へ進む大一番';
+    stableComment = weeksToRace <= 1
+      ? `${mainRace}は明後週ではなく、今週の調整で仕上げます。集中を切らさず送り出しましょう。`
+      : `${mainRace}まであと${weeksToRace}週。無理をせず、体力と気合を万全に整えます。`;
+  } else if (t.id === 'rest') {
+    stableComment = state.energy < 33
+      ? '体力がかなり落ちています。今週は完全休養。無理に追い込まず回復を優先します。'
+      : '調子を崩さない休養週です。気合も落ち着かせ、次走へ向けて脚を戻します。';
+  } else if (state.energy < 55) {
+    stableComment = '疲れがやや残る週。強度は抑えめにして、次のレースに余力を残します。';
+  } else if (state.condition >= 82) {
+    stableComment = '気合は十分です。調教予定通りに仕上げ、よい切れ味を保ちましょう。';
+  } else if (upcoming && upcoming.gradeKey === 'g1') {
+    stableComment = `次走はG1・${upcoming.name}。調教の段階から一つのレースへ集中させます。`;
+  } else {
+    stableComment = '今週も調教予定に沿って進めます。体力と気合のバランスを見ながら仕上げます。';
+  }
   return `
   <section class="panel training-panel auto-panel" aria-label="おまかせ調教">
     <div class="panel-head">
@@ -945,6 +982,10 @@ function autoTrainingPanelHTML(final = false) {
         <p class="auto-reason">${esc(plan.reason)}</p>
         <div class="tc-chips">${chips}${costHTML}</div>
       </div>
+    </div>
+    <div class="stable-comment" aria-label="厩舎コメント">
+      <span class="stable-comment-label">厩舎コメント</span>
+      <p>「${esc(stableComment)}」</p>
     </div>
     <div class="training-summary">
       <div class="ts-info">
@@ -1832,8 +1873,12 @@ function finishRace(run) {
     } : null,
   };
   state.races.push(entry);
-  if (pos === 1 && race.gradeKey === 'g1' && !state.titles.includes(race.id)) {
-    state.titles.push(race.id);
+  if (pos === 1) {
+    const majorGrade = ['g1', 'g2', 'g3'].includes(String(race.gradeKey || '').toLowerCase());
+    const isMajorRace = race.id === route.qualifierId || race.id === route.finalId;
+    if ((majorGrade || isMajorRace) && !state.titles.includes(race.id)) {
+      state.titles.push(race.id);
+    }
   }
   if (race.id === route.qualifierId && pos === 1) {
     state.finalInvited = true;
