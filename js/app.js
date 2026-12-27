@@ -1219,12 +1219,13 @@ function renderRaceView() {
         </div>
         <div class="rv-place" id="rv-place"><b>8</b>番手</div>
       </div>
-      <div class="rv-stage">
+      <div class="rv-stage" id="rv-stage">
         <canvas id="race-canvas"></canvas>
         <div class="rv-board" id="rv-board"></div>
         <div class="rv-controls" id="rv-controls">${controls}</div>
         <div class="rv-countdown" id="rv-countdown"><span>3</span></div>
         <div class="rv-photo" id="rv-photo">PHOTO FINISH</div>
+        ${interactive ? '<div class="rv-spurt" id="rv-spurt" aria-hidden="true">SPURT!</div>' : ''}
         <div class="rv-call">
           <span class="rv-call-tag">実況</span>
           <span class="rv-call-text" id="rv-call-text">ゲート入り完了。発走を待っています。</span>
@@ -1268,6 +1269,8 @@ function prepareRace() {
     fanfareTimer: 0,
     holdingKey: false,
     holdingPointer: false,
+    hoofTimer: 0.24,
+    wasBoosting: false,
     raf: 0,
     lastNow: 0,
     renderer: null,
@@ -1312,8 +1315,11 @@ function startRaceView() {
   run.result = null;
   run.holdingKey = false;
   run.holdingPointer = false;
+  run.hoofTimer = 0.24;
+  run.wasBoosting = false;
   run.fanfareTimer = 2.92;
   sound.startCrowd();
+  sound.setCrowd(0.18);
   sound.postFanfare();
 
   const countEl = document.getElementById('rv-countdown');
@@ -1381,6 +1387,8 @@ function stepRace(run, dt) {
       run.elapsed = 0;
       if (el) { el.classList.add('is-go'); el.innerHTML = '<span>GO!</span>'; }
       sound.gate();
+      sound.setCrowd(0.55);
+      run.hoofTimer = 0.15;
       setTimeout(() => {
         const node = document.getElementById('rv-countdown');
         if (node) node.classList.add('is-hidden');
@@ -1393,10 +1401,14 @@ function stepRace(run, dt) {
 
   if (run.phase === 'running') {
     run.elapsed += dt;
+    let raceProgress = 0;
     if (run.live) {
       const holding = run.holdingKey || run.holdingPointer;
       run.live.step(dt, holding);
       run.tau = run.live.tau;
+      raceProgress = run.live.progress;
+      if (run.live.boostEff > 0 && !run.wasBoosting) sound.boost();
+      run.wasBoosting = run.live.boostEff > 0;
       if (run.live.finished) {
         run.phase = 'finished';
         run.tau = run.live.finishTau;
@@ -1404,9 +1416,11 @@ function stepRace(run, dt) {
         run.finishDelay = 2.6;
         run.result = computeRaceResult(run);
         sound.stopCrowd();
+        sound.cheer();
       }
     } else {
       run.tau += dt * RACE_TAU_PER_SEC * run.speed;
+      raceProgress = clamp(run.tau / Math.max(0.01, run.sim.maxFinish), 0, 1);
       if (run.tau >= run.sim.maxFinish + 0.02) {
         run.phase = 'finished';
         run.tau = run.sim.maxFinish + 0.02;
@@ -1414,6 +1428,17 @@ function stepRace(run, dt) {
         run.finishDelay = 2.4;
         run.result = computeRaceResult(run);
         sound.stopCrowd();
+        sound.cheer();
+      }
+    }
+    if (run.phase === 'running') {
+      const liveBoost = run.live ? run.live.boostEff || 0 : 0;
+      const exhausted = run.live ? run.live.exhausted : false;
+      sound.setCrowd(clamp(0.42 + raceProgress * 0.58 + liveBoost * 0.35 - (exhausted ? 0.22 : 0), 0.2, 1.35));
+      run.hoofTimer -= dt;
+      if (run.hoofTimer <= 0) {
+        sound.hoof(liveBoost > 0 ? 1.25 : 0.78 + raceProgress * 0.35);
+        run.hoofTimer = 0.23 - Math.min(0.05, raceProgress * 0.04);
       }
     }
     updateRaceHud(run, dt);
@@ -1447,6 +1472,8 @@ function renderRaceFrame(run, dt) {
     elapsed: run.elapsed,
     gallopTime: run.elapsed * 0.55 + run.tau * 1.0,
     finishTimer: run.phase === 'finished' ? run.finishTimer : 0,
+    boost: run.live && !run.live.finished ? Math.min(1, run.live.boostEff || 0) : 0,
+    exhausted: !!(run.live && run.live.exhausted),
   };
   if (run.live) {
     view.progressOf = (i, tau) => (i === run.playerIdx ? run.live.progress : progressAt(run.sim, i, tau));
@@ -1521,6 +1548,11 @@ function arcOrderAndGaps(run) {
 
 function updateRaceHud(run, dt) {
   const finished = run.phase === 'finished' && run.result;
+  const stageEl = document.getElementById('rv-stage');
+  if (stageEl) {
+    stageEl.classList.toggle('is-finished', !!finished);
+    if (!run.live) stageEl.classList.remove('is-boosting', 'is-exhausted');
+  }
   let order, gaps;
   if (finished) {
     order = run.result.order;
@@ -1640,8 +1672,12 @@ function updateArcHud(run) {
   const warn = document.getElementById('arc-warn');
   const consoleEl = document.getElementById('arc-console');
   const pushBtn = document.getElementById('arc-push');
+  const stageEl = document.getElementById('rv-stage');
+  const spurtEl = document.getElementById('rv-spurt');
   if (!fill) return;
   const ratio = live.stamina / live.staminaMax;
+  const boosting = live.boostEff > 0 && !live.finished;
+  const exhausted = live.exhausted && !live.finished;
   fill.style.width = `${Math.max(0, Math.min(100, ratio * 100))}%`;
   fill.classList.toggle('is-low', ratio < 0.25);
   fill.classList.toggle('is-empty', live.exhausted);
@@ -1654,9 +1690,14 @@ function updateArcHud(run) {
   if (warn) warn.textContent = live.earlyWaste > 0.35 ? '早仕掛けで脚を使った！' : '';
   if (consoleEl) {
     consoleEl.dataset.zone = zone.key;
-    consoleEl.classList.toggle('is-boosting', live.boostEff > 0);
+    consoleEl.classList.toggle('is-boosting', boosting);
     consoleEl.classList.toggle('is-exhausted', live.exhausted);
   }
+  if (stageEl) {
+    stageEl.classList.toggle('is-boosting', boosting);
+    stageEl.classList.toggle('is-exhausted', exhausted);
+  }
+  if (spurtEl) spurtEl.classList.toggle('is-show', boosting);
   if (pushBtn) {
     pushBtn.classList.toggle('is-holding', live.boostEff > 0);
     pushBtn.classList.toggle('is-exhausted', live.exhausted);

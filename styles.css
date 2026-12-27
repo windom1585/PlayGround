@@ -439,6 +439,7 @@ em { font-style: normal; }
 @keyframes shine { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
 @keyframes callFlash { from { background: rgba(231, 184, 75, .28); } to { background: transparent; } }
 @keyframes fanfareIn { from { opacity: 0; transform: scale(.9); letter-spacing: .4em; } to { opacity: 1; transform: scale(1); letter-spacing: .26em; } }
+@keyframes spurtPulse { from { transform: translateY(0) skewX(-8deg) scale(.96); } to { transform: translateY(-3px) skewX(-8deg) scale(1.05); } }
 
 /* Title screen */
 .title-screen { padding-bottom: 24px; }
@@ -1178,8 +1179,48 @@ em { font-style: normal; }
   border: 1px solid rgba(231, 184, 75, .38);
   box-shadow: 0 36px 70px -34px rgba(0, 0, 0, .9);
   background: #103126;
+  transition: border-color .2s ease, box-shadow .25s ease;
 }
+.rv-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: inset 0 0 90px rgba(255, 200, 90, .26), inset 0 0 24px rgba(255, 236, 190, .2);
+  transition: opacity .2s ease;
+}
+.rv-stage.is-boosting {
+  border-color: rgba(255, 224, 154, .9);
+  box-shadow: 0 0 0 2px rgba(255, 224, 154, .22), 0 0 64px -10px rgba(231, 184, 75, .62), 0 36px 70px -34px rgba(0, 0, 0, .9);
+}
+.rv-stage.is-boosting::after { opacity: 1; }
+.rv-stage.is-exhausted { border-color: rgba(224, 96, 63, .75); }
+.rv-stage.is-finished { border-color: rgba(255, 224, 154, .9); }
 #race-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rv-spurt {
+  position: absolute;
+  right: 4%;
+  top: 27%;
+  z-index: 3;
+  pointer-events: none;
+  font-family: var(--cond);
+  font-size: clamp(28px, 5vw, 58px);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: .06em;
+  color: #ffe09a;
+  text-shadow: 0 2px 0 rgba(70, 38, 4, .75), 0 0 26px rgba(255, 190, 80, .85);
+  opacity: 0;
+  transform: translateY(6px) skewX(-8deg) scale(.92);
+  transition: opacity .16s ease, transform .16s ease;
+}
+.rv-spurt.is-show {
+  opacity: 1;
+  transform: translateY(0) skewX(-8deg) scale(1);
+  animation: spurtPulse .28s ease-in-out infinite alternate;
+}
 
 .rv-board {
   position: absolute;
@@ -2000,6 +2041,7 @@ em { font-style: normal; }
   .rv-call-text { font-size: 12.5px; line-height: 1.55; }
   .rv-call-tag { font-size: 9px; padding: 1px 5px; }
   .rv-photo { top: 44px; font-size: 11.5px; }
+  .rv-spurt { top: 29%; right: 3%; font-size: 30px; }
   .rv-hint { display: none; }
   .invite-letter { padding: 26px 18px 24px; border-radius: 18px; }
   .ir-list { grid-template-columns: minmax(0, 1fr); }

@@ -101,6 +101,53 @@ class SoundEngine {
     this.noise(0.03, 0.025 * intensity, 1400 + Math.random() * 600, 1.2);
   }
 
+  boost() {
+    const ctx = this.ensure();
+    if (!ctx || !this.noiseBuffer) return;
+    try {
+      const t = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.Q.value = 1.1;
+      filt.frequency.setValueAtTime(520, t);
+      filt.frequency.exponentialRampToValueAtTime(1950, t + 0.18);
+      filt.frequency.exponentialRampToValueAtTime(720, t + 0.42);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.17, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.46);
+      src.connect(filt).connect(g).connect(this.master);
+      src.start(t, Math.random() * 1.0, 0.5);
+    } catch {}
+  }
+
+  cheer() {
+    const ctx = this.ensure();
+    if (!ctx || !this.noiseBuffer) return;
+    try {
+      const t = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      src.loop = true;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.Q.value = 0.55;
+      filt.frequency.setValueAtTime(520, t);
+      filt.frequency.exponentialRampToValueAtTime(1280, t + 0.35);
+      filt.frequency.exponentialRampToValueAtTime(680, t + 1.75);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.27, t + 0.22);
+      g.gain.setValueAtTime(0.24, t + 0.65);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.15);
+      src.connect(filt).connect(g).connect(this.master);
+      src.start(t, Math.random() * 0.8);
+      src.stop(t + 2.25);
+    } catch {}
+  }
+
   startCrowd() {
     const ctx = this.ensure();
     if (!ctx || !this.noiseBuffer || this.crowd) return;

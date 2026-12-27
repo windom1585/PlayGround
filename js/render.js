@@ -1,7 +1,7 @@
 // 蒼穹のターフ — canvas race renderer
 // A hand-drawn, side-on turf race: sky, grandstand, rail, gate, eight horses and jockeys.
 
-import { progressAt, clamp, lerp } from './engine.js';
+import { progressAt, clamp, lerp, smooth } from './engine.js';
 import { shade } from './silk.js';
 
 const TRACK_LEN = 2600;
@@ -144,6 +144,78 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
 
   function horseScale(lane, m) {
     return m.baseScale * (0.64 + lane * 0.05);
+  }
+
+  // -------------------------------------------------------------------------
+  // Screen-space speed & finish effects
+  // -------------------------------------------------------------------------
+  function drawSpeedLines(time, intensity, boost) {
+    if (intensity <= 0.02) return;
+    const total = 10 + Math.round(intensity * 20);
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < total; i++) {
+      const seed = i * 7.13;
+      const speed = 720 + hash01(seed + 2) * 1150;
+      const y = i % 5 === 0
+        ? H * (0.75 + hash01(seed + 3) * 0.16)
+        : H * (0.02 + hash01(seed + 4) * 0.31);
+      const len = (34 + hash01(seed + 5) * 140) * (0.5 + intensity * 0.95);
+      const span = W + len * 2;
+      const x = W + len - ((time * speed * (0.7 + intensity * 0.6) + hash01(seed + 6) * span) % span);
+      const alpha = (0.055 + hash01(seed + 7) * 0.095) * (0.5 + intensity * 0.8) * (boost > 0.1 ? 1.25 : 1);
+      ctx.strokeStyle = boost > 0.1 && i % 3 === 0
+        ? `rgba(255,224,154,${alpha * 1.35})`
+        : `rgba(255,250,235,${alpha})`;
+      ctx.lineWidth = 1 + hash01(seed + 8) * 1.7;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + len, y + (hash01(seed + 9) - 0.5) * 2.4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFinishFlash(phase, finishTimer) {
+    if (phase !== 'finished' || finishTimer > 0.42) return;
+    const alpha = Math.max(0, 1 - finishTimer / 0.42) * 0.42;
+    ctx.fillStyle = `rgba(255,247,222,${alpha})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawForeground(camera, m, time, intensity) {
+    // Fast-moving foreground silhouettes below the track for a sense of speed.
+    if (isDirt) {
+      for (let i = 0; i < 64; i++) {
+        const seed = i * 3.71 + 5.2;
+        const wx = hash01(seed) * 5600;
+        const x = wx - camera * 1.34;
+        if (x < -40 || x > W + 40) continue;
+        const y = H * (0.925 + hash01(seed + 1) * 0.068);
+        const r = 1.6 + hash01(seed + 2) * 3.8;
+        ctx.fillStyle = i % 4 === 0 ? 'rgba(255,226,186,.12)' : 'rgba(22,13,8,.45)';
+        ctx.beginPath();
+        ctx.ellipse(x, y, r * 1.8, r * 0.62, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      for (let i = 0; i < 76; i++) {
+        const seed = i * 4.17 + 2.6;
+        const wx = hash01(seed) * 5600;
+        const x = wx - camera * 1.34;
+        if (x < -30 || x > W + 30) continue;
+        const y = H * (0.938 + hash01(seed + 1) * 0.056);
+        const h = (10 + hash01(seed + 2) * 26) * (0.7 + intensity * 0.45);
+        const sway = Math.sin(time * 7 + i * 1.7) * 3 + (hash01(seed + 3) - 0.5) * 8;
+        ctx.strokeStyle = i % 5 === 0 ? 'rgba(14,42,28,.62)' : 'rgba(10,32,22,.78)';
+        ctx.lineWidth = 1.6 + hash01(seed + 4) * 1.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x, y + 8);
+        ctx.quadraticCurveTo(x + sway * 0.4, y - h * 0.45, x + sway, y - h);
+        ctx.stroke();
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -355,7 +427,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     }
   }
 
-  function drawGrandstand(camera, m, time, tau, phase) {
+  function drawGrandstand(camera, m, time, tau, phase, excitement = 0) {
     const gx = 1500 - camera * 0.94;
     const gw = 1500;
     const topY = m.horizonY - H * 0.075;
@@ -396,18 +468,21 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
         const x = gx + 28 + c * ((gw - 56) / 71) + (r % 2) * 6;
         const seed = r * 97 + c * 13;
         const col = pal.crowd[Math.floor(hash01(seed) * pal.crowd.length)];
+        const jump = excitement > 0.45
+          ? Math.max(0, Math.sin(time * (5.4 + (c % 5) * 0.45) + c * 0.65 + r * 0.8)) * (1.2 + excitement * 2.4)
+          : 0;
         ctx.fillStyle = col;
-        ctx.globalAlpha = 0.82;
+        ctx.globalAlpha = 0.82 + Math.min(0.14, excitement * 0.1);
         ctx.beginPath();
-        ctx.arc(x, y + Math.sin(time * 2 + seed) * 0.8, Math.max(1.2, H * 0.0032), 0, Math.PI * 2);
+        ctx.arc(x, y - jump + Math.sin(time * 2 + seed) * 0.8, Math.max(1.2, H * 0.0032), 0, Math.PI * 2);
         ctx.fill();
       }
     }
     ctx.globalAlpha = 1;
 
     // Camera flashes in the crowd near the finish
-    if (tau > 0.72 || phase === 'finished') {
-      const flashes = phase === 'finished' ? 26 : 12;
+    if (tau > 0.72 || phase === 'finished' || excitement > 0.75) {
+      const flashes = phase === 'finished' ? 30 : 10 + Math.round(excitement * 14);
       for (let i = 0; i < flashes; i++) {
         const seed = Math.floor(time * 14) * 31 + i * 17;
         if (hash01(seed) > 0.55) continue;
@@ -458,9 +533,14 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
         ctx.lineTo(fx, fy - H * 0.075);
         ctx.stroke();
         const fw = H * 0.038, fh = H * 0.026;
-        ctx.fillStyle = '#2f4fa8'; ctx.fillRect(fx, fy - H * 0.075, fw, fh);
-        ctx.fillStyle = '#f6f2e8'; ctx.fillRect(fx + fw, fy - H * 0.075, fw, fh);
-        ctx.fillStyle = '#d3312b'; ctx.fillRect(fx + fw * 2, fy - H * 0.075, fw, fh);
+        const top = fy - H * 0.075;
+        ctx.save();
+        ctx.translate(fx, top);
+        ctx.transform(1, Math.sin(time * 5.2 + i) * 0.06, Math.sin(time * 4.1 + i * 1.3) * 0.12, 1, 0, 0);
+        ctx.fillStyle = '#2f4fa8'; ctx.fillRect(0, 0, fw, fh);
+        ctx.fillStyle = '#f6f2e8'; ctx.fillRect(fw, 0, fw, fh);
+        ctx.fillStyle = '#d3312b'; ctx.fillRect(fw * 2, 0, fw, fh);
+        ctx.restore();
       }
     }
 
@@ -477,10 +557,14 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
         ctx.stroke();
         const fw = H * 0.04, fh = H * 0.027;
         const top = fy - H * 0.075;
-        ctx.fillStyle = '#00732f'; ctx.fillRect(fx, top, fw, fh / 3);
-        ctx.fillStyle = '#f6f2e8'; ctx.fillRect(fx, top + fh / 3, fw, fh / 3);
-        ctx.fillStyle = '#151515'; ctx.fillRect(fx, top + (fh * 2) / 3, fw, fh / 3);
-        ctx.fillStyle = '#c8102e'; ctx.fillRect(fx, top, fw * 0.28, fh);
+        ctx.save();
+        ctx.translate(fx, top);
+        ctx.transform(1, Math.sin(time * 5.2 + i) * 0.06, Math.sin(time * 4.1 + i * 1.3) * 0.12, 1, 0, 0);
+        ctx.fillStyle = '#00732f'; ctx.fillRect(0, 0, fw, fh / 3);
+        ctx.fillStyle = '#f6f2e8'; ctx.fillRect(0, fh / 3, fw, fh / 3);
+        ctx.fillStyle = '#151515'; ctx.fillRect(0, (fh * 2) / 3, fw, fh / 3);
+        ctx.fillStyle = '#c8102e'; ctx.fillRect(0, 0, fw * 0.28, fh);
+        ctx.restore();
       }
     }
   }
@@ -519,7 +603,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     }
   }
 
-  function drawInfield(camera, m, time, tau, phase) {
+  function drawInfield(camera, m, time, tau, phase, excitement = 0) {
     const g = ctx.createLinearGradient(0, m.horizonY, 0, m.trackTop);
     g.addColorStop(0, pal.infieldTop);
     g.addColorStop(1, pal.infieldBottom);
@@ -536,7 +620,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
       else drawTree(x, m.trackTop - H * 0.035, size, pal.tree, pal.treeLight);
     }
 
-    drawGrandstand(camera, m, time, tau, phase);
+    drawGrandstand(camera, m, time, tau, phase, excitement);
     drawFloodlights(camera, m);
 
     // Ad boards along the rail
@@ -690,10 +774,19 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.fillRect(0, H * 0.985, W, H * 0.015);
   }
 
-  function drawFinishPost(camera, m) {
+  function drawFinishPost(camera, m, tau, time) {
     const fx = TRACK_LEN - camera;
     if (fx < -120 || fx > W + 120) return;
     const lineW = Math.max(10, W * 0.012);
+    if (tau > 0.86) {
+      const glow = 0.55 + 0.35 * Math.sin((time || 0) * 9);
+      const gy = m.trackTop - H * 0.12;
+      const gr = ctx.createRadialGradient(fx, gy, 4, fx, gy, H * 0.22);
+      gr.addColorStop(0, `rgba(255,224,154,${0.36 * glow})`);
+      gr.addColorStop(1, 'rgba(255,224,154,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(fx - H * 0.26, gy - H * 0.24, H * 0.52, H * 0.48);
+    }
     // Checkered line on the turf
     const rows = 14;
     const rowH = (m.trackBottom - m.trackTop) / rows;
@@ -831,6 +924,9 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     const silks = horse.silks;
     const bob = Math.sin(phase * 2) * 2.0;
     const p = phase;
+    const boost = clamp(opts.boost || 0, 0, 1);
+    const exhaust = !!opts.exhausted;
+    const excitement = clamp(opts.intensity ?? 0.35, 0, 1.4);
 
     // Shadow and player ring
     ctx.save();
@@ -840,15 +936,17 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.ellipse(0, 0, 64 * s, 9 * s, 0, 0, Math.PI * 2);
     ctx.fill();
     if (opts.isPlayer) {
-      ctx.strokeStyle = 'rgba(231,184,75,.9)';
-      ctx.lineWidth = Math.max(2, 3 * s);
+      const ring = exhaust ? '224,96,63' : boost > 0 ? '255,224,154' : '231,184,75';
+      const pulse = boost > 0 ? 1 + Math.sin(phase * 2.2) * 0.05 : 1;
+      ctx.strokeStyle = `rgba(${ring},.92)`;
+      ctx.lineWidth = Math.max(2, (boost > 0 ? 4 : 3) * s);
       ctx.beginPath();
-      ctx.ellipse(0, 0, 70 * s, 11 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 70 * s * pulse, 11 * s * pulse, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(231,184,75,.28)';
-      ctx.lineWidth = Math.max(4, 8 * s);
+      ctx.strokeStyle = `rgba(${ring},${boost > 0 ? 0.42 : 0.28})`;
+      ctx.lineWidth = Math.max(4, (boost > 0 ? 11 : 8) * s);
       ctx.beginPath();
-      ctx.ellipse(0, 0, 70 * s, 11 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 70 * s * pulse, 11 * s * pulse, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
@@ -857,16 +955,63 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.translate(x, y);
     ctx.scale(s, s);
 
-    // Dust puffs
-    if (opts.running) {
-      for (let k = 0; k < 4; k++) {
-        const dp = ((phase * 0.22 + k * 0.27) % 1);
-        ctx.fillStyle = pal.dust;
-        ctx.globalAlpha = (1 - dp) * (isDirt ? 0.82 : 0.55);
+    // Surging golden aura and speed trails
+    if (boost > 0) {
+      const aura = ctx.createRadialGradient(-18, -66, 8, -18, -66, 148);
+      aura.addColorStop(0, `rgba(255,224,154,${0.26 * boost})`);
+      aura.addColorStop(1, 'rgba(255,224,154,0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.ellipse(-24, -64, 156, 88, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 7; k++) {
+        const flow = ((phase * 0.3 + k * 0.19) % 1);
+        const len = 70 + hash01(k * 3.7) * 120;
+        const yOff = -112 + k * 17 + Math.sin(phase + k) * 4;
+        ctx.strokeStyle = `rgba(255,230,170,${(0.18 + 0.32 * (1 - flow)) * boost})`;
+        ctx.lineWidth = 2.6 - (k % 2) * 0.9;
         ctx.beginPath();
-        const dr = (isDirt ? 6 : 4) + dp * (isDirt ? 15 : 9);
-        ctx.arc(-72 - dp * (isDirt ? 58 : 46), -4 - dp * 12, dr, 0, Math.PI * 2);
+        ctx.moveTo(-74 - flow * 26, yOff);
+        ctx.lineTo(-74 - flow * 26 - len, yOff + 5 - flow * 5);
+        ctx.stroke();
+      }
+      ctx.rotate(-0.032 * boost);
+    }
+
+    // Dust puffs, dirt clods and turf clippings
+    if (opts.running) {
+      const puffs = isDirt ? 7 : 5;
+      for (let k = 0; k < puffs; k++) {
+        const dp = ((phase * 0.22 + k * (0.62 / puffs)) % 1);
+        ctx.fillStyle = pal.dust;
+        ctx.globalAlpha = (1 - dp) * (isDirt ? 0.9 : 0.55) * (0.65 + excitement * 0.45);
+        ctx.beginPath();
+        const dr = (isDirt ? 7 : 4) + dp * (isDirt ? 20 : 10);
+        ctx.arc(-70 - dp * (isDirt ? 88 : 54), -4 - dp * (isDirt ? 26 : 14), dr, 0, Math.PI * 2);
         ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      if (isDirt) {
+        for (let k = 0; k < 8; k++) {
+          const cp = ((phase * 0.41 + k * 0.23) % 1);
+          const cx = -52 - cp * 104;
+          const cy = -8 - Math.sin(cp * Math.PI) * (18 + (k % 3) * 7);
+          ctx.fillStyle = k % 3 === 0 ? 'rgba(58,35,18,.72)' : 'rgba(112,76,44,.7)';
+          ctx.globalAlpha = (1 - cp) * 0.8;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(cp * 6 + k);
+          ctx.fillRect(-2.4, -1.4, 4.8, 2.8);
+          ctx.restore();
+        }
+      } else {
+        for (let k = 0; k < 5; k++) {
+          const cp = ((phase * 0.33 + k * 0.29) % 1);
+          ctx.fillStyle = 'rgba(88,146,72,.72)';
+          ctx.globalAlpha = (1 - cp) * 0.65;
+          ctx.fillRect(-42 - cp * 64, -4 - Math.sin(cp * Math.PI) * 13, 4, 1.8);
+        }
       }
       ctx.globalAlpha = 1;
     }
@@ -1223,22 +1368,30 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
   function drawConfetti(finishTimer, m) {
     if (finishTimer <= 0) return;
     const colors = ['#f2c75c', '#f8f5ec', '#d94f35', '#3d9f7a', '#7cc4e8', '#e88aa8'];
-    const count = 90;
+    const count = 150;
     for (let i = 0; i < count; i++) {
       const seed = i * 17.3;
       const delay = hash01(seed) * 0.9;
       const t = finishTimer - delay;
       if (t < 0) continue;
-      const x = hash01(seed + 1) * W + Math.sin(t * 2 + i) * 24;
-      const y = -20 + t * (H * 0.32 + hash01(seed + 2) * H * 0.25);
-      if (y > H + 20) continue;
-      const rot = t * (2 + hash01(seed + 3) * 4) + i;
+      const x = hash01(seed + 1) * W + Math.sin(t * 2 + i) * 28;
+      const y = -24 + t * (H * 0.34 + hash01(seed + 2) * H * 0.28);
+      if (y > H + 24) continue;
+      const rot = t * (2 + hash01(seed + 3) * 4.5) + i;
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rot);
       ctx.fillStyle = colors[i % colors.length];
-      ctx.globalAlpha = 0.9;
-      ctx.fillRect(-4, -2, 8, 4);
+      ctx.globalAlpha = 0.92;
+      if (i % 3 === 0) {
+        ctx.fillRect(-3.5, -7, 7, 14);
+      } else if (i % 7 === 0) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(-5, -2.5, 10, 5);
+      }
       ctx.restore();
     }
   }
@@ -1269,6 +1422,13 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     const phase = view.phase;
     const tau = view.tau || 0;
     const time = view.time || 0;
+    const boost = clamp(view.boost || 0, 0, 1);
+    const late = smooth(0.42, 0.96, tau);
+    const finishEase = phase === 'finished' ? clamp(1 - (view.finishTimer || 0) / 1.4, 0, 1) : 0;
+    const excitement = clamp(
+      late * 0.7 + boost * 0.5 + finishEase * 0.9 + (phase === 'running' ? 0.08 : 0),
+      0, 1.4,
+    );
 
     // Compute horse world positions
     const positions = [];
@@ -1287,11 +1447,30 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     }
     const camera = clamp(maxWorldX - W * 0.38, -W * 0.12, TRACK_LEN - W * 0.72);
 
+    // Cinematic zoom, boost zoom and impact shake
+    const leaderScreenX = clamp(maxWorldX - camera, W * 0.2, W * 0.7);
+    const focusX = leaderScreenX;
+    const focusY = lerp(m.laneTop, m.laneBottom, 0.5);
+    let zoom = 1 + late * 0.05 + boost * 0.05 + finishEase * 0.05;
+    if (phase === 'countdown') zoom = 1;
+    const gateShake = phase === 'running' ? clamp(1 - (view.elapsed || 0) / 0.55, 0, 1) * 3.5 : 0;
+    const finishShake = phase === 'finished' ? clamp(1 - (view.finishTimer || 0) / 0.85, 0, 1) * 5.5 : 0;
+    const shakeMag = boost * 1.8 + gateShake + finishShake;
+    if (shakeMag > 0.01) zoom = Math.max(zoom, 1 + (shakeMag / Math.min(W, H)) * 2.4);
+    const shakeX = (Math.sin(time * 57.1) + Math.sin(time * 91.7 + 1.3) * 0.5) * shakeMag * 0.55;
+    const shakeY = (Math.cos(time * 48.3) + Math.sin(time * 77.9 + 0.7) * 0.5) * shakeMag * 0.45;
+
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+    ctx.translate(focusX, focusY);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-focusX, -focusY);
+
     drawSky(time, m);
     drawHills(camera, m);
-    drawInfield(camera, m, time, tau, phase);
+    drawInfield(camera, m, time, tau, phase, excitement);
     drawTrack(camera, m);
-    drawFinishPost(camera, m);
+    drawFinishPost(camera, m, tau, time);
     drawGateBack(camera, m);
 
     // Horses, top lane to bottom lane
@@ -1307,18 +1486,28 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
       const s = horseScale(lane, m);
       const stagger = (lane % 2) * 8 * m.baseScale;
       const x = positions[i].worldX - camera + stagger;
-      if (x < -180 || x > W + 180) continue;
+      if (x < -200 || x > W + 200) continue;
       const gallopPhase = view.gallopTime * Math.PI * 2 * 3.1 + lane * 1.17;
       const running = phase === 'running' || phase === 'finished';
+      const isPlayer = i === playerIdx;
       drawHorse(horse, x, y, s, gallopPhase, {
-        isPlayer: i === playerIdx,
+        isPlayer,
         running,
+        boost: isPlayer ? boost : 0,
+        exhausted: isPlayer && !!view.exhausted,
+        intensity: excitement,
       });
     }
 
     drawGateFront(camera, m, phase, view.elapsed || 0);
-    drawConfetti(view.finishTimer || 0, m);
+    drawForeground(camera, m, time, excitement);
+    ctx.restore();
+
+    // Screen-space post effects
+    drawSpeedLines(time, clamp(late * 0.62 + boost * 0.72 + finishEase * 0.5, 0, 1), boost);
     drawVignette();
+    drawConfetti(view.finishTimer || 0, m);
+    drawFinishFlash(phase, view.finishTimer || 0);
   }
 
   return { render, resize };
