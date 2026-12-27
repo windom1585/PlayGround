@@ -214,6 +214,7 @@ const ui = {
   manualTrainingId: null,
   manualIntensityId: 'normal',
   helpOpen: false,
+  paddockHorseNum: 8,
 };
 
 // ---------------------------------------------------------------------------
@@ -1122,8 +1123,38 @@ function renderStable() {
 }
 
 // ---------------------------------------------------------------------------
-// Race day (paddock: field, odds, pace forecast)
+// Paddock
 // ---------------------------------------------------------------------------
+function paddockHorseSVG(horse) {
+  const meta = COAT_META[horse.coat] || COAT_META[0];
+  const body = esc(meta.color);
+  const legs = body;
+  const mane = horse.coat === 3 ? '#e4e5df' : (horse.coat === 5 ? '#eee9dc' : '#2f241f');
+  const silks = horse.silks ? silkSVG(horse.silks) : '';
+  return `<svg class="paddock-horse-svg" viewBox="0 0 330 190" role="img" aria-label="${esc(horse.name)}の横向き静止馬">
+    <ellipse cx="166" cy="170" rx="112" ry="12" fill="rgba(5,28,19,.22)"/>
+    <g class="horse-side-view">
+      <path d="M96 86 C112 54 172 44 220 66 C244 77 258 103 250 127 L230 133 C226 111 210 101 185 98 L112 112 Z" fill="${body}" stroke="#21170f" stroke-width="3"/>
+      <path d="M220 70 C244 54 270 59 278 77 C284 91 273 106 255 108 L238 105 C244 91 238 80 220 70 Z" fill="${body}" stroke="#21170f" stroke-width="3"/>
+      <path d="M218 68 C224 49 234 38 248 36 C258 35 267 42 268 50 C257 50 246 57 238 68 Z" fill="${mane}"/>
+      <path d="M267 49 L275 43 L274 56 Z" fill="${body}" stroke="#21170f" stroke-width="2"/>
+      <path d="M271 59 C263 65 256 67 248 66" fill="none" stroke="#21170f" stroke-width="3"/>
+      <path d="M113 108 C108 129 106 146 99 160 L116 160 C122 143 127 128 132 111 Z" fill="${legs}" stroke="#21170f" stroke-width="3"/>
+      <path d="M163 103 C158 125 158 145 153 160 L170 160 C174 142 178 124 182 103 Z" fill="${legs}" stroke="#21170f" stroke-width="3"/>
+      <path d="M220 119 C218 137 220 149 216 160 L232 160 C237 143 239 127 235 112 Z" fill="${legs}" stroke="#21170f" stroke-width="3"/>
+      <path d="M250 101 C255 122 258 143 257 160 L273 160 C274 139 271 119 263 98 Z" fill="${legs}" stroke="#21170f" stroke-width="3"/>
+      <path d="M98 87 C84 72 77 60 70 47 C84 52 94 64 108 79 Z" fill="${mane}" stroke="#21170f" stroke-width="2"/>
+      <path d="M100 90 C85 96 72 106 62 119 C79 116 91 108 105 98 Z" fill="${mane}" stroke="#21170f" stroke-width="2"/>
+      <path d="M248 58 C267 65 281 75 286 90" fill="none" stroke="#1d1b16" stroke-width="5"/>
+      <path d="M250 63 C252 75 249 83 244 91" fill="none" stroke="#d4bd62" stroke-width="3"/>
+      <circle cx="258" cy="53" r="2.5" fill="#111"/>
+      <path d="M135 59 C148 48 174 46 190 56 L184 91 C164 84 147 83 127 89 Z" fill="#f5f0dc" opacity=".92" stroke="#c7b978" stroke-width="2"/>
+      <text x="156" y="78" text-anchor="middle" font-size="27" font-family="serif" font-weight="800" fill="#18382d">${horse.num}</text>
+    </g>
+    <g class="paddock-silk-mark">${silks}</g>
+  </svg>`;
+}
+
 function renderRaceDay() {
   const route = stateRoute();
   const race = getRaceById(ui.selectedRaceId) || getRaceByWeek(state.week, route.id);
@@ -1138,121 +1169,113 @@ function renderRaceDay() {
   const playerIdx = field.findIndex((h) => h.isPlayer);
   const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
 
-  const rows = field.map((h, i) => {
-    const isPlayer = i === playerIdx;
+  if (!field.some((h) => h.num === ui.paddockHorseNum)) ui.paddockHorseNum = playerIdx >= 0 ? field[playerIdx].num : 8;
+  const activeIdx = field.findIndex((h) => h.num === ui.paddockHorseNum);
+  const active = field[activeIdx >= 0 ? activeIdx : playerIdx];
+  const activePop = odds.popByIndex[activeIdx >= 0 ? activeIdx : playerIdx];
+  const isActivePlayer = !!active?.isPlayer;
+  const activeComment = isActivePlayer ? formComment(state.energy, state.condition) : (active?.comment || '落ち着いた動きを見せている。');
+  const activeFormText = isActivePlayer
+    ? formInfo(state.energy, state.condition).label
+    : `近走 ${active?.form?.join('-') || 'データなし'}`;
+  const previous = isActivePlayer
+    ? (state.races.length ? `${state.races[state.races.length - 1].pos}着` : '初出走')
+    : (active?.form?.length ? `${active.form[0]}着` : '成績なし');
+  const previousDelta = isActivePlayer
+    ? (state.races.length ? '前走比 変化なし' : '前走比 —')
+    : '前走比 参考成績';
+  const activeWeight = isActivePlayer
+    ? (typeof state.horse.weight === 'number' ? state.horse.weight : (typeof state.horse.weightKg === 'number' ? state.horse.weightKg : 480))
+    : (480 + ((active?.num || 1) * 3) % 24);
+
+  const runnerButtons = field.map((h, i) => {
+    const isPlayer = !!h.isPlayer;
+    const selected = h.num === ui.paddockHorseNum;
     const pop = odds.popByIndex[i];
-    const formText = isPlayer
-      ? formInfo(state.energy, state.condition).label
-      : `近走 ${h.form.join('-')}`;
-    const comment = isPlayer ? formComment(state.energy, state.condition) : h.comment;
-    return `<div class="field-row${isPlayer ? ' is-player' : ''}">
-      <span class="num-badge">${h.num}</span>
-      <span class="fr-silk">${silkSVG(h.silks)}</span>
-      <div class="fr-main">
-        <div class="fr-name">${esc(h.name)}${isPlayer ? '<span class="you-tag">あなた</span>' : ''}${styleTag(h.style)}</div>
-        <div class="fr-sub"><span>${esc(h.jockey)}</span><span class="dot">・</span><span>${esc(h.profile)}</span><span class="dot">・</span><span class="form-mini">${esc(formText)}</span></div>
-        <div class="fr-comment">${esc(comment)}</div>
-      </div>
-      <div class="fr-odds${pop === 1 ? ' is-fav' : ''}">
-        <strong>${odds.winOdds[i].toFixed(1)}</strong>
-        <small>${pop}番人気</small>
-      </div>
-    </div>`;
+    return `<button type="button" class="paddock-runner${selected ? ' is-selected' : ''}${isPlayer ? ' is-my-horse' : ''}" data-action="paddock-select-horse" data-num="${h.num}" aria-label="${esc(h.name)}を表示">
+      <span class="pr-num">${h.num}</span>
+      <span class="pr-silk">${silkSVG(h.silks)}</span>
+      <span class="pr-name">${esc(h.name)}${isPlayer ? '<small>MY HORSE</small>' : ''}</span>
+      <span class="pr-pop">${pop}人気</span>
+    </button>`;
   }).join('');
 
-  const probs = pace.probs;
-  const pct = (v) => `${Math.max(0, Math.round(v * 100))}%`;
-  const paceBar = `<div class="pace-bar" aria-label="展開予想">
-    <span class="pace-seg high" style="width:${pct(probs.high)}"></span>
-    <span class="pace-seg average" style="width:${pct(probs.average)}"></span>
-    <span class="pace-seg slow" style="width:${pct(probs.slow)}"></span>
-  </div>`;
-
-  const fi = formInfo(state.energy, state.condition);
+  const activeFi = isActivePlayer ? formInfo(state.energy, state.condition) : { label: activeFormText, cls: 'form-mid' };
   const isFinal = race.id === route.finalId;
   const isQualifier = race.id === route.qualifierId;
   const note = isQualifier
     ? `<div class="rh-note">${ICON.trophy}<span>優勝すれば、${esc(route.finalName)}（GI・WEEK 18）への招待状が届きます。</span></div>`
     : isFinal
-      ? `<div class="rh-note">${ICON.invite}<span>招待制 ／ SPACE または PUSH 長押しで仕掛け、スタミナを管理して押し切れ。</span></div>`
+      ? `<div class="rh-note">${ICON.invite}<span>本馬場入場後は既存の発走画面へ進みます。</span></div>`
       : '';
 
   return `
-  <div class="screen screen--paper">
-    <div class="container">
-      <button type="button" class="back-link" data-action="back-stable">← 出走レース選択へ戻る</button>
-      <section class="race-hero grade-${race.gradeKey}">
-        <div class="rh-top">
-          ${gradeBadge(race)}
-          <span class="race-no">${esc(race.no)} ／ ${race.age}歳 ／ ${esc(GRADE_LABEL[race.gradeKey] || race.grade)}</span>
-          <span class="race-week">WEEK ${race.week} ・ RACE DAY</span>
+  <div class="screen screen--paddock">
+    <div class="paddock-shell">
+      <header class="paddock-topbar">
+        <button type="button" class="back-link paddock-back" data-action="back-stable">← 出走レースへ</button>
+        <div class="paddock-race-title">
+          <span>${esc(race.no)} / ${esc(GRADE_LABEL[race.gradeKey] || race.grade)}</span>
+          <strong>${esc(race.name)}</strong>
         </div>
-        <h2 class="rh-name">${esc(race.name)}</h2>
-        <p class="rh-en">${esc(race.nameEn)}</p>
-        <p class="rh-tag">${esc(race.tagline)}</p>
-        <p class="rh-desc">${esc(race.description)}</p>
-        <div class="rh-meta">
-          <span>距離<b>${raceSurface(race)} ${race.distance}m</b></span>
-          <span>年齢<b>${race.age}歳</b></span>
-          <span>コース<b>${esc(race.course)}</b></span>
-          <span>天候<b>${esc(race.weather)}・${esc(race.going)}</b></span>
-          <span>発走<b>${esc(race.postTime)}</b></span>
-          <span>1着賞金<b>${esc(formatMoney(firstPrize))}</b></span>
-          <span>出走<b>8頭</b></span>
-        </div>
-        ${note}
-      </section>
+        <div class="paddock-race-meta">${raceSurface(race)} ${race.distance}m　${esc(race.weather)}・${esc(race.going)}　発走 ${esc(race.postTime)}</div>
+      </header>
 
-      <div class="race-day-grid">
-        <section class="panel field-panel" aria-label="出馬表">
-          <div class="field-head">
-            <h2>出馬表</h2>
-            <span>単勝オッズ ／ 8頭立て</span>
+      <main class="paddock-main">
+        <section class="paddock-stage" aria-label="パドック馬場">
+          <div class="paddock-sky"></div>
+          <div class="paddock-grandstand"></div>
+          <div class="paddock-field">
+            <div class="paddock-rail rail-near"></div>
+            <div class="paddock-rail rail-far"></div>
+            ${paddockHorseSVG(active)}
           </div>
-          ${rows}
-          <p class="odds-note">※ オッズはゲーム内シミュレーションによる推定値です。展開と仕上がりで結果は変わります。</p>
+          <div class="paddock-nameplate">
+            ${isActivePlayer ? '<span class="my-horse-tag">MY HORSE</span>' : ''}
+            <span class="pn-num">${active.num}</span>
+            <strong>${esc(active.name)}</strong>
+            <span>${esc(active.style)} / ${esc(active.profile)}</span>
+          </div>
         </section>
 
-        <aside class="race-side">
-          <section class="panel horse-mini" aria-label="愛馬の状態">
-            <div class="hm-head">
-              <span class="silk-box">${silkSVG(activeSilks())}</span>
+        <aside class="paddock-info" aria-label="選択馬の状態">
+          <div class="paddock-card horse-card">
+            <div class="paddock-card-head">
               <div>
-                <div class="hm-name">${esc(state.horse.name)}</div>
-                <div class="hm-sub">${esc(state.horse.style)} ／ ${horseAgeLabel()} ／ 騎手 ${JOCKEY}</div>
+                <span class="paddock-kicker">選択馬</span>
+                <h2>${esc(active.name)}</h2>
               </div>
+              <div class="paddock-pop"><strong>${odds.winOdds[activeIdx >= 0 ? activeIdx : playerIdx].toFixed(1)}</strong><span>${activePop}番人気</span></div>
             </div>
-            <div class="hm-vitals">
-              <div class="vital${state.energy < 30 ? ' is-low' : ''}">
-                <div class="vital-head"><span>体力</span><b>${Math.round(state.energy)}<small>/100</small></b></div>
-                <div class="vital-bar"><i class="vital-fill energy" style="width:${clamp(state.energy, 0, 100)}%"></i></div>
-              </div>
-              <div class="vital">
-                <div class="vital-head"><span>気合</span><b>${Math.round(state.condition)}<small>/100</small></b></div>
-                <div class="vital-bar"><i class="vital-fill condition" style="width:${clamp(state.condition, 0, 100)}%"></i></div>
-              </div>
+            <div class="paddock-badges">
+              ${styleTag(active.style)}
+              ${isActivePlayer ? '<span class="my-horse-tag">MY HORSE</span>' : ''}
+              <span class="form-pill ${activeFi.cls}">${esc(activeFi.label)}</span>
             </div>
-            <div class="hm-comment"><span class="form-pill ${fi.cls}">${fi.label}</span> ${esc(formComment(state.energy, state.condition))}</div>
-          </section>
+            <dl class="paddock-specs">
+              <div><dt>馬番</dt><dd>${active.num}番</dd></div>
+              <div><dt>脚質</dt><dd>${esc(active.style)}</dd></div>
+              <div><dt>騎手</dt><dd>${esc(active.jockey)}</dd></div>
+              <div><dt>馬体重</dt><dd>${activeWeight}kg</dd></div>
+              <div><dt>前走比</dt><dd>${esc(previous)}</dd></div>
+            </dl>
+            ${isActivePlayer ? `<div class="paddock-vitals">
+              <div class="vital"><div class="vital-head"><span>調子</span><b>${Math.round(activeFi.form)}<small>/100</small></b></div><div class="vital-bar"><i class="vital-fill condition" style="width:${activeFi.form}%"></i></div></div>
+              <div class="vital"><div class="vital-head"><span>気合</span><b>${Math.round(state.condition)}<small>/100</small></b></div><div class="vital-bar"><i class="vital-fill condition" style="width:${clamp(state.condition,0,100)}%"></i></div></div>
+              <div class="vital"><div class="vital-head"><span>体力</span><b>${Math.round(state.energy)}<small>/100</small></b></div><div class="vital-bar"><i class="vital-fill energy" style="width:${clamp(state.energy,0,100)}%"></i></div></div>
+            </div>` : ''}
+            <div class="paddock-comment"><span>パドック寸評</span><p>${esc(activeComment)}</p></div>
+            <p class="paddock-last-run">${esc(previousDelta)}　${esc(activeFormText)}</p>
+          </div>
 
-          <section class="panel pace-panel" aria-label="展開予想">
-            <div class="pp-head"><h3>展開予想</h3><span>${esc(pace.label)}</span></div>
-            ${paceBar}
-            <div class="pace-legend">
-              <span><i style="background:#d9603f"></i>ハイ <b>${pct(probs.high)}</b></span>
-              <span><i style="background:#d9a441"></i>平均 <b>${pct(probs.average)}</b></span>
-              <span><i style="background:#2e7d6b"></i>スロー <b>${pct(probs.slow)}</b></span>
-            </div>
-            <p class="pace-hint">${esc(pace.hint)}</p>
-          </section>
+          <div class="paddock-runner-list" aria-label="出走馬一覧">${runnerButtons}</div>
 
-          <section class="panel race-cta">
-            <button type="button" class="btn btn-gold btn-lg" data-action="start-race">${isFinal ? `${esc(route.finalName)} 発走` : 'レース開始'} ${ICON.arrow}</button>
-            <button type="button" class="btn btn-outline" data-action="back-stable">出走を取りやめる</button>
-            <p class="cta-note">${isFinal ? '発走後、SPACEキーまたは画面のPUSHボタンを長押しして仕掛けます。早すぎる仕掛けはスタミナを大きく消耗します。' : 'レースは自動で進行します。速度切替とスキップが可能です。'}</p>
-          </section>
+          <button type="button" class="btn btn-gold btn-lg paddock-enter" data-action="enter-track">本馬場入場 / レース開始 ${ICON.arrow}</button>
         </aside>
-      </div>
+      </main>
+      ${note}
+    </div>
+  </div>
     </div>
   </div>`;
 }
@@ -2487,7 +2510,13 @@ function handleAction(action, el, e) {
       break;
     case 'select-race':
       ui.selectedRaceId = el.dataset.id;
+      ui.paddockHorseNum = 8;
       ui.screen = 'race';
+      sound.select();
+      render();
+      break;
+    case 'paddock-select-horse':
+      ui.paddockHorseNum = Number(el.dataset.num) || 8;
       sound.select();
       render();
       break;
@@ -2500,6 +2529,12 @@ function handleAction(action, el, e) {
       handleSkipWeek();
       break;
     case 'start-race':
+      if (prepareRace()) {
+        ui.screen = 'raceview';
+        render();
+      }
+      break;
+    case 'enter-track':
       if (prepareRace()) {
         ui.screen = 'raceview';
         render();
