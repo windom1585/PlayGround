@@ -2689,7 +2689,7 @@ function handleAutoTraining() {
   const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: ui.trainingMode === 'auto', facilities: ensurePersistent().facilities });
   ui.lastTraining = res;
   state.autoLog.push({ week, trainingId: res.trainingId, intensityId: res.intensityId, gains: res.gains });
-  sound.training();
+  if (res.trainingId === 'rest') sound.rest(); else sound.training();
   if (week >= CAREER_WEEKS) {
     state.finished = true;
     state.week = CAREER_WEEKS;
@@ -2718,7 +2718,7 @@ function handleSkipWeek() {
   const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: true, facilities: ensurePersistent().facilities });
   ui.lastTraining = res;
   state.autoLog.push({ week, trainingId: res.trainingId, intensityId: res.intensityId, gains: res.gains });
-  sound.training();
+  if (res.trainingId === 'rest') sound.rest(); else sound.training();
   saveState();
   render();
   toast(`WEEK ${week} は見送り。おまかせ調教で調整しました。`);
@@ -2796,6 +2796,7 @@ function handleAction(action, el, e) {
       p.funds -= cost;
       p.facilities[key] += 1;
       savePersistent();
+      sound.facilityUpgrade();
       openModal(facilitiesModalHTML(`${FACILITY_INFO[key].name}を Lv ${p.facilities[key]}（${facilityGrade(key, p.facilities[key])}）に強化しました。`));
       renderChrome();
       break;

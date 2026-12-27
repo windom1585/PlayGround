@@ -334,10 +334,48 @@ class SoundEngine {
     }
   }
 
+  playUiSequence(notes) {
+    if (!this.enabled) return;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const schedule = () => {
+      if (!this.enabled) return;
+      for (const note of notes) {
+        this.tone(note.freq, note.dur, note.type, note.vol, note.when);
+      }
+    };
+    if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
+      try {
+        ctx.resume().then(schedule).catch(() => {});
+      } catch { /* ignore */ }
+      return;
+    }
+    schedule();
+  }
+
   training() {
-    this.tone(440, 0.1, 'triangle', 0.1, 0);
-    this.tone(554, 0.1, 'triangle', 0.1, 0.09);
-    this.tone(659, 0.18, 'triangle', 0.11, 0.18);
+    this.playUiSequence([
+      { freq: 523.25, dur: 0.16, type: 'triangle', vol: 0.055, when: 0 },
+      { freq: 659.25, dur: 0.16, type: 'triangle', vol: 0.06, when: 0.085 },
+      { freq: 783.99, dur: 0.25, type: 'sine', vol: 0.065, when: 0.17 },
+    ]);
+  }
+
+  rest() {
+    this.playUiSequence([
+      { freq: 349.23, dur: 0.42, type: 'sine', vol: 0.06, when: 0 },
+      { freq: 440, dur: 0.46, type: 'sine', vol: 0.055, when: 0.03 },
+      { freq: 220, dur: 0.38, type: 'triangle', vol: 0.022, when: 0.03 },
+    ]);
+  }
+
+  facilityUpgrade() {
+    this.playUiSequence([
+      { freq: 523.25, dur: 0.18, type: 'triangle', vol: 0.055, when: 0 },
+      { freq: 659.25, dur: 0.18, type: 'triangle', vol: 0.06, when: 0.09 },
+      { freq: 783.99, dur: 0.2, type: 'triangle', vol: 0.062, when: 0.18 },
+      { freq: 1046.5, dur: 0.36, type: 'sine', vol: 0.065, when: 0.29 },
+    ]);
   }
 
   win() {
