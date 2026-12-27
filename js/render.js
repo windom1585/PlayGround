@@ -67,6 +67,16 @@ const PALETTES = {
     dust: 'rgba(255,220,170,.4)', haze: 'rgba(255,190,130,.2)', stars: true, floodlight: 0.7,
     crowd: ['#2f5fbf', '#f4f1e8', '#d3312b', '#e7b84b', '#1c1c1c', '#7cc4e8'],
   },
+  dubai: {
+    skyTop: '#0b122b', skyMid: '#3b2a52', skyBottom: '#d98a58', sun: '#ffd08a', sunGlow: 'rgba(255,186,110,.58)',
+    sunX: 0.2, sunY: 0.31, sunR: 0.105, cloud: 'rgba(255,176,128,.28)', cloudAlpha: 0.65,
+    hillFar: '#4a3b5c', hillNear: '#2c233c', infieldTop: '#6b5138', infieldBottom: '#47331f',
+    turfTop: '#3f7c55', turfMid: '#316446', turfBottom: '#204834', rail: '#f8ecd4',
+    grandstand: '#d9bb8e', grandstandDark: '#6f5539', roof: '#ecd3a6', tree: '#3e5a3a', treeLight: '#587545',
+    dirtTop: '#a27446', dirtBottom: '#6b492a', gate: '#2b2a3a', gateLight: '#45405c',
+    dust: 'rgba(255,212,152,.48)', haze: 'rgba(255,170,110,.2)', stars: true, floodlight: 1,
+    crowd: ['#ffd07a', '#f4f1e8', '#c8102e', '#00732f', '#7cc4e8', '#e7b84b'],
+  },
 };
 
 const COATS = [
@@ -101,7 +111,8 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
   const horses = sim.ctx.horses;
   const runners = sim.ctx.runners;
   const isArc = race.id === 'arc';
-  const isFinal = race.id === 'grand-prix';
+  const isDubai = race.id === 'dubai';
+  const isFinal = race.id === 'grand-prix' || race.id === 'sokyu-dirt';
   const isDirt = race.surface === 'ダート';
   let W = 0, H = 0, dpr = 1;
 
@@ -251,6 +262,56 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
       ctx.fillRect(ex - eh * 0.022, baseY - eh * 0.83, eh * 0.044, eh * 0.014);
       ctx.restore();
     }
+
+    if (isDubai) {
+      // Dubai skyline: Burj Khalifa spire and surrounding towers in the desert dusk
+      const bx = W * 0.77 - camera * 0.022;
+      const baseY = m.horizonY + H * 0.038;
+      const bh = H * 0.36;
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      ctx.fillStyle = '#221a34';
+      // Neighbouring towers
+      const towers = [
+        [-0.2, 0.34, 0.05], [-0.14, 0.5, 0.042], [-0.085, 0.38, 0.036],
+        [0.07, 0.46, 0.04], [0.13, 0.6, 0.045], [0.2, 0.36, 0.05], [0.27, 0.28, 0.04],
+      ];
+      for (const [ox, th, tw] of towers) {
+        const tx = bx + ox * bh;
+        const twp = tw * bh;
+        const top = baseY - th * bh;
+        ctx.fillRect(tx - twp / 2, top, twp, baseY - top);
+        ctx.fillRect(tx - twp * 0.18, top - bh * 0.05, twp * 0.36, bh * 0.05);
+      }
+      // Burj Khalifa silhouette
+      ctx.beginPath();
+      ctx.moveTo(bx - bh * 0.05, baseY);
+      ctx.lineTo(bx - bh * 0.042, baseY - bh * 0.2);
+      ctx.lineTo(bx - bh * 0.03, baseY - bh * 0.3);
+      ctx.lineTo(bx - bh * 0.022, baseY - bh * 0.48);
+      ctx.lineTo(bx - bh * 0.014, baseY - bh * 0.56);
+      ctx.lineTo(bx - bh * 0.009, baseY - bh * 0.72);
+      ctx.lineTo(bx - bh * 0.004, baseY - bh * 0.8);
+      ctx.lineTo(bx, baseY - bh);
+      ctx.lineTo(bx + bh * 0.004, baseY - bh * 0.8);
+      ctx.lineTo(bx + bh * 0.009, baseY - bh * 0.72);
+      ctx.lineTo(bx + bh * 0.014, baseY - bh * 0.56);
+      ctx.lineTo(bx + bh * 0.022, baseY - bh * 0.48);
+      ctx.lineTo(bx + bh * 0.03, baseY - bh * 0.3);
+      ctx.lineTo(bx + bh * 0.042, baseY - bh * 0.2);
+      ctx.lineTo(bx + bh * 0.05, baseY);
+      ctx.closePath();
+      ctx.fill();
+      // Warm lit windows on the skyline
+      ctx.fillStyle = 'rgba(255,214,140,.72)';
+      for (let i = 0; i < 26; i++) {
+        const wx = bx - bh * 0.24 + hash01(i * 5.7 + 1) * bh * 0.5;
+        const wy = baseY - bh * (0.06 + hash01(i * 3.3 + 4) * 0.42);
+        if (Math.abs(wx - bx) < bh * 0.03 && wy < baseY - bh * 0.2) continue;
+        ctx.fillRect(wx, wy, Math.max(1, bh * 0.006), Math.max(1.5, bh * 0.012));
+      }
+      ctx.restore();
+    }
   }
 
   function drawTree(x, y, size, color, light) {
@@ -268,6 +329,30 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.arc(x - size * 0.1, y - size * 0.72, size * 0.18, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
+  }
+
+  function drawPalm(x, y, size, color, light) {
+    const topX = x + size * 0.05;
+    const topY = y - size * 0.82;
+    ctx.strokeStyle = '#6b4f35';
+    ctx.lineWidth = Math.max(2, size * 0.075);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + size * 0.09, y - size * 0.44, topX, topY);
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI * 1.05 + (i / 7) * Math.PI * 1.1;
+      const len = size * (0.42 + (i % 2) * 0.08);
+      const ex = topX + Math.cos(a) * len;
+      const ey = topY + Math.sin(a) * len * 0.62 + size * 0.18;
+      ctx.strokeStyle = i % 2 ? color : light;
+      ctx.lineWidth = Math.max(1.6, size * 0.055);
+      ctx.beginPath();
+      ctx.moveTo(topX, topY);
+      ctx.quadraticCurveTo(topX + Math.cos(a) * len * 0.6, topY + Math.sin(a) * len * 0.25 - size * 0.08, ex, ey);
+      ctx.stroke();
+    }
   }
 
   function drawGrandstand(camera, m, time, tau, phase) {
@@ -348,7 +433,17 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.font = `700 ${Math.max(9, H * 0.022)}px "Barlow Condensed", "Zen Kaku Gothic New", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const venueSign = isArc ? 'LONGCHAMP' : isFinal ? 'SOKYU GRAND PRIX' : isDirt ? 'SOKYU DIRT COURSE' : 'SOKYU RACECOURSE';
+    const venueSign = isArc
+      ? 'LONGCHAMP'
+      : isDubai
+        ? 'MEYDAN'
+        : race.id === 'sokyu-dirt'
+          ? 'SOKYU DIRT GP'
+          : isFinal
+            ? 'SOKYU GRAND PRIX'
+            : isDirt
+              ? 'SOKYU DIRT COURSE'
+              : 'SOKYU RACECOURSE';
     ctx.fillText(venueSign, gx + gw * 0.5, topY + gh * 0.32);
 
     // French tricolour flags for the Arc
@@ -366,6 +461,26 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
         ctx.fillStyle = '#2f4fa8'; ctx.fillRect(fx, fy - H * 0.075, fw, fh);
         ctx.fillStyle = '#f6f2e8'; ctx.fillRect(fx + fw, fy - H * 0.075, fw, fh);
         ctx.fillStyle = '#d3312b'; ctx.fillRect(fx + fw * 2, fy - H * 0.075, fw, fh);
+      }
+    }
+
+    // UAE flags for the Dubai World Cup
+    if (isDubai) {
+      for (let i = 0; i < 5; i++) {
+        const fx = gx + 150 + i * 300;
+        const fy = topY - H * 0.02;
+        ctx.strokeStyle = '#f4efe2';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(fx, fy);
+        ctx.lineTo(fx, fy - H * 0.075);
+        ctx.stroke();
+        const fw = H * 0.04, fh = H * 0.027;
+        const top = fy - H * 0.075;
+        ctx.fillStyle = '#00732f'; ctx.fillRect(fx, top, fw, fh / 3);
+        ctx.fillStyle = '#f6f2e8'; ctx.fillRect(fx, top + fh / 3, fw, fh / 3);
+        ctx.fillStyle = '#151515'; ctx.fillRect(fx, top + (fh * 2) / 3, fw, fh / 3);
+        ctx.fillStyle = '#c8102e'; ctx.fillRect(fx, top, fw * 0.28, fh);
       }
     }
   }
@@ -411,13 +526,14 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.fillStyle = g;
     ctx.fillRect(0, m.horizonY - 2, W, m.trackTop - m.horizonY + 4);
 
-    // Trees
+    // Trees (palm trees on the desert Dubai infield)
     const treePositions = [120, 430, 760, 1080, 1320, 3050, 3320, 3600];
     for (let i = 0; i < treePositions.length; i++) {
       const x = treePositions[i] - camera * 0.9;
       if (x < -120 || x > W + 120) continue;
       const size = H * (0.085 + (i % 3) * 0.018);
-      drawTree(x, m.trackTop - H * 0.035, size, pal.tree, pal.treeLight);
+      if (isDubai) drawPalm(x, m.trackTop - H * 0.035, size * 1.15, pal.tree, pal.treeLight);
+      else drawTree(x, m.trackTop - H * 0.035, size, pal.tree, pal.treeLight);
     }
 
     drawGrandstand(camera, m, time, tau, phase);
@@ -426,12 +542,16 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     // Ad boards along the rail
     const labels = isArc
       ? ['ARC DE TRIOMPHE', 'LONGCHAMP', 'FRANCE', 'PRIX']
-      : isDirt
-        ? ['蒼穹ダート', 'SOKYU DIRT', 'GRAND PRIX', 'SAND', 'DIRT RACING']
-        : ['蒼穹杯', 'SKY TURF', 'GRAND PRIX', 'TURF', 'SOKYU'];
+      : isDubai
+        ? ['ドバイワールドカップ', 'DUBAI WORLD CUP', 'MEYDAN', 'DUBAI RACING CLUB', 'UAE']
+        : isDirt
+          ? ['蒼穹ダート', 'SOKYU DIRT', 'GRAND PRIX', 'SAND', 'DIRT RACING']
+          : ['蒼穹杯', 'SKY TURF', 'GRAND PRIX', 'TURF', 'SOKYU'];
     const boardColors = isArc
       ? [['#1f3a7a', '#f6f2e8'], ['#f6f2e8', '#1f3a7a'], ['#b3202a', '#f6f2e8'], ['#1c2b4a', '#e7b84b']]
-      : [['#123c2f', '#f4efe2'], ['#f4efe2', '#123c2f'], ['#b3202a', '#f4efe2'], ['#1b2a5c', '#e7b84b'], ['#123c2f', '#e7b84b']];
+      : isDubai
+        ? [['#c8102e', '#fff8e6'], ['#00732f', '#fff8e6'], ['#161616', '#e7b84b'], ['#f6f2e8', '#1c1c1c'], ['#8a5a20', '#fff6dd']]
+        : [['#123c2f', '#f4efe2'], ['#f4efe2', '#123c2f'], ['#b3202a', '#f4efe2'], ['#1b2a5c', '#e7b84b'], ['#123c2f', '#e7b84b']];
     const boardH = Math.max(14, H * 0.038);
     const boardY = m.trackTop - boardH - H * 0.012;
     for (let i = 0; i < 11; i++) {
@@ -566,7 +686,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.lineTo(W, m.trackBottom + H * 0.008);
     ctx.stroke();
     // Foreground hedge silhouette
-    ctx.fillStyle = 'rgba(10,28,22,.82)';
+    ctx.fillStyle = isDirt ? 'rgba(28,16,8,.84)' : 'rgba(10,28,22,.82)';
     ctx.fillRect(0, H * 0.985, W, H * 0.015);
   }
 

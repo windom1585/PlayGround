@@ -1,5 +1,6 @@
 // 蒼穹のターフ — pure career logic
-// Breeding, automatic training, race rewards and the interactive Arc de Triomphe model.
+// Breeding, automatic training, race rewards and the interactive overseas final model
+// (used for both the Arc de Triomphe and the Dubai World Cup).
 // No DOM access in this module, so it can be exercised from Node for balance checks.
 
 import {
@@ -58,8 +59,10 @@ export function breedFoal(sire, dam, seed) {
 // ---------------------------------------------------------------------------
 export function getAvailableRaces(state, week) {
   if (!state || week < 1 || week > CAREER_WEEKS) return [];
-  return getRacesByWeek(week).filter((race) => {
-    if (race.id === 'arc') return !!state.arcInvited;
+  const surface = state.route === 'ダート' ? 'ダート' : '芝';
+  const invited = !!(state.finalInvited ?? state.arcInvited);
+  return getRacesByWeek(week, surface).filter((race) => {
+    if (race.invitationOnly) return invited;
     return true;
   });
 }
@@ -126,7 +129,7 @@ const AUTO_REASONS = {
 
 function bestTrainingFor(state, intensityId) {
   const upcoming = getUpcomingRace(state);
-  const dist = upcoming ? upcoming.distance : 2400;
+  const dist = upcoming ? upcoming.distance : (state.route === 'ダート' ? 2000 : 2400);
   const weights = statWeightsFor(dist, state.horse.style);
   const inten = getIntensityById(intensityId);
   let best = null;
@@ -278,7 +281,7 @@ export function applyTraining(state, week, trainingId, intensityId, opts = {}) {
 // ---------------------------------------------------------------------------
 // Race rewards (money, experience, fatigue)
 // ---------------------------------------------------------------------------
-const RACE_XP_BASE = { maiden: 4, one: 5, two: 6, g2: 7, g1: 9, arc: 10 };
+const RACE_XP_BASE = { maiden: 4, one: 5, two: 6, g2: 7, g1: 9, arc: 10, dubai: 10 };
 
 /** Apply prize money, stat experience and fatigue after a race. */
 export function grantRaceRewards(state, race, pos) {
@@ -318,7 +321,7 @@ export function grantRaceRewards(state, race, pos) {
 }
 
 // ---------------------------------------------------------------------------
-// Interactive Arc de Triomphe model
+// Interactive overseas final model (Arc de Triomphe / Dubai World Cup)
 // ---------------------------------------------------------------------------
 // Calibrated so that:
 //  - holding PUSH from the start drains stamina early and loses almost always,
