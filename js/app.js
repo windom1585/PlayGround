@@ -1270,6 +1270,7 @@ function prepareRace() {
     speed: 2,
     finishTimer: 0,
     finishDelay: 0,
+    postAnchors: null,
     finalized: false,
     lastCallIdx: -1,
     lastCallKey: null,
@@ -1317,6 +1318,7 @@ function startRaceView() {
   run.tau = 0;
   run.finishTimer = 0;
   run.finishDelay = 0;
+  run.postAnchors = null;
   run.finalized = false;
   run.lastCallIdx = -1;
   run.lastCallKey = null;
@@ -1484,8 +1486,10 @@ function renderRaceFrame(run, dt) {
     exhausted: !!(run.live && run.live.exhausted),
   };
   if (run.live) {
+    ensurePostAnchors(run);
     view.progressOf = (i, tau) => (i === run.playerIdx ? run.live.progress : progressAt(run.sim, i, tau));
     view.finishOf = (i) => (i === run.playerIdx ? (run.live.finished ? run.live.finishTau : Infinity) : run.sim.finish[i]);
+    view.postAnchors = run.postAnchors;
   }
   run.renderer.render(view);
 }
@@ -1520,7 +1524,53 @@ function computeRaceResult(run) {
   return { order, times, last3f, margins, photoFinish, pos, rows, playerIdx: run.playerIdx };
 }
 
+// Snapshot the field the moment the first runner (player or rival) reaches the
+// line. The live player's progress is only available for the current frame, so
+// latch it once and reuse it for the shared post-finish run-out and gap board.
+function ensurePostAnchors(run) {
+  if (!run.live || run.postAnchors) return;
+  let firstTau = run.live.finished ? run.live.finishTau : Infinity;
+  for (let i = 0; i < run.sim.finish.length; i++) {
+    if (i !== run.playerIdx) firstTau = Math.min(firstTau, run.sim.finish[i]);
+  }
+  if (!Number.isFinite(firstTau) || run.tau < firstTau) return;
+  run.postAnchors = Array.from({ length: run.sim.paths.length }, (_, i) =>
+    (i === run.playerIdx ? Math.min(1, run.live.progress) : progressAt(run.sim, i, firstTau)));
+}
+
+function anchoredOrderAndGaps(sim, anchors, finishOf) {
+  const n = anchors.length;
+  const order = Array.from({ length: n }, (_, i) => i);
+  order.sort((a, b) => {
+    const d = anchors[b] - anchors[a];
+    return Math.abs(d) > 1e-9 ? d : finishOf(a) - finishOf(b);
+  });
+  const gaps = new Map();
+  const lp = anchors[order[0]];
+  for (const idx of order) {
+    gaps.set(idx, Math.max(0, ((lp - anchors[idx]) * sim.ctx.distance) / 2.4));
+  }
+  return { order, gaps };
+}
+
+function simOrderAndGaps(run) {
+  const sim = run.sim;
+  let firstFinTau = Infinity;
+  for (const f of sim.finish) if (f < firstFinTau) firstFinTau = f;
+  if (run.tau < firstFinTau) {
+    const order = orderAtTau(sim, run.tau);
+    return { order, gaps: gapAtTau(sim, run.tau, order) };
+  }
+  const anchors = Array.from({ length: sim.paths.length }, (_, i) => progressAt(sim, i, firstFinTau));
+  return anchoredOrderAndGaps(sim, anchors, (i) => sim.finish[i]);
+}
+
 function arcOrderAndGaps(run) {
+  ensurePostAnchors(run);
+  if (run.postAnchors) {
+    return anchoredOrderAndGaps(run.sim, run.postAnchors, (i) =>
+      (i === run.playerIdx ? run.live.finishTau : run.sim.finish[i]));
+  }
   const n = run.sim.paths.length;
   const prog = new Array(n);
   for (let i = 0; i < n; i++) {
@@ -1568,8 +1618,7 @@ function updateRaceHud(run, dt) {
   } else if (run.live) {
     ({ order, gaps } = arcOrderAndGaps(run));
   } else {
-    order = orderAtTau(run.sim, run.tau);
-    gaps = gapAtTau(run.sim, run.tau, order);
+    ({ order, gaps } = simOrderAndGaps(run));
   }
 
   const pos = finished ? run.result.pos : order.indexOf(run.playerIdx) + 1;

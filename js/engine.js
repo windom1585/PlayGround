@@ -395,7 +395,23 @@ export function simulateRaceDetailed(ctx, seed) {
 
 export function progressAt(sim, horseIndex, tau) {
   const path = sim.paths[horseIndex];
+  const fin = sim.finish ? sim.finish[horseIndex] : Infinity;
+  // Stop exactly on the recorded finish time instead of letting the last
+  // sampled step smear the run to the line and compress gaps near the wire.
+  if (Number.isFinite(fin) && tau >= fin) return 1;
   const x = clamp(tau * sim.steps, 0, path.length - 1);
+  if (Number.isFinite(fin)) {
+    const xf = fin * sim.steps;
+    const s0 = Math.floor(xf);
+    if (x >= s0 && s0 >= 0 && s0 < path.length - 1 && path[s0 + 1] >= 1 - 1e-7) {
+      const span = xf - s0;
+      if (span > 1e-9) {
+        const frac = clamp((x - s0) / span, 0, 1);
+        const prev = path[s0];
+        return prev + (1 - prev) * frac;
+      }
+    }
+  }
   const i = Math.floor(x);
   const f = x - i;
   const a = path[i];
