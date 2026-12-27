@@ -1117,10 +1117,14 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     }
     ctx.globalAlpha = 1;
 
-    // Neck — strong gallop rhythm, lowered and extended in the final 400 m
-    const neckRhythm = Math.sin(p) * (finalDrive ? 5.1 : 3.3);
-    const neckLift = finalDrive ? -16.5 : Math.sin(p * 0.5) * 2.4;
-    const neckReach = finalDrive ? 24 : Math.sin(p * 0.5) * 3.6;
+    // Neck — rotate the neck and head around the shoulder during galloping
+    const neckRhythm = Math.sin(p) * (finalDrive ? 1.7 : 1.1);
+    const neckLift = finalDrive ? -5.5 : 0;
+    const neckReach = finalDrive ? 8 : Math.sin(p * 0.5) * 1.2;
+    ctx.save();
+    ctx.translate(34, -84 + bob);
+    ctx.rotate(-neckRhythm * 0.006 - (finalDrive ? 0.22 : 0));
+    ctx.translate(-34, 84 - bob);
     ctx.fillStyle = coat.body;
     ctx.beginPath();
     ctx.moveTo(34 + neckReach * 0.15, -84 + bob);
@@ -1133,7 +1137,12 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.bezierCurveTo(75 + neckReach * 0.45, -99 + bob, 67, -83 + bob, 56, -68 + bob);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
     // Neck underside shade
+    ctx.save();
+    ctx.translate(34, -84 + bob);
+    ctx.rotate(-neckRhythm * 0.006 - (finalDrive ? 0.22 : 0));
+    ctx.translate(-34, 84 - bob);
     ctx.fillStyle = coat.dark;
     ctx.globalAlpha = 0.34;
     ctx.beginPath();
@@ -1143,12 +1152,13 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.bezierCurveTo(67, -94 + bob, 59, -82 + bob, 50, -70 + bob);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
     ctx.globalAlpha = 1;
 
-    // Thoroughbred head, drawn in a side profile with a long forward muzzle
+    // Thoroughbred head, fixed-size and fixed-shape throughout the race
     ctx.save();
-    ctx.translate(82 + neckReach + neckRhythm * 0.75, -116 + bob + neckLift * 0.75);
-    ctx.rotate(-0.18 - neckRhythm * 0.018 - (finalDrive ? 0.12 : 0));
+    ctx.translate(82, -116 + bob);
+    ctx.rotate(-0.18 - neckRhythm * 0.008 - (finalDrive ? 0.22 : 0));
     ctx.fillStyle = coat.body;
     ctx.beginPath();
     ctx.moveTo(-20, -6);
