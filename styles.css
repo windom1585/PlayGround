@@ -1649,7 +1649,8 @@ em { font-style: normal; }
 .jc-head { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .jc-label { font-size: 10.5px; font-weight: 800; letter-spacing: .1em; color: var(--gold-2); }
 .jc-name { font-size: 10.5px; color: rgba(244, 239, 226, .68); letter-spacing: .04em; }
-.jc-text { position: relative; margin: 5px 0 0; font-size: 12.5px; line-height: 1.75; color: #f8f2e5; }
+.jc-tag { position: relative; margin: 5px 0 0; font-size: 10px; font-weight: 700; letter-spacing: .04em; color: rgba(231, 184, 75, .9); line-height: 1.45; }
+.jc-text { position: relative; margin: 3px 0 0; font-size: 12.5px; line-height: 1.75; color: #f8f2e5; }
 .result-prize { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .rp-cell { min-width: 0; padding: 10px 11px; border-radius: 11px; border: 1px solid transparent; line-height: 1.25; }
 .rp-cell.is-earned { background: linear-gradient(135deg, rgba(231, 184, 75, .3), rgba(255, 246, 220, .72)); border-color: rgba(186, 132, 43, .36); }
