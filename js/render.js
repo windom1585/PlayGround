@@ -6,6 +6,13 @@ import { shade } from './silk.js';
 
 const TRACK_LEN = 2600;
 
+// Race-view horizontal camera. The leader sits near the right edge and the
+// trailing horse near the left edge so the field stretches across the stage.
+const LEADER_SCREEN = 0.82;
+const FIELD_SPAN = 0.68;
+const MIN_VIEW_LENS = 6;
+const STYLE_ORDER = { '逃げ': 0, '先行': 1, '差し': 2, '追込': 3 };
+
 const PALETTES = {
   morning: {
     skyTop: '#6fb2e4', skyMid: '#bfe0f1', skyBottom: '#f7e7c8', sun: '#fff4c9', sunGlow: 'rgba(255,244,201,.55)',
@@ -110,11 +117,23 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
   const n = sim.paths.length;
   const horses = sim.ctx.horses;
   const runners = sim.ctx.runners;
+  // Put front-runners on the inside rail and closers on the outside lanes so
+  // late runs visibly sweep past on the outside.
+  const laneOrder = Array.from({ length: n }, (_, i) => i).sort((a, b) => {
+    const sa = STYLE_ORDER[horses[a].style] ?? 1;
+    const sb = STYLE_ORDER[horses[b].style] ?? 1;
+    return sa - sb || horses[a].num - horses[b].num;
+  });
+  const horseAtLane = new Array(n);
+  laneOrder.forEach((idx, lane) => {
+    horseAtLane[lane] = idx;
+  });
   const isArc = race.id === 'arc';
   const isDubai = race.id === 'dubai';
   const isFinal = race.id === 'grand-prix' || race.id === 'sokyu-dirt';
   const isDirt = race.surface === 'ダート';
   let W = 0, H = 0, dpr = 1;
+  let frozenViewLens = MIN_VIEW_LENS;
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -774,8 +793,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.fillRect(0, H * 0.985, W, H * 0.015);
   }
 
-  function drawFinishPost(camera, m, tau, time) {
-    const fx = TRACK_LEN - camera;
+  function drawFinishPost(fx, m, tau, time) {
     if (fx < -120 || fx > W + 120) return;
     const lineW = Math.max(10, W * 0.012);
     if (tau > 0.86) {
@@ -826,8 +844,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.fillText('FINISH', fx, by + bh * 0.54);
   }
 
-  function drawGateBack(camera, m) {
-    const gx = -camera;
+  function drawGateBack(gx, m) {
     if (gx < -160 || gx > W + 160) return;
     const topY = m.laneTop - H * 0.085;
     const bottomY = m.laneBottom + H * 0.035;
@@ -855,8 +872,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.fillText('START', gx, topY - H * 0.018);
   }
 
-  function drawGateFront(camera, m, phase, elapsed) {
-    const gx = -camera;
+  function drawGateFront(gx, m, phase, elapsed) {
     if (gx < -160 || gx > W + 160) return;
     if (phase !== 'countdown' && !(phase === 'running' && elapsed < 0.55)) return;
     const open = phase === 'countdown' ? 0 : clamp(elapsed / 0.45, 0, 1);
@@ -889,7 +905,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
       ctx.font = `800 ${Math.max(10, 24 * s)}px "Barlow Condensed", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(horses[lane].num), 0, -doorH * 0.5);
+      ctx.fillText(String(horses[horseAtLane[lane]].num), 0, -doorH * 0.5);
       ctx.restore();
     }
   }
@@ -1430,26 +1446,57 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
       0, 1.4,
     );
 
-    // Compute horse world positions
+    // Compute horse positions in lengths. The horizontal scale is much wider
+    // than the old world camera: the field fills the stage from the leader on
+    // the right (about 82%) to the trailer on the left (about 14%).
+    const fieldLength = race.distance / 2.4;
     const positions = [];
-    let maxWorldX = 0;
+    let maxP = 0;
+    let minP = 1;
     for (let i = 0; i < n; i++) {
       const p = view.progressOf ? view.progressOf(i, tau) : progressAt(sim, i, tau);
       const fin = view.finishOf ? view.finishOf(i) : sim.finish[i];
-      let extra = 0;
-      if (tau > fin) {
-        const dt = tau - fin;
-        extra = Math.min(210, dt * 2300);
-      }
-      const worldX = p * TRACK_LEN + extra;
-      positions.push({ worldX, p, extra });
-      if (worldX > maxWorldX) maxWorldX = worldX;
+      positions.push({ p, fin, dLen: p * fieldLength, extra: 0, screenX: 0 });
+      if (p > maxP) maxP = p;
+      if (p < minP) minP = p;
     }
-    const camera = clamp(maxWorldX - W * 0.38, -W * 0.12, TRACK_LEN - W * 0.72);
+    const spreadLen = Math.max(0, (maxP - minP) * fieldLength);
+    if (phase === 'running' && spreadLen > 0.5) {
+      frozenViewLens = Math.max(MIN_VIEW_LENS, spreadLen);
+    }
+    const viewLens = phase === 'finished'
+      ? Math.max(MIN_VIEW_LENS, frozenViewLens)
+      : Math.max(MIN_VIEW_LENS, spreadLen);
+    const pxPerLen = (W * FIELD_SPAN) / viewLens;
+    const maxRunoutLen = Math.min(1.8, (W * 0.105) / Math.max(1, pxPerLen));
+    let maxDLen = 0;
+    for (const pos of positions) {
+      if (tau > pos.fin) {
+        pos.extra = Math.min(maxRunoutLen, (tau - pos.fin) * 26);
+      }
+      pos.dLen = pos.p * fieldLength + pos.extra;
+      if (pos.dLen > maxDLen) maxDLen = pos.dLen;
+    }
+    // The camera tracks the leader up to the finish line, then holds there
+    // while finishers pull away to the right.
+    const cameraD = Math.min(maxDLen, fieldLength);
+    const envProgress = clamp(cameraD / Math.max(1, fieldLength), 0, 1);
+    // Scenery keeps the original track traversal speed; only the runners are
+    // spread across the wider horizontal scale.
+    const camera = clamp(envProgress * TRACK_LEN, -W * 0.12, TRACK_LEN - W * 0.72);
+    const launch = phase === 'countdown' ? 0 : smooth(0, 0.11, view.tau || 0);
+    // Once the race is over, pan the finish line left a little so the field
+    // has room to run out on the right instead of clipping at the frame edge.
+    const finishSlide = phase === 'finished' ? smooth(0, 0.45, view.finishTimer || 0) : 0;
+    const leaderScreenX = W * lerp(lerp(0.16, LEADER_SCREEN, launch), 0.72, finishSlide);
+    for (const pos of positions) {
+      pos.screenX = leaderScreenX + (pos.dLen - cameraD) * pxPerLen;
+    }
+    const finishX = leaderScreenX + (fieldLength - cameraD) * pxPerLen;
+    const gateX = leaderScreenX - cameraD * pxPerLen;
 
     // Cinematic zoom, boost zoom and impact shake
-    const leaderScreenX = clamp(maxWorldX - camera, W * 0.2, W * 0.7);
-    const focusX = leaderScreenX;
+    const focusX = clamp(leaderScreenX, W * 0.12, W * 0.86);
     const focusY = lerp(m.laneTop, m.laneBottom, 0.5);
     let zoom = 1 + late * 0.05 + boost * 0.05 + finishEase * 0.05;
     if (phase === 'countdown') zoom = 1;
@@ -1470,23 +1517,18 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     drawHills(camera, m);
     drawInfield(camera, m, time, tau, phase, excitement);
     drawTrack(camera, m);
-    drawFinishPost(camera, m, tau, time);
-    drawGateBack(camera, m);
+    drawFinishPost(finishX, m, tau, time);
+    drawGateBack(gateX, m);
 
-    // Horses, top lane to bottom lane
-    const laneOrder = Array.from({ length: n }, (_, i) => i).sort((a, b) => {
-      const la = horses[a].num - 1;
-      const lb = horses[b].num - 1;
-      return la - lb;
-    });
-    for (const i of laneOrder) {
+    // Horses, inside rail to outside lane
+    for (const lane of laneOrder) {
+      const i = horseAtLane[lane];
       const horse = horses[i];
-      const lane = horse.num - 1;
       const y = laneY(lane, m);
       const s = horseScale(lane, m);
       const stagger = (lane % 2) * 8 * m.baseScale;
-      const x = positions[i].worldX - camera + stagger;
-      if (x < -200 || x > W + 200) continue;
+      const x = positions[i].screenX + stagger;
+      if (x < -240 || x > W + 240) continue;
       const gallopPhase = view.gallopTime * Math.PI * 2 * 3.1 + lane * 1.17;
       const running = phase === 'running' || phase === 'finished';
       const isPlayer = i === playerIdx;
@@ -1499,7 +1541,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
       });
     }
 
-    drawGateFront(camera, m, phase, view.elapsed || 0);
+    drawGateFront(gateX, m, phase, view.elapsed || 0);
     drawForeground(camera, m, time, excitement);
     ctx.restore();
 

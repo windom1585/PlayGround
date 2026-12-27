@@ -11,10 +11,10 @@ export const STYLES = ['逃げ', '先行', '差し', '追込'];
 // the horse is helped by a slow pace or hurt by a fast one late.
 // `frontness` drives how much the horse follows the field pace early.
 export const STYLE_INFO = {
-  '逃げ': { key: 'nige', label: '逃げ', early: 0.0120, mid: 0.0036, late: -0.0050, kickMul: 0.80, drain: 1.06, paceSens: 1.3, frontness: 1.0, goTau: 0.585, color: '#e0603f' },
-  '先行': { key: 'senko', label: '先行', early: 0.0036, mid: 0.0031, late: -0.0008, kickMul: 0.95, drain: 1.04, paceSens: 0.4, frontness: 0.62, goTau: 0.61, color: '#d9a441' },
-  '差し': { key: 'sashi', label: '差し', early: -0.0024, mid: 0.0004, late: 0.0032, kickMul: 1.14, drain: 0.92, paceSens: -0.6, frontness: 0.16, goTau: 0.645, color: '#3d8f7a' },
-  '追込': { key: 'oikomi', label: '追込', early: -0.0065, mid: -0.0024, late: 0.0062, kickMul: 1.34, drain: 0.82, paceSens: -1.1, frontness: 0.0, goTau: 0.675, color: '#4d6fb0' },
+  '逃げ': { key: 'nige', label: '逃げ', early: 0.0115, mid: 0.0028, late: -0.0082, kickMul: 0.76, drain: 1.06, paceSens: 1.3, frontness: 1.0, goTau: 0.585, color: '#e0603f' },
+  '先行': { key: 'senko', label: '先行', early: 0.0032, mid: 0.0026, late: -0.0018, kickMul: 0.93, drain: 1.04, paceSens: 0.4, frontness: 0.62, goTau: 0.615, color: '#d9a441' },
+  '差し': { key: 'sashi', label: '差し', early: -0.0020, mid: 0.0004, late: 0.0066, kickMul: 1.21, drain: 0.92, paceSens: -0.6, frontness: 0.16, goTau: 0.64, color: '#3d8f7a' },
+  '追込': { key: 'oikomi', label: '追込', early: -0.0050, mid: -0.0014, late: 0.0108, kickMul: 1.41, drain: 0.82, paceSens: -1.1, frontness: 0.0, goTau: 0.665, color: '#4d6fb0' },
 };
 
 const ABILITY_COEF = 0.00095;
