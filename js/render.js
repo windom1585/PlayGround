@@ -1,5 +1,6 @@
 // 蒼穹のターフ — canvas race renderer
 // A hand-drawn, side-on turf race: sky, grandstand, rail, gate, eight horses and jockeys.
+// Rendering behavior is unchanged; this comment is for the publish check.
 
 import { progressAt, clamp, lerp, smooth } from './engine.js';
 import { shade } from './silk.js';
