@@ -131,6 +131,10 @@ function isFinalRace(race) {
   return !!race && (race.interactive || race.id === 'arc' || race.id === 'dubai');
 }
 
+function isG1Race(race) {
+  return !!race && ['g1', 'arc', 'dubai'].includes(String(race.gradeKey || '').toLowerCase());
+}
+
 function stateRoute() {
   return getRouteInfo(state?.route || '芝');
 }
@@ -1781,10 +1785,11 @@ function startRaceView() {
   run.holdingPointer = false;
   run.hoofTimer = 0.24;
   run.wasBoosting = false;
-  run.fanfareTimer = 2.92;
+  const g1Race = isG1Race(run.race);
+  run.fanfareTimer = g1Race ? 4.15 : 2.92;
   sound.startCrowd();
   sound.setCrowd(0.18);
-  sound.postFanfare();
+  sound.postFanfare(g1Race);
 
   const countEl = document.getElementById('rv-countdown');
   if (countEl) {
@@ -2326,6 +2331,69 @@ function finishRace(run) {
 // ---------------------------------------------------------------------------
 // Result screen
 // ---------------------------------------------------------------------------
+function jockeyLossComment(res) {
+  const pos = res.pos;
+  const stats = state?.stats || {};
+  const weakest = STAT_META
+    .map((m) => ({ key: m.key, value: Number(stats[m.key]) || 0 }))
+    .sort((a, b) => a.value - b.value)[0] || { key: 'kick', value: 0 };
+  const seed = Math.abs(hashString(`${res.raceId || res.race?.id || ''}:${pos}:${state?.seed || 0}`));
+  const pick = (list) => list[seed % list.length];
+
+  if (pos === 2 || pos === 3) {
+    if (res.photoFinish && pos === 2) return '写真判定まで持ち込んだ接戦でした。馬はよく伸びてくれています。';
+    return pick([
+      'あと一歩でした！馬はよく伸びてくれています。',
+      'ゴール前で差されましたが、勝てる力はある馬です。',
+      '勝ち馬との差はわずか。次はこの悔しさを力に変えましょう。',
+    ]);
+  }
+  if (pos >= 6) {
+    return pick([
+      '今日は流れに乗り切れませんでした。しっかり休ませて立て直しましょう。',
+      '道中でリズムを崩してしまいました。立て直して次へ向かいます。',
+      '厳しい結果でしたが、収穫もあったレースです。休ませて調整しましょう。',
+    ]);
+  }
+
+  const exhausted = !!(res.final && res.final.exhausted);
+  const stamina = Number(stats.stamina) || 0;
+  if (exhausted || stamina <= 55) {
+    return pick([
+      '直線で少し脚色が鈍りましたね。スタミナをつければ次は押し切れます。',
+      '最後の坂で脚が止まりました。スタミナ強化が次の課題です。',
+    ]);
+  }
+  if (weakest.key === 'stamina') {
+    return pick([
+      '直線で少し脚色が鈍りましたね。スタミナをつければ次は押し切れます。',
+      '息が続かず最後は脚が上がりました。スタミナ強化が次の鍵です。',
+    ]);
+  }
+  if (weakest.key === 'kick' || weakest.key === 'speed') {
+    return pick([
+      '道中は良い手応えでしたが、最後の切れ味で一歩及びませんでした。',
+      'スピード負けしましたが、位置取りは悪くありません。次は差し切れます。',
+    ]);
+  }
+  if (weakest.key === 'start') {
+    return pick([
+      'スタートで後手を踏みました。ゲート練習を重ねて次は先手を取りましょう。',
+      '発馬がひと息でした。流れに乗れればもっとやれる馬です。',
+    ]);
+  }
+  if (weakest.key === 'grit') {
+    return pick([
+      '直線の叩き合いで競り負けました。根性を磨けば次は粘り切れます。',
+      '最後の競り合いで一歩譲りました。気持ちの強さが次の鍵です。',
+    ]);
+  }
+  return pick([
+    '惜しい競馬でした。今日の経験を次走につなげましょう。',
+    'あと少しの粘りが足りませんでした。立て直して次へ向かいます。',
+  ]);
+}
+
 function renderResult() {
   const res = ui.result;
   if (!res) { ui.screen = 'stable'; return renderStable(); }
@@ -2398,6 +2466,7 @@ function renderResult() {
     actions = `<button type="button" class="btn btn-gold btn-lg" data-action="go-stable">次週へ進む ${ICON.arrow}</button>`;
   }
 
+  const jockeyComment = isWin ? '' : jockeyLossComment(res);
   const live = res.final || res.arc;
   const arcExtra = live ? `
     <div class="pc-stat-grid" style="margin-top:8px">
@@ -2462,6 +2531,11 @@ function renderResult() {
             ${arcExtra}
             <div class="gain-chips">${gainChips || '<span class="gain-chip is-max"><i>経</i>経験なし</span>'}</div>
           </section>
+          ${jockeyComment ? `
+          <section class="jockey-comment" aria-label="騎手からの敗戦コメント">
+            <div class="jc-head"><span class="jc-label">騎手からの敗戦コメント</span><span class="jc-name">${esc(JOCKEY)}</span></div>
+            <p class="jc-text">「${esc(jockeyComment)}」</p>
+          </section>` : ''}
           ${inviteCallout}
           <div class="next-actions">${actions}</div>
         </aside>
