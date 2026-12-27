@@ -267,7 +267,18 @@ function clearPersistent() {
   try { localStorage.removeItem(PERSIST_KEY); } catch { /* ignore */ }
 }
 
-const FACILITY_UPGRADE_COSTS = { 1: 1000, 2: 3000, 3: 7000, 4: 15000 };
+const FACILITY_UPGRADE_COSTS = {
+  hill: { 1: 1000, 2: 4000, 3: 9000, 4: 18000 },
+  track: { 1: 1000, 2: 3000, 3: 7000, 4: 14000 },
+  pool: { 1: 1000, 2: 3500, 3: 8000, 4: 16000 },
+  stable: { 1: 1000, 2: 2500, 3: 5500, 4: 11000 },
+};
+const FACILITY_GRADES = {
+  hill: ['簡易坂路', 'ウッド坂路', '屋根付き坂路', '全天候坂路', '蒼穹ハイグレード坂路'],
+  track: ['簡易ダート', 'ウッドトラック', '芝ダート併設', '国際規格トラック', '蒼穹ターフトラック'],
+  pool: ['簡易プール', '屋根付き円形プール', '温水プール', '高水圧リハビリプール', '蒼穹アクアアリーナ'],
+  stable: ['木造厩舎', '換気整備厩舎', '空調完備厩舎', 'パドック併設厩舎', '蒼穹プレミアム厩舎'],
+};
 const FACILITY_INFO = {
   hill: { name: '坂路', icon: 'hill', bonus: 'スピード・根性 +12%/Lv', detail: '坂路調教の上昇量。Lvごとに体力消費も軽減。' },
   track: { name: 'トラック', icon: 'canter', bonus: 'トラック系調教 +12%/Lv', detail: 'キャンター・併せ馬・ゲート練習の上昇量。スタミナ・切れ味・スタート系にも適用。' },
@@ -275,12 +286,22 @@ const FACILITY_INFO = {
   stable: { name: '厩舎', icon: 'rest', bonus: '休養回復 +15%/Lv', detail: '休養時の体力・調子・気合の回復量。' },
 };
 
+function facilityGrade(key, level) {
+  const grades = FACILITY_GRADES[key] || [];
+  return grades[Math.min(5, Math.max(1, Math.floor(level))) - 1] || '';
+}
+
+function facilityUpgradeCost(key, level) {
+  return FACILITY_UPGRADE_COSTS[key]?.[level];
+}
+
 function facilitiesModalHTML(feedback = '') {
   const p = ensurePersistent();
   const cards = Object.entries(FACILITY_INFO).map(([key, info]) => {
     const level = p.facilities[key];
     const maxed = level >= 5;
-    const cost = FACILITY_UPGRADE_COSTS[level];
+    const cost = facilityUpgradeCost(key, level);
+    const grade = facilityGrade(key, level);
     const canAfford = cost != null && p.funds >= cost;
     const percentPerLevel = key === 'stable' ? 15 : 12;
     const currentBonus = (level - 1) * percentPerLevel;
@@ -302,7 +323,7 @@ function facilitiesModalHTML(feedback = '') {
         : `坂路調教の上昇量と体力消費軽減：+${currentBonus}%相当。`)
       : info.detail;
     return `<article class="facility-card">
-      <div class="facility-card-head"><span class="facility-icon">${TRAIN_ICON[info.icon] || ''}</span><div><h4>${esc(info.name)}</h4><span class="facility-level">Lv ${level} / 5</span></div></div>
+      <div class="facility-card-head"><span class="facility-icon">${TRAIN_ICON[info.icon] || ''}</span><div><h4>${esc(info.name)}</h4><span class="facility-level">Lv ${level} / 5 ・ ${esc(grade)}</span></div></div>
       <p class="facility-bonus"><b>現在効果：</b>${esc(currentBonusText)}</p>
       <p class="facility-detail">${esc(detail)}</p>
       ${maxed
@@ -2708,7 +2729,7 @@ function handleAction(action, el, e) {
         openModal(facilitiesModalHTML('すでに最大Lvです。'));
         break;
       }
-      const cost = FACILITY_UPGRADE_COSTS[level];
+      const cost = facilityUpgradeCost(key, level);
       if (!cost || p.funds < cost) {
         openModal(facilitiesModalHTML('資金が不足しています。レース賞金を獲得してください。'));
         break;
@@ -2716,7 +2737,7 @@ function handleAction(action, el, e) {
       p.funds -= cost;
       p.facilities[key] += 1;
       savePersistent();
-      openModal(facilitiesModalHTML(`${FACILITY_INFO[key].name}をLv ${p.facilities[key]} に強化しました。`));
+      openModal(facilitiesModalHTML(`${FACILITY_INFO[key].name}を Lv ${p.facilities[key]}（${facilityGrade(key, p.facilities[key])}）に強化しました。`));
       renderChrome();
       break;
     }
