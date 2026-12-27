@@ -128,6 +128,22 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
   laneOrder.forEach((idx, lane) => {
     horseAtLane[lane] = idx;
   });
+  const fieldLength = race.distance / 2.4;
+  // Post-finish run-out. Each runner carries its finishing speed past the line
+  // and decelerates exponentially (total glide of about RUNOUT_MAX_LEN lengths).
+  // The glide is in the same screen-weighted length scale as the closing field
+  // so the finish post slides across the stage over the afterglow instead of
+  // zipping off screen in a fraction of a second.
+  const RUNOUT_MAX_LEN = 9;
+  const RUNOUT_VISUAL_SCALE = 0.2;
+  const finishSpeeds = Array.from({ length: n }, (_, i) => {
+    const fin = sim.finish[i];
+    const span = 0.025;
+    const t1 = Math.max(span, Math.min(1, fin - 0.0005));
+    const t0 = Math.max(0, t1 - span);
+    const v = (progressAt(sim, i, t1) - progressAt(sim, i, t0)) / Math.max(1e-4, t1 - t0);
+    return clamp(v, 0.7, 1.5) * fieldLength * RUNOUT_VISUAL_SCALE;
+  });
   const isArc = race.id === 'arc';
   const isDubai = race.id === 'dubai';
   const isFinal = race.id === 'grand-prix' || race.id === 'sokyu-dirt';
@@ -1448,45 +1464,59 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
 
     // Compute horse positions in lengths. The horizontal scale is much wider
     // than the old world camera: the field fills the stage from the leader on
-    // the right (about 82%) to the trailer on the left (about 14%).
-    const fieldLength = race.distance / 2.4;
+    // the right (about 82%) to the trailer on the left (about 14%). Past the
+    // finish line runners keep their momentum and glide out to the right with
+    // an exponential deceleration instead of clamping at the line.
     const positions = [];
-    let maxP = 0;
-    let minP = 1;
+    const finishTimes = new Array(n);
+    let firstFinTau = Infinity;
+    for (let i = 0; i < n; i++) {
+      const fin = view.finishOf ? view.finishOf(i) : sim.finish[i];
+      finishTimes[i] = fin;
+      if (Number.isFinite(fin) && fin < firstFinTau) firstFinTau = fin;
+    }
+    let maxDLen = 0;
+    let minDLen = Infinity;
+    const postTau = Number.isFinite(firstFinTau) ? Math.max(0, tau - firstFinTau) : 0;
     for (let i = 0; i < n; i++) {
       const p = view.progressOf ? view.progressOf(i, tau) : progressAt(sim, i, tau);
-      const fin = view.finishOf ? view.finishOf(i) : sim.finish[i];
-      positions.push({ p, fin, dLen: p * fieldLength, extra: 0, screenX: 0 });
-      if (p > maxP) maxP = p;
-      if (p < minP) minP = p;
+      const fin = finishTimes[i];
+      const over = Math.max(0, tau - fin);
+      let runout = 0;
+      if (over > 0 && Number.isFinite(firstFinTau)) {
+        // Decelerate against the shared post-race clock so gaps earned at the
+        // line are preserved while the whole field eases down together.
+        const k = finishSpeeds[i] / RUNOUT_MAX_LEN;
+        const lineDelay = Math.max(0, fin - firstFinTau);
+        runout = RUNOUT_MAX_LEN * (Math.exp(-k * lineDelay) - Math.exp(-k * postTau));
+      }
+      const dLen = p * fieldLength + runout;
+      positions.push({ p, fin, over, dLen, screenX: 0 });
+      if (dLen > maxDLen) maxDLen = dLen;
+      if (dLen < minDLen) minDLen = dLen;
     }
-    const spreadLen = Math.max(0, (maxP - minP) * fieldLength);
+    const spreadLen = Math.max(0, maxDLen - minDLen);
     if (phase === 'running' && spreadLen > 0.5) {
       frozenViewLens = Math.max(MIN_VIEW_LENS, spreadLen);
     }
-    const viewLens = phase === 'finished'
-      ? Math.max(MIN_VIEW_LENS, frozenViewLens)
-      : Math.max(MIN_VIEW_LENS, spreadLen);
+    const viewLens = Math.max(
+      MIN_VIEW_LENS,
+      spreadLen,
+      phase === 'finished' ? frozenViewLens : 0,
+    );
     const pxPerLen = (W * FIELD_SPAN) / viewLens;
-    const maxRunoutLen = Math.min(1.8, (W * 0.105) / Math.max(1, pxPerLen));
-    let maxDLen = 0;
-    for (const pos of positions) {
-      if (tau > pos.fin) {
-        pos.extra = Math.min(maxRunoutLen, (tau - pos.fin) * 26);
-      }
-      pos.dLen = pos.p * fieldLength + pos.extra;
-      if (pos.dLen > maxDLen) maxDLen = pos.dLen;
-    }
-    // The camera tracks the leader up to the finish line, then holds there
-    // while finishers pull away to the right.
-    const cameraD = Math.min(maxDLen, fieldLength);
+    // The camera keeps tracking the leader across the finish line: the finish
+    // post flows right-to-left past the field while the runners decelerate.
+    const cameraD = maxDLen;
     const envProgress = clamp(cameraD / Math.max(1, fieldLength), 0, 1);
     // Scenery keeps the original track traversal speed; only the runners are
-    // spread across the wider horizontal scale.
-    const camera = clamp(envProgress * TRACK_LEN, -W * 0.12, TRACK_LEN - W * 0.72);
+    // spread across the wider horizontal scale. Past the line, add a little
+    // continued background scroll so the ground does not freeze under them.
+    const extraCamera = Math.max(0, cameraD - fieldLength) * (TRACK_LEN / fieldLength);
+    const camera = clamp(envProgress * TRACK_LEN, -W * 0.12, TRACK_LEN - W * 0.72) + extraCamera;
     const launch = phase === 'countdown' ? 0 : smooth(0, 0.11, view.tau || 0);
-    // Once the race is over, pan the finish line left a little so the field
-    // has room to run out on the right instead of clipping at the frame edge.
+    // Once the race is over, ease the leader slightly left on screen so the
+    // run-out has room on the right instead of clipping at the frame edge.
     const finishSlide = phase === 'finished' ? smooth(0, 0.45, view.finishTimer || 0) : 0;
     const leaderScreenX = W * lerp(lerp(0.16, LEADER_SCREEN, launch), 0.72, finishSlide);
     for (const pos of positions) {

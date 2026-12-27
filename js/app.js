@@ -516,19 +516,26 @@ function startTitleAnimation() {
   const sim = simulateRaceDetailed(ctx, hashString('title-hero-film-v1'));
   const renderer = createRaceRenderer(canvas, race, sim, 7);
   const start = performance.now();
+  const startTau = 0.235;
+  const tauPerSec = 0.045;
+  const finishTau = (sim.maxFinish || 1) + 0.002;
+  const raceSeconds = Math.max(0.1, (finishTau - startTau) / tauPerSec);
+  const afterglowSeconds = 1.8;
+  const cycleSeconds = raceSeconds + afterglowSeconds;
   titleAnim = { raf: 0 };
   const loop = (now) => {
     if (!titleAnim) return;
     const t = (now - start) / 1000;
-    const cycle = t % 24;
-    const tau = Math.min(1.0, 0.235 + cycle * 0.045);
+    const cycle = t % cycleSeconds;
+    const finished = cycle >= raceSeconds;
+    const tau = startTau + cycle * tauPerSec;
     renderer.render({
-      phase: 'running',
+      phase: finished ? 'finished' : 'running',
       tau,
       time: t,
       elapsed: 10,
       gallopTime: t * 0.55 + tau * 1.0,
-      finishTimer: tau > 0.982 ? (tau - 0.982) * 36 : 0,
+      finishTimer: finished ? cycle - raceSeconds : 0,
     });
     titleAnim.raf = requestAnimationFrame(loop);
   };
@@ -1415,9 +1422,9 @@ function stepRace(run, dt) {
       run.wasBoosting = run.live.boostEff > 0;
       if (run.live.finished) {
         run.phase = 'finished';
-        run.tau = run.live.finishTau;
+        run.tau = Math.max(run.tau, run.live.finishTau);
         run.finishTimer = 0;
-        run.finishDelay = 2.6;
+        run.finishDelay = 1.8;
         run.result = computeRaceResult(run);
         sound.stopCrowd();
         sound.cheer();
@@ -1425,11 +1432,10 @@ function stepRace(run, dt) {
     } else {
       run.tau += dt * RACE_TAU_PER_SEC * run.speed;
       raceProgress = clamp(run.tau / Math.max(0.01, run.sim.maxFinish), 0, 1);
-      if (run.tau >= run.sim.maxFinish + 0.02) {
+      if (run.tau >= run.sim.maxFinish + 0.003) {
         run.phase = 'finished';
-        run.tau = run.sim.maxFinish + 0.02;
         run.finishTimer = 0;
-        run.finishDelay = 2.4;
+        run.finishDelay = 1.8;
         run.result = computeRaceResult(run);
         sound.stopCrowd();
         sound.cheer();
@@ -1453,11 +1459,9 @@ function stepRace(run, dt) {
   if (run.phase === 'finished') {
     run.finishTimer += dt;
     run.finishDelay -= dt;
-    if (run.live) {
-      run.tau = Math.min(run.sim.maxFinish + 0.04, run.tau + dt * RACE_TAU_PER_SEC * 1.4);
-    } else {
-      run.tau = Math.min(run.sim.maxFinish + 0.08, run.tau + dt * RACE_TAU_PER_SEC * run.speed);
-    }
+    // Keep the race clock running through the run-out so the camera keeps
+    // gliding with the field instead of stopping at the line.
+    run.tau += dt * RACE_TAU_PER_SEC * (run.live ? 1.4 : run.speed);
     updateRaceHud(run, dt);
     renderRaceFrame(run, dt);
     if (run.finishDelay <= 0 && !run.finalized) {
