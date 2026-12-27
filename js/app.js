@@ -518,7 +518,9 @@ function startTitleAnimation() {
   const start = performance.now();
   const startTau = 0.235;
   const tauPerSec = 0.045;
-  const finishTau = (sim.maxFinish || 1) + 0.002;
+  const leaderIdx = Array.from({ length: sim.finish.length }, (_, i) => i)
+    .sort((a, b) => sim.finish[a] - sim.finish[b])[0];
+  const finishTau = sim.finish[leaderIdx] + 0.002;
   const raceSeconds = Math.max(0.1, (finishTau - startTau) / tauPerSec);
   const afterglowSeconds = 1.8;
   const cycleSeconds = raceSeconds + afterglowSeconds;
@@ -536,6 +538,8 @@ function startTitleAnimation() {
       elapsed: 10,
       gallopTime: t * 0.55 + tau * 1.0,
       finishTimer: finished ? cycle - raceSeconds : 0,
+      confettiEnabled: true,
+      confettiStartTau: sim.finish[leaderIdx],
     });
     titleAnim.raf = requestAnimationFrame(loop);
   };
@@ -1482,9 +1486,21 @@ function renderRaceFrame(run, dt) {
     elapsed: run.elapsed,
     gallopTime: run.elapsed * 0.55 + run.tau * 1.0,
     finishTimer: run.phase === 'finished' ? run.finishTimer : 0,
+    confettiEnabled: !!run.result
+      && run.result.pos === 1
+      && ['g1', 'g2', 'arc', 'dubai'].includes(run.race.gradeKey),
     boost: run.live && !run.live.finished ? Math.min(1, run.live.boostEff || 0) : 0,
     exhausted: !!(run.live && run.live.exhausted),
   };
+  const finishOf = (i) => (run.live
+    ? (i === run.playerIdx ? (run.live.finished ? run.live.finishTau : Infinity) : run.sim.finish[i])
+    : run.sim.finish[i]);
+  let confettiStartTau = Infinity;
+  for (let i = 0; i < run.sim.finish.length; i++) {
+    if (Number.isFinite(finishOf(i))) confettiStartTau = Math.min(confettiStartTau, finishOf(i));
+  }
+  view.confettiStartTau = confettiStartTau;
+
   if (run.live) {
     ensurePostAnchors(run);
     view.progressOf = (i, tau) => (i === run.playerIdx ? run.live.progress : progressAt(run.sim, i, tau));
