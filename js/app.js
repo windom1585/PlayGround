@@ -1240,14 +1240,18 @@ function paddockStateForHorse(horse, race) {
   return paddockStateProfile(energy, condition);
 }
 
-function paddockWeightForHorse(horse, race, isPlayer) {
-  const weight = isPlayer
+function paddockWeightForHorse(horse, race, isPlayer, stateInfo = null) {
+  const baseWeight = isPlayer
     ? (typeof state.horse.weight === 'number' ? state.horse.weight : (typeof state.horse.weightKg === 'number' ? state.horse.weightKg : 480))
     : (480 + ((horse.num || 1) * 3) % 24);
+  const profile = stateInfo || paddockStateForHorse(horse, race);
+  const seed = hashString(`${race.id}|${horse.num}|${horse.name}|paddock-weight|${isPlayer ? state.seed : ''}`);
+  const dailyShift = (seed % 7) - 3;
+  const fitnessShift = Math.round((profile.condition - 65) / 15 + (profile.energy - 65) / 25);
+  const weight = clamp(baseWeight + dailyShift + fitnessShift, 430, 550);
   const isDebut = race.gradeKey === 'maiden' || (isPlayer && state.races.length === 0);
   if (isDebut) return { weight, delta: null, deltaText: '初出走', isDebut: true };
-  const seed = hashString(`${race.id}|${horse.num}|${horse.name}|paddock-weight|${isPlayer ? state.seed : ''}`);
-  const delta = (seed % 13) - 6;
+  const delta = ((seed >>> 8) % 13) - 6;
   const deltaText = delta > 0 ? `+${delta}kg` : delta < 0 ? `${delta}kg` : '±0kg';
   return { weight, delta, deltaText, isDebut: false };
 }
@@ -1292,7 +1296,7 @@ function renderRaceDay() {
   const activePop = odds.popByIndex[activeFieldIdx];
   const isActivePlayer = !!active?.isPlayer;
   const paddockStates = field.map((h) => paddockStateForHorse(h, race));
-  const paddockWeights = field.map((h) => paddockWeightForHorse(h, race, !!h.isPlayer));
+  const paddockWeights = field.map((h, i) => paddockWeightForHorse(h, race, !!h.isPlayer, paddockStates[i]));
   const activeState = paddockStates[activeFieldIdx];
   const activeWeightInfo = paddockWeights[activeFieldIdx];
   const activeComment = paddockCommentFor(activeState, activeWeightInfo);
@@ -1388,8 +1392,6 @@ function renderRaceDay() {
         </aside>
       </main>
       ${note}
-    </div>
-  </div>
     </div>
   </div>`;
 }
