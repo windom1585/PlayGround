@@ -129,20 +129,17 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     horseAtLane[lane] = idx;
   });
   const fieldLength = race.distance / 2.4;
-  // Post-finish run-out. Each runner carries its finishing speed past the line
-  // and decelerates exponentially (total glide of about RUNOUT_MAX_LEN lengths).
-  // The glide is in the same screen-weighted length scale as the closing field
-  // so the finish post slides across the stage over the afterglow instead of
-  // zipping off screen in a fraction of a second.
-  const RUNOUT_MAX_LEN = 9;
-  const RUNOUT_VISUAL_SCALE = 0.2;
+  // Post-finish run-out. Once the first runner crosses the line the whole
+  // field shares one forward displacement curve (same speed, same easing), so
+  // the gaps earned at the finish are preserved while they run out.
+  const POST_GLIDE_LEN = 60;
   const finishSpeeds = Array.from({ length: n }, (_, i) => {
     const fin = sim.finish[i];
     const span = 0.025;
     const t1 = Math.max(span, Math.min(1, fin - 0.0005));
     const t0 = Math.max(0, t1 - span);
     const v = (progressAt(sim, i, t1) - progressAt(sim, i, t0)) / Math.max(1e-4, t1 - t0);
-    return clamp(v, 0.7, 1.5) * fieldLength * RUNOUT_VISUAL_SCALE;
+    return clamp(v, 0.7, 1.5) * fieldLength;
   });
   const isArc = race.id === 'arc';
   const isDubai = race.id === 'dubai';
@@ -605,7 +602,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
   }
 
   function drawFloodlights(camera, m) {
-    const positions = [1250, 1850, 2450, 3050];
+    const positions = [1250, 1850, 2450, 3050, 3650, 4250, 4850, 5450];
     for (const wx of positions) {
       const x = wx - camera * 0.94;
       if (x < -80 || x > W + 80) continue;
@@ -646,7 +643,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.fillRect(0, m.horizonY - 2, W, m.trackTop - m.horizonY + 4);
 
     // Trees (palm trees on the desert Dubai infield)
-    const treePositions = [120, 430, 760, 1080, 1320, 3050, 3320, 3600];
+    const treePositions = [120, 430, 760, 1080, 1320, 3050, 3320, 3600, 3960, 4320, 4680, 5040, 5400];
     for (let i = 0; i < treePositions.length; i++) {
       const x = treePositions[i] - camera * 0.9;
       if (x < -120 || x > W + 120) continue;
@@ -673,7 +670,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
         : [['#123c2f', '#f4efe2'], ['#f4efe2', '#123c2f'], ['#b3202a', '#f4efe2'], ['#1b2a5c', '#e7b84b'], ['#123c2f', '#e7b84b']];
     const boardH = Math.max(14, H * 0.038);
     const boardY = m.trackTop - boardH - H * 0.012;
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 19; i++) {
       const wx = -260 + i * 340;
       const x = wx - camera;
       if (x > W + 180 || x + 280 < -20) continue;
@@ -725,8 +722,8 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
         ctx.stroke();
       }
       // Clods and pebbles scrolling with the camera
-      for (let i = 0; i < 170; i++) {
-        const wx = hash01(i * 4.7 + 1.3) * 3600;
+      for (let i = 0; i < 270; i++) {
+        const wx = hash01(i * 4.7 + 1.3) * 5600;
         const x = wx - camera;
         if (x < -8 || x > W + 8) continue;
         const y = m.trackTop + hash01(i * 8.9 + 2.7) * (m.trackBottom - m.trackTop);
@@ -760,8 +757,8 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
 
       // Subtle grass flecks
       ctx.fillStyle = 'rgba(255,255,255,.07)';
-      for (let i = 0; i < 70; i++) {
-        const wx = hash01(i * 5.3) * 3600;
+      for (let i = 0; i < 112; i++) {
+        const wx = hash01(i * 5.3) * 5600;
         const x = wx - camera;
         if (x < -10 || x > W + 10) continue;
         const y = m.trackTop + hash01(i * 9.1 + 3) * (m.trackBottom - m.trackTop);
@@ -1470,28 +1467,40 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     const positions = [];
     const finishTimes = new Array(n);
     let firstFinTau = Infinity;
+    let firstFinIdx = -1;
     for (let i = 0; i < n; i++) {
       const fin = view.finishOf ? view.finishOf(i) : sim.finish[i];
       finishTimes[i] = fin;
-      if (Number.isFinite(fin) && fin < firstFinTau) firstFinTau = fin;
+      if (Number.isFinite(fin) && fin < firstFinTau) {
+        firstFinTau = fin;
+        firstFinIdx = i;
+      }
     }
+    // From the leader's finish onward everyone uses the same glide curve.
+    const sharedStartTau = firstFinTau;
+    const postSpeed = firstFinIdx >= 0 ? finishSpeeds[firstFinIdx] : fieldLength;
+    const postTau = Number.isFinite(sharedStartTau) ? Math.max(0, tau - sharedStartTau) : 0;
+    const glide = postTau > 0
+      ? POST_GLIDE_LEN * (1 - Math.exp(-(postSpeed / POST_GLIDE_LEN) * postTau))
+      : 0;
     let maxDLen = 0;
     let minDLen = Infinity;
-    const postTau = Number.isFinite(firstFinTau) ? Math.max(0, tau - firstFinTau) : 0;
     for (let i = 0; i < n; i++) {
       const p = view.progressOf ? view.progressOf(i, tau) : progressAt(sim, i, tau);
-      const fin = finishTimes[i];
-      const over = Math.max(0, tau - fin);
-      let runout = 0;
-      if (over > 0 && Number.isFinite(firstFinTau)) {
-        // Decelerate against the shared post-race clock so gaps earned at the
-        // line are preserved while the whole field eases down together.
-        const k = finishSpeeds[i] / RUNOUT_MAX_LEN;
-        const lineDelay = Math.max(0, fin - firstFinTau);
-        runout = RUNOUT_MAX_LEN * (Math.exp(-k * lineDelay) - Math.exp(-k * postTau));
+      let dLen;
+      if (Number.isFinite(sharedStartTau) && tau > sharedStartTau) {
+        // Freeze the gaps at the leader's finish moment and advance the whole
+        // field together on the shared glide curve.
+        const anchorP = view.postAnchors
+          ? view.postAnchors[i]
+          : (view.progressOf
+            ? view.progressOf(i, sharedStartTau)
+            : progressAt(sim, i, sharedStartTau));
+        dLen = anchorP * fieldLength + glide;
+      } else {
+        dLen = p * fieldLength;
       }
-      const dLen = p * fieldLength + runout;
-      positions.push({ p, fin, over, dLen, screenX: 0 });
+      positions.push({ p, dLen, screenX: 0 });
       if (dLen > maxDLen) maxDLen = dLen;
       if (dLen < minDLen) minDLen = dLen;
     }
@@ -1505,15 +1514,11 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
       phase === 'finished' ? frozenViewLens : 0,
     );
     const pxPerLen = (W * FIELD_SPAN) / viewLens;
-    // The camera keeps tracking the leader across the finish line: the finish
-    // post flows right-to-left past the field while the runners decelerate.
+    // The camera tracks the leader on the course without any end stop: the
+    // finish post and all scenery stay in one continuous background scroll.
     const cameraD = maxDLen;
-    const envProgress = clamp(cameraD / Math.max(1, fieldLength), 0, 1);
-    // Scenery keeps the original track traversal speed; only the runners are
-    // spread across the wider horizontal scale. Past the line, add a little
-    // continued background scroll so the ground does not freeze under them.
-    const extraCamera = Math.max(0, cameraD - fieldLength) * (TRACK_LEN / fieldLength);
-    const camera = clamp(envProgress * TRACK_LEN, -W * 0.12, TRACK_LEN - W * 0.72) + extraCamera;
+    const worldPxPerLen = TRACK_LEN / Math.max(1, fieldLength);
+    const camera = Math.max(0, cameraD * worldPxPerLen);
     const launch = phase === 'countdown' ? 0 : smooth(0, 0.11, view.tau || 0);
     // Once the race is over, ease the leader slightly left on screen so the
     // run-out has room on the right instead of clipping at the frame edge.
@@ -1522,8 +1527,12 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     for (const pos of positions) {
       pos.screenX = leaderScreenX + (pos.dLen - cameraD) * pxPerLen;
     }
-    const finishX = leaderScreenX + (fieldLength - cameraD) * pxPerLen;
-    const gateX = leaderScreenX - cameraD * pxPerLen;
+    // Finish board position is purely the course goal (100% point) minus the
+    // current camera position, so it enters from beyond the right edge before
+    // the line and keeps flowing left through the run-out.
+    const cameraWorldX = camera - leaderScreenX;
+    const finishX = TRACK_LEN - cameraWorldX;
+    const gateX = -cameraWorldX;
 
     // Cinematic zoom, boost zoom and impact shake
     const focusX = clamp(leaderScreenX, W * 0.12, W * 0.86);
