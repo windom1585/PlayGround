@@ -208,12 +208,6 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.restore();
   }
 
-  function drawFinishFlash(phase, finishTimer) {
-    if (phase !== 'finished' || finishTimer > 0.42) return;
-    const alpha = Math.max(0, 1 - finishTimer / 0.42) * 0.42;
-    ctx.fillStyle = `rgba(255,247,222,${alpha})`;
-    ctx.fillRect(0, 0, W, H);
-  }
 
   function drawForeground(camera, m, time, intensity) {
     // Fast-moving foreground silhouettes below the track for a sense of speed.
@@ -1537,11 +1531,10 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     // Cinematic zoom, boost zoom and impact shake
     const focusX = clamp(leaderScreenX, W * 0.12, W * 0.86);
     const focusY = lerp(m.laneTop, m.laneBottom, 0.5);
-    let zoom = 1 + late * 0.05 + boost * 0.05 + finishEase * 0.05;
+    let zoom = 1 + late * 0.05 + boost * 0.05;
     if (phase === 'countdown') zoom = 1;
     const gateShake = phase === 'running' ? clamp(1 - (view.elapsed || 0) / 0.55, 0, 1) * 3.5 : 0;
-    const finishShake = phase === 'finished' ? clamp(1 - (view.finishTimer || 0) / 0.85, 0, 1) * 5.5 : 0;
-    const shakeMag = boost * 1.8 + gateShake + finishShake;
+    const shakeMag = boost * 1.8 + gateShake;
     if (shakeMag > 0.01) zoom = Math.max(zoom, 1 + (shakeMag / Math.min(W, H)) * 2.4);
     const shakeX = (Math.sin(time * 57.1) + Math.sin(time * 91.7 + 1.3) * 0.5) * shakeMag * 0.55;
     const shakeY = (Math.cos(time * 48.3) + Math.sin(time * 77.9 + 0.7) * 0.5) * shakeMag * 0.45;
@@ -1585,10 +1578,14 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
     ctx.restore();
 
     // Screen-space post effects
-    drawSpeedLines(time, clamp(late * 0.62 + boost * 0.72 + finishEase * 0.5, 0, 1), boost);
+    drawSpeedLines(time, clamp(late * 0.62 + boost * 0.72, 0, 1), boost);
     drawVignette();
-    drawConfetti(view.finishTimer || 0, m);
-    drawFinishFlash(phase, view.finishTimer || 0);
+    const confettiEnabled = !!view.confettiEnabled;
+    const confettiStartTau = Number.isFinite(view.confettiStartTau) ? view.confettiStartTau : Infinity;
+    const confettiTimer = confettiEnabled && tau >= confettiStartTau
+      ? Math.max(0, tau - confettiStartTau) * (34 / 1.12)
+      : 0;
+    drawConfetti(confettiTimer, m);
   }
 
   return { render, resize };
