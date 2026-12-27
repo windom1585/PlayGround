@@ -15,7 +15,7 @@ import {
   trainingParams, previewTrainingGain, applyTraining, grantRaceRewards,
   createArcLive, buildArcLiveResult,
 } from './career.js';
-import { silkSVG } from './silk.js';
+import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
 
@@ -1126,32 +1126,74 @@ function renderStable() {
 // Paddock
 // ---------------------------------------------------------------------------
 function paddockHorseSVG(horse) {
-  const meta = COAT_META[horse.coat] || COAT_META[0];
-  const body = esc(meta.color);
-  const legs = body;
-  const mane = horse.coat === 3 ? '#e4e5df' : (horse.coat === 5 ? '#eee9dc' : '#2f241f');
-  const silks = horse.silks ? silkSVG(horse.silks) : '';
-  return `<svg class="paddock-horse-svg" viewBox="0 0 330 190" role="img" aria-label="${esc(horse.name)}の横向き静止馬">
-    <ellipse cx="166" cy="170" rx="112" ry="12" fill="rgba(5,28,19,.22)"/>
-    <g class="horse-side-view">
-      <path d="M96 86 C112 54 172 44 220 66 C244 77 258 103 250 127 L230 133 C226 111 210 101 185 98 L112 112 Z" fill="${body}" stroke="#21170f" stroke-width="3"/>
-      <path d="M220 70 C244 54 270 59 278 77 C284 91 273 106 255 108 L238 105 C244 91 238 80 220 70 Z" fill="${body}" stroke="#21170f" stroke-width="3"/>
-      <path d="M218 68 C224 49 234 38 248 36 C258 35 267 42 268 50 C257 50 246 57 238 68 Z" fill="${mane}"/>
-      <path d="M267 49 L275 43 L274 56 Z" fill="${body}" stroke="#21170f" stroke-width="2"/>
-      <path d="M271 59 C263 65 256 67 248 66" fill="none" stroke="#21170f" stroke-width="3"/>
-      <path d="M113 108 C108 129 106 146 99 160 L116 160 C122 143 127 128 132 111 Z" fill="${legs}" stroke="#21170f" stroke-width="3"/>
-      <path d="M163 103 C158 125 158 145 153 160 L170 160 C174 142 178 124 182 103 Z" fill="${legs}" stroke="#21170f" stroke-width="3"/>
-      <path d="M220 119 C218 137 220 149 216 160 L232 160 C237 143 239 127 235 112 Z" fill="${legs}" stroke="#21170f" stroke-width="3"/>
-      <path d="M250 101 C255 122 258 143 257 160 L273 160 C274 139 271 119 263 98 Z" fill="${legs}" stroke="#21170f" stroke-width="3"/>
-      <path d="M98 87 C84 72 77 60 70 47 C84 52 94 64 108 79 Z" fill="${mane}" stroke="#21170f" stroke-width="2"/>
-      <path d="M100 90 C85 96 72 106 62 119 C79 116 91 108 105 98 Z" fill="${mane}" stroke="#21170f" stroke-width="2"/>
-      <path d="M248 58 C267 65 281 75 286 90" fill="none" stroke="#1d1b16" stroke-width="5"/>
-      <path d="M250 63 C252 75 249 83 244 91" fill="none" stroke="#d4bd62" stroke-width="3"/>
-      <circle cx="258" cy="53" r="2.5" fill="#111"/>
-      <path d="M135 59 C148 48 174 46 190 56 L184 91 C164 84 147 83 127 89 Z" fill="#f5f0dc" opacity=".92" stroke="#c7b978" stroke-width="2"/>
-      <text x="156" y="78" text-anchor="middle" font-size="27" font-family="serif" font-weight="800" fill="#18382d">${horse.num}</text>
+  const coatIndex = horse.coat ?? 0;
+  const meta = COAT_META[coatIndex] || COAT_META[0];
+  const base = meta.color;
+  const light = shade(base, 0.16);
+  const dark = shade(base, -0.22);
+  const deeper = shade(base, -0.42);
+  const pale = coatIndex === 3 || coatIndex === 5;
+  const mane = pale ? shade(base, -0.24) : shade(base, -0.5);
+  const maneLight = pale ? shade(base, -0.12) : shade(base, -0.36);
+  const uid = `paddock-horse-${horse.num}`;
+  return `<svg class="paddock-horse-svg" viewBox="0 0 440 280" role="img" aria-label="${esc(horse.name)}の右向き立ち姿">
+    <defs>
+      <linearGradient id="${uid}-body" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="${light}"/>
+        <stop offset=".46" stop-color="${base}"/>
+        <stop offset="1" stop-color="${dark}"/>
+      </linearGradient>
+      <linearGradient id="${uid}-leg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="${base}"/>
+        <stop offset=".7" stop-color="${dark}"/>
+        <stop offset="1" stop-color="${deeper}"/>
+      </linearGradient>
+      <linearGradient id="${uid}-mane" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="${maneLight}"/>
+        <stop offset="1" stop-color="${mane}"/>
+      </linearGradient>
+    </defs>
+    <g transform="translate(-34 2)">
+      <ellipse cx="258" cy="248" rx="124" ry="8" fill="rgba(7,28,18,.18)"/>
+      <ellipse cx="224" cy="249" rx="88" ry="3.5" fill="rgba(7,28,18,.22)" opacity=".55"/>
+      <path d="M140 103 C125 108 115 124 111 148 C107 174 105 202 109 228 C114 224 118 208 120 188 C122 164 126 138 144 118 Z" fill="url(#${uid}-mane)"/>
+      <path d="M133 116 C122 134 117 162 116 193" fill="none" stroke="${maneLight}" stroke-width="1.1" opacity=".4"/>
+
+      <path d="M140 146 C152 145 162 154 159 167 C156 177 146 183 138 190 C139 201 143 213 142 224 L142 239 L154 243 L154 232 C153 222 150 212 151 203 C160 194 169 181 166 164 C163 151 150 143 140 146 Z" fill="${deeper}" opacity=".94"/>
+      <path d="M280 151 C289 151 296 158 295 169 C294 180 289 190 287 200 C286 211 289 222 288 232 L288 239 L299 243 L299 232 C298 222 296 211 297 200 C301 187 305 174 301 162 C297 153 288 149 280 151 Z" fill="${deeper}" opacity=".9"/>
+
+      <path d="M270 104 C276 84 294 64 319 49 C333 41 348 37 358 42 C367 48 367 65 360 83 C350 105 331 130 311 154 C300 163 286 164 276 155 C266 140 264 120 270 104 Z" fill="url(#${uid}-body)"/>
+      <path d="M357 84 C349 106 331 130 311 153 C301 162 288 163 279 156 C290 157 303 150 315 135 C330 117 346 95 354 78 Z" fill="${deeper}" opacity=".18"/>
+      <path d="M292 97 C272 87 242 84 210 86 C176 88 148 93 135 108 C123 121 124 137 136 148 C149 160 172 165 206 164 C242 163 282 158 301 144 C315 132 312 110 299 101 C296 99 294 98 292 97 Z" fill="url(#${uid}-body)"/>
+      <path d="M300 104 C314 117 317 135 305 147 C294 158 273 163 250 165 C278 159 299 151 305 138 C310 124 306 112 296 103 Z" fill="${deeper}" opacity=".16"/>
+      <path d="M138 145 C154 158 183 164 216 163 C250 161 282 156 300 143 C286 160 254 168 216 169 C180 170 149 162 138 145 Z" fill="${deeper}" opacity=".18"/>
+
+      <path d="M352 38 C334 43 312 55 295 70 C279 84 269 99 264 116 C273 107 282 95 294 83 C311 66 333 50 356 43 Z" fill="url(#${uid}-mane)"/>
+      <path d="M350 44 C354 51 356 59 354 67 C348 60 344 52 343 45 Z" fill="${maneLight}"/>
+      <path d="M346 48 C342 38 341 29 344 22 C351 28 357 37 359 47 Z" fill="${dark}"/>
+      <path d="M356 47 C356 34 360 25 365 20 C370 30 371 41 367 52 Z" fill="${base}"/>
+      <path d="M349 47 C361 42 375 46 389 58 C402 69 415 81 421 92 C424 99 419 106 410 107 C399 108 386 103 374 96 C362 89 353 80 349 70 C344 61 344 52 349 47 Z" fill="url(#${uid}-body)"/>
+      <path d="M357 70 C367 76 379 84 392 94 C381 98 369 94 360 86 C354 80 353 74 357 70 Z" fill="${dark}" opacity=".22"/>
+      <ellipse cx="367" cy="63" rx="2" ry="2.3" fill="#241c17"/>
+      <circle cx="367.7" cy="62.2" r=".65" fill="rgba(255,255,255,.55)"/>
+      <ellipse cx="409" cy="96" rx="1.6" ry="1" fill="${deeper}" opacity=".65"/>
+      <path d="M403 103 C408 104 412 103 415 101" fill="none" stroke="${deeper}" stroke-width="1" stroke-linecap="round" opacity=".65"/>
+      <path d="M357 50 C365 60 375 73 384 84" fill="none" stroke="#4a392c" stroke-width="1.7" stroke-linecap="round" opacity=".82"/>
+      <path d="M350 76 C362 84 375 91 391 97" fill="none" stroke="#4a392c" stroke-width="1.4" stroke-linecap="round" opacity=".72"/>
+      <path d="M397 77 C405 82 410 90 408 102" fill="none" stroke="#4a392c" stroke-width="1.7" stroke-linecap="round" opacity=".82"/>
+      <circle cx="386" cy="86" r="1.9" fill="#c9a84e" stroke="#7a642d" stroke-width=".7"/>
+
+      <path d="M164 148 C177 149 188 160 184 173 C181 182 168 186 159 193 C160 203 164 213 163 224 L163 240 L178 244 L178 232 C177 222 173 212 173 204 C183 195 195 181 193 164 C190 152 175 145 164 148 Z" fill="url(#${uid}-leg)"/>
+      <path d="M297 148 C309 146 322 153 322 165 C322 176 315 188 313 199 C312 211 314 223 313 233 L313 240 L327 244 L327 232 C326 222 323 211 325 199 C331 186 337 173 332 160 C327 150 312 145 297 148 Z" fill="url(#${uid}-leg)"/>
+      <path d="M141 237 L154 241 L153 246 L138 243 Z" fill="${deeper}"/>
+      <path d="M287 238 L299 241 L299 246 L286 243 Z" fill="${deeper}"/>
+      <path d="M163 238 L177 241 L177 246 L161 243 Z" fill="${deeper}"/>
+      <path d="M312 238 L327 241 L328 246 L310 243 Z" fill="${deeper}"/>
+
+      <path d="M203 103 C216 98 239 97 254 102 L254 144 C239 151 214 151 198 146 Z" fill="#f5f1e4" stroke="#cfc5ab" stroke-width="1.2"/>
+      <path d="M203 103 C216 98 239 97 254 102 L254 108 C238 103 216 104 201 109 Z" fill="rgba(255,255,255,.45)"/>
+      <text x="227" y="136" text-anchor="middle" font-size="32" font-family="Georgia, serif" font-weight="800" fill="#1c3b2e">${horse.num}</text>
     </g>
-    <g class="paddock-silk-mark">${silks}</g>
   </svg>`;
 }
 
@@ -1236,6 +1278,7 @@ function renderRaceDay() {
             <strong>${esc(active.name)}</strong>
             <span>${esc(active.style)} / ${esc(active.profile)}</span>
           </div>
+          <span class="paddock-silk-badge" title="騎手服色">${silkSVG(active.silks)}</span>
         </section>
 
         <aside class="paddock-info" aria-label="選択馬の状態">
