@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>東京の電車運転ゲーム</title>
+<style>
+: :root{--ink:#17212e;--panel:#111923;--line:#384657;--cyan:#4bd6e7;--amber:#ffc52b}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#06090d;font-family:"Noto Sans JP",system-ui,sans-serif;color:#fff}
+#game{position:relative;width:100vw;height:100vh;min-height:480px;overflow:hidden;background:#87bde1}
+canvas{display:block;width:100%;height:100%}
+.topbar{position:absolute;top:0;left:0;right:0;height:90px;padding:10px 18px 8px;background:linear-gradient(180deg,rgba(7,10,13,.92),rgba(7,10,13,.68),transparent);display:grid;grid-template-columns:1.15fr 1fr 1fr 1fr;align-items:start;text-align:center}
+.metric{border-right:1px solid rgba(255,255,255,.18)}.metric:last-child{border:0}.label{font-size:12px;letter-spacing:.12em;color:#bdcad5}.value{font-size:29px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}.unit{font-size:13px;margin-left:3px;color:#dce6ec}.limit .value{color:#ffdf52}.limit.normal .value{color:#fff}
+.station{position:absolute;left:24px;bottom:112px;padding:6px 10px;border-left:3px solid #4bd6e7;background:rgba(7,12,18,.72);font-size:14px;letter-spacing:.08em}
+#message{position:absolute;left:50%;top:112px;transform:translateX(-50%);padding:8px 15px;border:1px solid rgba(255,255,255,.28);border-radius:4px;background:rgba(20,29,38,.78);font-size:13px;opacity:0;transition:.25s}#message.show{opacity:1}
+.control-deck{position:absolute;left:0;right:0;bottom:0;height:108px;background:linear-gradient(180deg,#1a2530,#10161d);border-top:2px solid #526170;display:grid;grid-template-columns:1fr 1.25fr 1fr;align-items:center;padding:8px 18px 10px;box-shadow:0 -8px 24px rgba(0,0,0,.25)}
+.panel-title{text-align:center;font-size:11px;color:#b9c6cf;letter-spacing:.18em;margin-bottom:5px}.lever-row{display:flex;justify-content:center;gap:7px}.lever{height:78px;min-width:54px;border:1px solid #5a6671;border-radius:5px;background:linear-gradient(145deg,#303e49,#171f27);color:#eef5f8;font-weight:800;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 6px rgba(0,0,0,.35);cursor:pointer;touch-action:none}.lever:active{transform:translateY(2px)}.lever.selected{border-color:#6fd5e4;background:linear-gradient(145deg,#3d7280,#1c3440);box-shadow:0 0 10px rgba(79,210,228,.35),inset 0 1px 0 rgba(255,255,255,.18)}
+.brake-panel{border-left:1px solid #46535e;border-right:1px solid #46535e}.lever.brake.selected{border-color:#ffd45d;background:linear-gradient(145deg,#806c35,#3b321c)}.lever.emergency.selected{border-color:#ff6e62;background:linear-gradient(145deg,#9b3d38,#4a1d1b)}
+#result{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%) scale(.95);width:min(420px,calc(100% - 30px));padding:22px;background:rgba(12,18,24,.96);border:1px solid #667785;border-radius:8px;text-align:center;opacity:0;pointer-events:none;transition:.25s}#result.show{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}#rank{font-size:64px;line-height:1;font-weight:900;color:#ffd52e}.error{font-size:24px;margin:7px 0 14px}.reset{height:44px;padding:0 22px;border:1px solid #72cee0;border-radius:4px;background:#214653;color:#fff;font-weight:800;cursor:pointer}
+@media(max-width:700px){.topbar{height:76px;padding:8px 4px}.value{font-size:22px}.label{font-size:9px}.station{bottom:105px}.control-deck{height:96px;padding:6px 5px}.lever{height:72px;min-width:38px;font-size:12px}.lever-row{gap:3px}.panel-title{font-size:9px}}
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="view"></canvas>
+  <div class="topbar">
+    <div class="metric"><div class="label">速度</div><div class="value"><span id="speed">0</span><span class="unit">km/h</span></div></div>
+    <div class="metric"><div class="label">次の駅まで</div><div class="value"><span id="distance">1000</span><span class="unit">m</span></div></div>
+    <div class="metric limit normal" id="limitBox"><div class="label">制限速度</div><div class="value"><span id="limit">70</span><span class="unit">km/h</span></div></div>
+    <div class="metric"><div class="label">時刻</div><div class="value" id="clock">09:00:00</div></div>
+  </div>
+  <div class="station">次駅　中央駅</div>
+  <div id="message">運転注意</div>
+  <div class="control-deck">
+    <div><div class="panel-title">マスコン</div><div class="lever-row" id="power"></div></div>
+    <div class="brake-panel"><div class="panel-title">ブレーキ</div><div class="lever-row" id="brake"></div></div>
+    <div><div class="panel-title">運転状況</div><div class="lever-row"><button class="lever selected" id="startBtn">発車<br>待機</button></div></div>
+  </div>
+  <div id="result"><div id="rank">S</div><div style="letter-spacing:.15em;color:#bbc9d3">停車誤差</div><div class="error"><span id="error">0.0</span> cm</div><button class="reset" id="reset">もう一度運転</button></div>
+</div>
+<script>
+const canvas=document.getElementById('view'),ctx=canvas.getContext('2d');
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const powerEl=document.getElementById('power'),brakeEl=document.getElementById('brake');
+let power=0,brake=0,started=false,stopped=false,speed=0,distance=1000,clock=9*3600,frameTime=0,limitZone=650;
+let overrun=0;
+function makeControls(){[0,1,2,3,4].forEach(i=>{const b=document.createElement('button');b.className='lever'+(i===0?' selected':'');b.innerHTML=i===0?'切':'P'+i;b.dataset.power=i;powerEl.appendChild(b);b.onclick=()=>setPower(i)});['N','B1','B2','B3','B4','B5','EB'].forEach((t,i)=>{const b=document.createElement('button');b.className='lever brake'+(i===0?' selected':'')+(i===6?' emergency':'');b.textContent=t;b.dataset.brake=i===6?6:i===0?0:i;b.onclick=()=>setBrake(i===6?6:i===0?0:i)});}makeControls();
+function setPower(v){if(stopped)return;power=v;brake=0;document.querySelectorAll('#brake .lever').forEach((b,i)=>b.classList.toggle('selected',i===0));document.querySelectorAll('#power .lever').forEach(b=>b.classList.toggle('selected',+b.dataset.power===v));started=true;document.getElementById('startBtn').innerHTML='運転中'}
+function setBrake(v){if(stopped)return;brake=v;power=0;document.querySelectorAll('#power .lever').forEach((b,i)=>b.classList.toggle('selected',i===0));document.querySelectorAll('#brake .lever').forEach((b,i)=>b.classList.toggle('selected',i===v));started=true;document.getElementById('startBtn').innerHTML='運転中'}
+function currentLimit(){return distance<=650&&distance>=350?45:70}
+function showMessage(t){const m=document.getElementById('message');m.textContent=t;m.classList.add('show');clearTimeout(showMessage.t);showMessage.t=setTimeout(()=>m.classList.remove('show'),1800)}
+function update(dt){if(stopped)return;const lim=currentLimit();if(started){let acc=(power*0.72- (brake===0?0: brake===6?3.1:brake*0.62))/3.6;speed+=acc*dt;speed=Math.max(0,Math.min(speed,80));if(speed>lim+1) speed-=((speed-lim)*0.8+0.08)*dt;let moved=speed/3.6*dt;if(moved>=distance){overrun=moved-distance;distance=0;stopTrain()}else{distance-=moved}clock+=dt*20;}}
+function stopTrain(){stopped=true;if(speed<0.4)speed=0;const errCm=Math.abs(overrun)*100;showResult(errCm)}
+function showResult(cm){const abs=Math.round(cm*100)/100;let rank='C',rankColor='#b8c1c8';if(abs<=25){rank='S';rankColor='#ffd52e'}else if(abs<=50){rank='A';rankColor='#73dc88'}else if(abs<=100){rank='B';rankColor='#63bae0'}document.getElementById('rank').textContent=rank;document.getElementById('rank').style.color=rankColor;document.getElementById('error').textContent=(abs/100).toFixed(1);document.getElementById('result').classList.add('show')}
+document.getElementById('reset').onclick=()=>location.reload();document.getElementById('startBtn').onclick=()=>showMessage('発車位置：中央駅');
+function roundedRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function draw(){const horizon=H*.43;ctx.fillStyle='#77add2';ctx.fillRect(0,0,W,horizon);ctx.fillStyle='#d9ecf4';ctx.fillRect(0,0,W,horizon*.16);ctx.fillStyle='#58604d';ctx.fillRect(0,horizon,W,H-horizon);
+// station buildings
+ctx.fillStyle='#9ba7a8';ctx.fillRect(W*.04,horizon-90,W*.22,90);ctx.fillStyle='#dce3e1';ctx.fillRect(W*.08,horizon-68,W*.14,68);ctx.fillStyle='#2f3b43';for(let i=0;i<5;i++){ctx.fillRect(W*(.09+i*.028),horizon-55,12,18)}
+// tracks perspective
+ctx.fillStyle='#6a6f67';ctx.beginPath();ctx.moveTo(W*.43,horizon);ctx.lineTo(W*.57,horizon);ctx.lineTo(W*.82,H);ctx.lineTo(W*.18,H);ctx.fill();ctx.fillStyle='#7d8279';ctx.fillRect(W*.5-2,horizon,4,H-horizon);
+for(let i=0;i<18;i++){let z=((i*38-(distance*0.16)%38)+38)%38;let p=z/38,q=p*p;let yy=horizon+(H-horizon)*q;let left=W*.5-(W*.32*p);let right=W*.5+(W*.32*p);ctx.fillStyle='#9b9b8c';ctx.fillRect(left,yy,right-left,5*(1-p)+1)}
+ctx.strokeStyle='#2c3437';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(W*.43,horizon);ctx.lineTo(W*.20,H);ctx.moveTo(W*.57,horizon);ctx.lineTo(W*.80,H);ctx.stroke();ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(W*.46,horizon);ctx.lineTo(W*.38,H);ctx.moveTo(W*.54,horizon);ctx.lineTo(W*.62,H);ctx.stroke();
+// overhead wires
+ctx.strokeStyle='#373c3d';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(W*.5,horizon-110);ctx.lineTo(W*.5,horizon);ctx.moveTo(W*.5,horizon-110);ctx.lineTo(W*.22,horizon-25);ctx.moveTo(W*.5,horizon-110);ctx.lineTo(W*.78,horizon-25);ctx.stroke();
+// station platform and signs near destination
+let stationP=Math.max(0,Math.min(1,(1000-distance)/1000));let platformY=horizon+(H-horizon)*(0.08+0.92*(1-Math.abs(distance-100)/1000));if(distance<180){ctx.fillStyle='#d5cfc1';ctx.fillRect(W*.66,platformY,W*.26,Math.max(20,H-platformY));ctx.fillStyle='#f2f0e8';ctx.fillRect(W*.68,platformY-18,W*.22,18)}
+// cab dashboard
+ctx.fillStyle='#151e25';ctx.beginPath();ctx.moveTo(0,H);ctx.lineTo(0,H-72);ctx.quadraticCurveTo(W*.5,H-128,W,H-72);ctx.lineTo(W,H);ctx.fill();ctx.fillStyle='#26343d';ctx.fillRect(0,H-52,W,52);ctx.fillStyle='#11181d';for(let i=0;i<6;i++){ctx.fillRect(W*.05+i*W*.17,H-44,18,18)}
+}
+function loop(ts){if(!frameTime)frameTime=ts;const dt=Math.min((ts-frameTime)/1000,.05);frameTime=ts;update(dt);draw();const lim=currentLimit();document.getElementById('speed').textContent=Math.round(speed);document.getElementById('distance').textContent=Math.max(0,Math.ceil(distance));document.getElementById('limit').textContent=lim;document.getElementById('limitBox').classList.toggle('normal',lim===70);const h=Math.floor(clock/3600)%24,m=Math.floor(clock/60)%60,s=Math.floor(clock)%60;document.getElementById('clock').textContent=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');if(speed>lim+.5)showMessage('速度超過');requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script>
+</body>
+</html>
