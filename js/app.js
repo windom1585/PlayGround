@@ -1197,6 +1197,80 @@ function paddockHorseSVG(horse) {
   </svg>`;
 }
 
+const PADDOCK_STATE_META = {
+  great: { key: 'great', tone: 'great', icon: '▲', arrow: '↑', short: '絶好調', label: '気配抜群' },
+  good: { key: 'good', tone: 'good', icon: '↗', arrow: '↗', short: '好調', label: '落ち着き十分' },
+  normal: { key: 'normal', tone: 'normal', icon: '→', arrow: '→', short: '普通', label: '平行線' },
+  low: { key: 'low', tone: 'low', icon: '↘', arrow: '↘', short: 'やや不調', label: 'やや発汗・気負い気味' },
+  bad: { key: 'bad', tone: 'bad', icon: '↘', arrow: '↘', short: '不調', label: '気合不足・やや重い' },
+};
+
+const PADDOCK_COMMENTS = {
+  great: '馬体に張りがあり、踏み込みも力強い。絶好の仕上がり。',
+  good: '落ち着き十分で歩様もスムーズ。好調をキープしている。',
+  normal: '気配は平行線。目立つ上積みはないが、安定した歩様を見せる。',
+  low: 'やや発汗が見られ、少し気負い気味。落ち着かせて臨みたい。',
+  bad: '気合が乗らず、歩様にも重さ。厳しい仕上がりか。',
+};
+
+function paddockStateProfile(energy, condition) {
+  const e = clamp(energy, 0, 100);
+  const c = clamp(condition, 0, 100);
+  const form = e * 0.45 + c * 0.55;
+  let key = 'bad';
+  if (form >= 82) key = 'great';
+  else if (form >= 68) key = 'good';
+  else if (form >= 52) key = 'normal';
+  else if (form >= 36) key = 'low';
+  return { ...PADDOCK_STATE_META[key], energy: e, condition: c, form };
+}
+
+function paddockStateForHorse(horse, race) {
+  if (horse.isPlayer) return paddockStateProfile(state.energy, state.condition);
+  const recent = Array.isArray(horse.form) && horse.form.length ? horse.form : [3, 3, 3];
+  const avgPos = recent.reduce((sum, v) => sum + (Number(v) || 3), 0) / recent.length;
+  const statValues = Object.values(horse.stats || {}).filter((v) => Number.isFinite(v));
+  const ability = statValues.length ? statValues.reduce((a, b) => a + b, 0) / statValues.length : 60;
+  const seed = hashString(`${race.id}|${horse.num}|${horse.name}|paddock-state`);
+  const jitterCondition = ((seed % 25) - 12) * 0.9;
+  const jitterEnergy = (((seed >>> 8) % 25) - 12) * 0.8;
+  const base = 72 - (avgPos - 2) * 11 + (ability - 64) * 0.35;
+  const condition = clamp(Math.round(base + jitterCondition), 24, 96);
+  const energy = clamp(Math.round(base + 2 + jitterEnergy), 28, 97);
+  return paddockStateProfile(energy, condition);
+}
+
+function paddockWeightForHorse(horse, race, isPlayer) {
+  const weight = isPlayer
+    ? (typeof state.horse.weight === 'number' ? state.horse.weight : (typeof state.horse.weightKg === 'number' ? state.horse.weightKg : 480))
+    : (480 + ((horse.num || 1) * 3) % 24);
+  const isDebut = race.gradeKey === 'maiden' || (isPlayer && state.races.length === 0);
+  if (isDebut) return { weight, delta: null, deltaText: '初出走', isDebut: true };
+  const seed = hashString(`${race.id}|${horse.num}|${horse.name}|paddock-weight|${isPlayer ? state.seed : ''}`);
+  const delta = (seed % 13) - 6;
+  const deltaText = delta > 0 ? `+${delta}kg` : delta < 0 ? `${delta}kg` : '±0kg';
+  return { weight, delta, deltaText, isDebut: false };
+}
+
+function paddockCommentFor(stateInfo, weightInfo) {
+  const base = PADDOCK_COMMENTS[stateInfo.key] || PADDOCK_COMMENTS.normal;
+  let weightNote = '';
+  if (weightInfo.isDebut) {
+    weightNote = `初出走で馬体重${weightInfo.weight}kg。`;
+  } else if (weightInfo.delta > 0) {
+    const note = stateInfo.key === 'great' || stateInfo.key === 'good'
+      ? '成長分もうかがえる。'
+      : stateInfo.key === 'normal' ? 'まずまずの範囲。' : 'やや増え気味で気合が入りやすい。';
+    weightNote = `馬体重は前走比+${weightInfo.delta}kgで、${note}`;
+  } else if (weightInfo.delta < 0) {
+    const note = stateInfo.key === 'low' || stateInfo.key === 'bad' ? '細さが少し気になる。' : 'キビキビとした動き。';
+    weightNote = `馬体重は前走比${weightInfo.delta}kgで、${note}`;
+  } else {
+    weightNote = '馬体重は前走比±0kgで変わりない。';
+  }
+  return `${base}${weightNote}`;
+}
+
 function renderRaceDay() {
   const route = stateRoute();
   const race = getRaceById(ui.selectedRaceId) || getRaceByWeek(state.week, route.id);
@@ -1213,36 +1287,33 @@ function renderRaceDay() {
 
   if (!field.some((h) => h.num === ui.paddockHorseNum)) ui.paddockHorseNum = playerIdx >= 0 ? field[playerIdx].num : 8;
   const activeIdx = field.findIndex((h) => h.num === ui.paddockHorseNum);
-  const active = field[activeIdx >= 0 ? activeIdx : playerIdx];
-  const activePop = odds.popByIndex[activeIdx >= 0 ? activeIdx : playerIdx];
+  const activeFieldIdx = activeIdx >= 0 ? activeIdx : playerIdx;
+  const active = field[activeFieldIdx];
+  const activePop = odds.popByIndex[activeFieldIdx];
   const isActivePlayer = !!active?.isPlayer;
-  const activeComment = isActivePlayer ? formComment(state.energy, state.condition) : (active?.comment || '落ち着いた動きを見せている。');
-  const activeFormText = isActivePlayer
-    ? formInfo(state.energy, state.condition).label
+  const paddockStates = field.map((h) => paddockStateForHorse(h, race));
+  const paddockWeights = field.map((h) => paddockWeightForHorse(h, race, !!h.isPlayer));
+  const activeState = paddockStates[activeFieldIdx];
+  const activeWeightInfo = paddockWeights[activeFieldIdx];
+  const activeComment = paddockCommentFor(activeState, activeWeightInfo);
+  const recentText = isActivePlayer
+    ? (state.races.length ? `近走 ${state.races.slice(-3).reverse().map((r) => r.pos).join('-')}` : '初出走')
     : `近走 ${active?.form?.join('-') || 'データなし'}`;
-  const previous = isActivePlayer
-    ? (state.races.length ? `${state.races[state.races.length - 1].pos}着` : '初出走')
-    : (active?.form?.length ? `${active.form[0]}着` : '成績なし');
-  const previousDelta = isActivePlayer
-    ? (state.races.length ? '前走比 変化なし' : '前走比 —')
-    : '前走比 参考成績';
-  const activeWeight = isActivePlayer
-    ? (typeof state.horse.weight === 'number' ? state.horse.weight : (typeof state.horse.weightKg === 'number' ? state.horse.weightKg : 480))
-    : (480 + ((active?.num || 1) * 3) % 24);
 
   const runnerButtons = field.map((h, i) => {
     const isPlayer = !!h.isPlayer;
     const selected = h.num === ui.paddockHorseNum;
     const pop = odds.popByIndex[i];
-    return `<button type="button" class="paddock-runner${selected ? ' is-selected' : ''}${isPlayer ? ' is-my-horse' : ''}" data-action="paddock-select-horse" data-num="${h.num}" aria-label="${esc(h.name)}を表示">
+    const stateInfo = paddockStates[i];
+    return `<button type="button" class="paddock-runner${selected ? ' is-selected' : ''}${isPlayer ? ' is-my-horse' : ''}" data-action="paddock-select-horse" data-num="${h.num}" aria-label="${esc(h.name)}（${esc(stateInfo.short)}：${esc(stateInfo.label)}）を表示">
       <span class="pr-num">${h.num}</span>
       <span class="pr-silk">${silkSVG(h.silks)}</span>
       <span class="pr-name">${esc(h.name)}${isPlayer ? '<small>MY HORSE</small>' : ''}</span>
+      <span class="pr-state is-${stateInfo.tone}" title="${esc(stateInfo.short)}：${esc(stateInfo.label)}">${stateInfo.arrow}</span>
       <span class="pr-pop">${pop}人気</span>
     </button>`;
   }).join('');
 
-  const activeFi = isActivePlayer ? formInfo(state.energy, state.condition) : { label: activeFormText, cls: 'form-mid' };
   const isFinal = race.id === route.finalId;
   const isQualifier = race.id === route.qualifierId;
   const note = isQualifier
@@ -1293,22 +1364,22 @@ function renderRaceDay() {
             <div class="paddock-badges">
               ${styleTag(active.style)}
               ${isActivePlayer ? '<span class="my-horse-tag">MY HORSE</span>' : ''}
-              <span class="form-pill ${activeFi.cls}">${esc(activeFi.label)}</span>
+              <span class="paddock-state is-${activeState.tone}" title="${esc(activeState.short)}"><b>${activeState.icon}</b>${esc(activeState.label)}</span>
             </div>
             <dl class="paddock-specs">
               <div><dt>馬番</dt><dd>${active.num}番</dd></div>
               <div><dt>脚質</dt><dd>${esc(active.style)}</dd></div>
               <div><dt>騎手</dt><dd>${esc(active.jockey)}</dd></div>
-              <div><dt>馬体重</dt><dd>${activeWeight}kg</dd></div>
-              <div><dt>前走比</dt><dd>${esc(previous)}</dd></div>
+              <div><dt>馬体重</dt><dd>${activeWeightInfo.weight}kg</dd></div>
+              <div><dt>前走比</dt><dd class="paddock-weight-delta is-${activeWeightInfo.isDebut ? 'debut' : activeWeightInfo.delta > 0 ? 'up' : activeWeightInfo.delta < 0 ? 'down' : 'flat'}">${esc(activeWeightInfo.deltaText)}</dd></div>
             </dl>
-            ${isActivePlayer ? `<div class="paddock-vitals">
-              <div class="vital"><div class="vital-head"><span>調子</span><b>${Math.round(activeFi.form)}<small>/100</small></b></div><div class="vital-bar"><i class="vital-fill condition" style="width:${activeFi.form}%"></i></div></div>
-              <div class="vital"><div class="vital-head"><span>気合</span><b>${Math.round(state.condition)}<small>/100</small></b></div><div class="vital-bar"><i class="vital-fill condition" style="width:${clamp(state.condition,0,100)}%"></i></div></div>
-              <div class="vital"><div class="vital-head"><span>体力</span><b>${Math.round(state.energy)}<small>/100</small></b></div><div class="vital-bar"><i class="vital-fill energy" style="width:${clamp(state.energy,0,100)}%"></i></div></div>
-            </div>` : ''}
+            <div class="paddock-vitals">
+              <div class="vital"><div class="vital-head"><span>調子</span><b>${Math.round(activeState.form)}<small>/100</small></b></div><div class="vital-bar"><i class="vital-fill condition" style="width:${clamp(activeState.form, 0, 100)}%"></i></div></div>
+              <div class="vital"><div class="vital-head"><span>気合</span><b>${Math.round(activeState.condition)}<small>/100</small></b></div><div class="vital-bar"><i class="vital-fill condition" style="width:${clamp(activeState.condition, 0, 100)}%"></i></div></div>
+              <div class="vital"><div class="vital-head"><span>体力</span><b>${Math.round(activeState.energy)}<small>/100</small></b></div><div class="vital-bar"><i class="vital-fill energy" style="width:${clamp(activeState.energy, 0, 100)}%"></i></div></div>
+            </div>
             <div class="paddock-comment"><span>パドック寸評</span><p>${esc(activeComment)}</p></div>
-            <p class="paddock-last-run">${esc(previousDelta)}　${esc(activeFormText)}</p>
+            <p class="paddock-last-run">${esc(recentText)}　／　馬体重 ${activeWeightInfo.weight}kg（前走比 ${esc(activeWeightInfo.deltaText)}）</p>
           </div>
 
           <div class="paddock-runner-list" aria-label="出走馬一覧">${runnerButtons}</div>
