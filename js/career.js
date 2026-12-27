@@ -211,9 +211,20 @@ export function computeAutoTraining(state, week = state.week) {
   };
 }
 
-export function trainingParams(state, t, inten) {
+function facilityLevel(facilities, key) {
+  const level = Number(facilities?.[key]);
+  return Number.isFinite(level) ? Math.max(1, Math.min(5, Math.floor(level))) : 1;
+}
+
+export function trainingParams(state, t, inten, opts = {}) {
   const isRest = t.id === 'rest';
-  const cost = isRest ? 0 : t.energy * inten.energy;
+  const facilities = opts.facilities || state?.facilities || {};
+  const hillLevel = facilityLevel(facilities, 'hill');
+  const stableLevel = facilityLevel(facilities, 'stable');
+  const poolLevel = facilityLevel(facilities, 'pool');
+  const baseCost = isRest ? 0 : t.energy * inten.energy;
+  const hillReduction = t.id === 'hill' ? 0.03 * (hillLevel - 1) : 0;
+  const cost = isRest ? 0 : Math.max(1, Math.round(baseCost * (1 - hillReduction)));
   const overdraw = !isRest && state.energy < cost;
   const lowEnergy = !isRest && state.energy < 25;
   let eff = 1;
@@ -221,24 +232,40 @@ export function trainingParams(state, t, inten) {
   if (lowEnergy) eff *= 0.8;
   if (state.condition < 30) eff *= 0.85;
   if (state.condition > 85) eff *= 1.08;
-  const energyAfter = isRest ? Math.min(100, state.energy + t.recovery) : Math.max(0, Math.min(100, state.energy - cost));
-  const conditionAfter = isRest
+  let energyAfter = isRest
+    ? Math.min(100, state.energy + t.recovery)
+    : Math.max(0, Math.min(100, state.energy - cost));
+  let conditionAfter = isRest
     ? Math.min(100, state.condition + t.condition)
     : Math.max(0, Math.min(100, state.condition + t.condition + inten.condition + (overdraw ? -4 : 0)));
+  if (isRest) {
+    const stableBonus = 1 + 0.15 * (stableLevel - 1);
+    const poolBonus = t.id === 'pool' ? 1 + 0.12 * (poolLevel - 1) : 1;
+    energyAfter = Math.min(100, state.energy + Math.round(t.recovery * stableBonus * poolBonus));
+    conditionAfter = Math.min(100, state.condition + Math.round(t.condition * stableBonus));
+  }
   return { cost, overdraw, lowEnergy, lowCondition: state.condition < 30, eff, energyAfter, conditionAfter };
 }
 
-export function previewTrainingGain(state, t, inten, statKey) {
+export function previewTrainingGain(state, t, inten, statKey, opts = {}) {
   const gainDef = t.gains[statKey];
   if (!gainDef) return null;
   const cur = state.stats[statKey];
   if (cur >= 100) return null;
   const [lo, hi] = gainDef;
-  const { eff } = trainingParams(state, t, inten);
+  const { eff } = trainingParams(state, t, inten, opts);
+  const facilities = opts.facilities || state?.facilities || {};
+  const hillLevel = facilityLevel(facilities, 'hill');
+  const trackLevel = facilityLevel(facilities, 'track');
+  const poolLevel = facilityLevel(facilities, 'pool');
+  let facilityBonus = 1;
+  if (t.id === 'hill' && ['speed', 'grit'].includes(statKey)) facilityBonus *= 1 + 0.12 * (hillLevel - 1);
+  if (['canter', 'workout', 'gate'].includes(t.id) && ['stamina', 'kick', 'speed', 'grit', 'start'].includes(statKey)) facilityBonus *= 1 + 0.12 * (trackLevel - 1);
+  if (t.id === 'pool') facilityBonus *= 1 + 0.12 * (poolLevel - 1);
   const growth = state.breeding?.potential ?? 1;
   const dim = 1 - Math.max(0, cur - 75) * 0.012;
-  const min = Math.min(100 - cur, Math.max(0, Math.round(lo * inten.gain * eff * dim * growth * TRAINING_SCALE)));
-  const max = Math.min(100 - cur, Math.max(0, Math.round(hi * inten.gain * eff * dim * growth * TRAINING_SCALE * (inten.id === 'hard' ? 1.1 : 1))));
+  const min = Math.min(100 - cur, Math.max(0, Math.round(lo * inten.gain * eff * dim * growth * TRAINING_SCALE * facilityBonus)));
+  const max = Math.min(100 - cur, Math.max(0, Math.round(hi * inten.gain * eff * dim * growth * TRAINING_SCALE * facilityBonus * (inten.id === 'hard' ? 1.1 : 1))));
   return { min, max };
 }
 
@@ -251,20 +278,31 @@ export function applyTraining(state, week, trainingId, intensityId, opts = {}) {
   const growth = state.breeding?.potential ?? 1;
   const eb = state.energy;
   const cb = state.condition;
-  const { cost, overdraw, eff } = trainingParams(state, t, inten);
+  const { cost, overdraw, eff } = trainingParams(state, t, inten, opts);
   const gains = {};
+  const facilities = opts.facilities || state?.facilities || {};
+  const hillLevel = facilityLevel(facilities, 'hill');
+  const trackLevel = facilityLevel(facilities, 'track');
+  const poolLevel = facilityLevel(facilities, 'pool');
   for (const [stat, [lo, hi]] of Object.entries(t.gains)) {
     const base = lo + Math.floor(rng() * (hi - lo + 1));
     const dim = 1 - Math.max(0, state.stats[stat] - 75) * 0.012;
-    let g = base * inten.gain * eff * dim * growth * TRAINING_SCALE;
+    let facilityBonus = 1;
+    if (t.id === 'hill' && ['speed', 'grit'].includes(stat)) facilityBonus *= 1 + 0.12 * (hillLevel - 1);
+    if (['canter', 'workout', 'gate'].includes(t.id) && ['stamina', 'kick', 'speed', 'grit', 'start'].includes(stat)) facilityBonus *= 1 + 0.12 * (trackLevel - 1);
+    if (t.id === 'pool') facilityBonus *= 1 + 0.12 * (poolLevel - 1);
+    let g = base * inten.gain * eff * dim * growth * TRAINING_SCALE * facilityBonus;
     if (inten.id === 'hard' && rng() < 0.3) g *= 1.15;
     const before = state.stats[stat];
     state.stats[stat] = Math.min(100, state.stats[stat] + Math.max(0, Math.round(g)));
     if (state.stats[stat] > before) gains[stat] = state.stats[stat] - before;
   }
   if (isRest) {
-    state.energy = Math.min(100, state.energy + t.recovery);
-    state.condition = Math.min(100, state.condition + t.condition);
+    const stableLevel = facilityLevel(facilities, 'stable');
+    const stableBonus = 1 + 0.15 * (stableLevel - 1);
+    const poolBonus = t.id === 'pool' ? 1 + 0.12 * (poolLevel - 1) : 1;
+    state.energy = Math.min(100, state.energy + Math.round(t.recovery * stableBonus * poolBonus));
+    state.condition = Math.min(100, state.condition + Math.round(t.condition * stableBonus));
   } else {
     state.energy = Math.max(0, Math.min(100, state.energy - cost));
     state.condition = Math.max(0, Math.min(100, state.condition + t.condition + inten.condition + (overdraw ? -4 : 0)));

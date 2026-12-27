@@ -241,7 +241,7 @@ function normalizePersistent(p) {
   for (const key of Object.keys(DEFAULT_FACILITIES)) {
     const level = Number(facilities[key]);
     out.facilities[key] = Number.isFinite(level) && level >= 1
-      ? Math.floor(level)
+      ? Math.min(5, Math.floor(level))
       : DEFAULT_FACILITIES[key];
   }
   return out;
@@ -265,6 +265,38 @@ function savePersistent() {
 
 function clearPersistent() {
   try { localStorage.removeItem(PERSIST_KEY); } catch { /* ignore */ }
+}
+
+const FACILITY_UPGRADE_COSTS = { 1: 1000, 2: 3000, 3: 7000, 4: 15000 };
+const FACILITY_INFO = {
+  hill: { name: '坂路', icon: 'hill', bonus: 'スピード・根性 +12%/Lv', detail: '坂路調教の上昇量。Lvごとに体力消費も軽減。' },
+  track: { name: 'トラック', icon: 'canter', bonus: 'トラック系調教 +12%/Lv', detail: 'キャンター・併せ馬・ゲート練習の上昇量。スタミナ・切れ味・スタート系にも適用。' },
+  pool: { name: 'プール', icon: 'pool', bonus: 'プール調教・回復 +12%/Lv', detail: 'プール調教の上昇量と疲労回復効果。' },
+  stable: { name: '厩舎', icon: 'rest', bonus: '休養回復 +15%/Lv', detail: '休養時の体力・調子・気合の回復量。' },
+};
+
+function facilitiesModalHTML(feedback = '') {
+  const p = ensurePersistent();
+  const cards = Object.entries(FACILITY_INFO).map(([key, info]) => {
+    const level = p.facilities[key];
+    const maxed = level >= 5;
+    const cost = FACILITY_UPGRADE_COSTS[level];
+    const canAfford = cost != null && p.funds >= cost;
+    const nextBonus = key === 'stable'
+      ? `Lv${level + 1}：休養回復 +${15 * level}%（Lvごと+15%）`
+      : key === 'pool'
+        ? `Lv${level + 1}：調教・回復 +${12 * level}%（Lvごと+12%）`
+        : `Lv${level + 1}：ボーナス +${12 * level}%（Lvごと+12%）`;
+    return `<article class="facility-card">
+      <div class="facility-card-head"><span class="facility-icon">${TRAIN_ICON[info.icon] || ''}</span><div><h4>${esc(info.name)}</h4><span class="facility-level">Lv ${level} / 5</span></div></div>
+      <p class="facility-bonus"><b>現在：</b>${esc(info.bonus)}</p>
+      <p class="facility-detail">${esc(info.detail)}</p>
+      ${maxed
+        ? '<div class="facility-next"><b>次Lv：</b>なし</div><button type="button" class="facility-upgrade is-max" disabled>MAX</button>'
+        : `<div class="facility-next"><b>次Lv効果：</b>${esc(nextBonus)}</div><div class="facility-cost"><span>強化費用</span><b>${esc(formatFunds(cost))}</b></div><button type="button" class="facility-upgrade" data-action="upgrade-facility" data-facility="${key}" ${canAfford ? '' : 'disabled'}>${canAfford ? '強化する' : '資金不足'}</button>`}
+    </article>`;
+  }).join('');
+  return `<h3 class="modal-title">育成場</h3><div class="modal-body facility-modal"><div class="facility-funds"><span>所持金</span><b>${esc(formatFunds(p.funds))}</b></div>${feedback ? `<div class="facility-feedback" role="status">${esc(feedback)}</div>` : ''}<div class="facility-grid">${cards}</div></div>`;
 }
 
 function ensurePersistent() {
@@ -396,7 +428,8 @@ function renderChrome() {
       meta += `<span class="meta-chip meta-chip--gold">WEEK <b>${Math.min(state.week, CAREER_WEEKS)}</b>/${CAREER_WEEKS}</span>`;
     }
     const p = ensurePersistent();
-    meta += `<span class="meta-chip meta-chip--funds" title="周回を引き継ぐ所持金"><span class="funds-label">資金</span><b>${esc(formatFunds(p.funds))}</b></span>`;
+      meta += `<span class="meta-chip meta-chip--funds" title="周回を引き継ぐ所持金"><span class="funds-label">資金</span><b>${esc(formatFunds(p.funds))}</b></span>`;
+    meta += `<button type="button" class="facility-open-btn" data-action="open-facilities" title="育成場">育成場</button>`;
     if (ui.screen !== 'ending') {
       meta += `<span class="meta-chip meta-optional">賞金 <b>${esc(formatMoney(state.money))}</b></span>`;
       meta += `<span class="meta-chip meta-optional">成績 <b>${state.races.length}戦${winsCount()}勝</b></span>`;
@@ -925,7 +958,7 @@ function horseCardHTML(preview) {
     let deltaHTML = '<span class="stat-delta is-empty">—</span>';
     let ghost = '';
     if (t && inten && t.gains[m.key]) {
-      const pg = previewTrainingGain(state, t, inten, m.key);
+      const pg = previewTrainingGain(state, t, inten, m.key, { facilities: ensurePersistent().facilities });
       if (pg) {
         ghost = `<i class="stat-fill is-preview" style="width:${Math.min(100, v + pg.max)}%"></i>`;
         deltaHTML = `<span class="stat-delta">+${pg.min === pg.max ? pg.max : `${pg.min}〜${pg.max}`}</span>`;
@@ -1057,7 +1090,7 @@ function autoTrainingPanelHTML(final = false) {
     : auto;
   const t = getTrainingById(plan.trainingId);
   const inten = t.id === 'rest' ? getIntensityById('normal') : getIntensityById(plan.intensityId);
-  const params = trainingParams(state, t, inten);
+  const params = trainingParams(state, t, inten, { facilities: ensurePersistent().facilities });
 
   let chips = '';
   if (t.id === 'rest') {
@@ -1065,7 +1098,7 @@ function autoTrainingPanelHTML(final = false) {
   } else {
     chips = Object.entries(t.gains).map(([stat]) => {
       const meta = STAT_META.find((m) => m.key === stat);
-      const pg = previewTrainingGain(state, t, inten, stat);
+      const pg = previewTrainingGain(state, t, inten, stat, { facilities: ensurePersistent().facilities });
       const cls = t.main === stat ? ' is-gold' : '';
       if (!pg) return `<span class="gain-chip is-max${cls}"><i>${esc(meta.short)}</i>MAX</span>`;
       return `<span class="gain-chip${cls}"><i>${esc(meta.short)}</i>+${pg.min === pg.max ? pg.max : `${pg.min}〜${pg.max}`}</span>`;
@@ -2559,7 +2592,7 @@ function handleAutoTraining() {
   const plan = ui.trainingMode === 'manual'
     ? { trainingId: ui.manualTrainingId, intensityId: ui.manualIntensityId }
     : computeAutoTraining(state, week);
-  const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: ui.trainingMode === 'auto' });
+  const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: ui.trainingMode === 'auto', facilities: ensurePersistent().facilities });
   ui.lastTraining = res;
   state.autoLog.push({ week, trainingId: res.trainingId, intensityId: res.intensityId, gains: res.gains });
   sound.training();
@@ -2588,7 +2621,7 @@ function handleSkipWeek() {
   }
   const week = state.week;
   const plan = computeAutoTraining(state, week);
-  const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: true });
+  const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: true, facilities: ensurePersistent().facilities });
   ui.lastTraining = res;
   state.autoLog.push({ week, trainingId: res.trainingId, intensityId: res.intensityId, gains: res.gains });
   sound.training();
@@ -2649,6 +2682,30 @@ function handleAction(action, el, e) {
     case 'open-help':
       openModal(helpModalHTML());
       break;
+    case 'open-facilities':
+      openModal(facilitiesModalHTML());
+      break;
+    case 'upgrade-facility': {
+      const key = el.dataset.facility;
+      if (!Object.prototype.hasOwnProperty.call(FACILITY_INFO, key)) break;
+      const p = ensurePersistent();
+      const level = p.facilities[key];
+      if (level >= 5) {
+        openModal(facilitiesModalHTML('すでに最大Lvです。'));
+        break;
+      }
+      const cost = FACILITY_UPGRADE_COSTS[level];
+      if (!cost || p.funds < cost) {
+        openModal(facilitiesModalHTML('資金が不足しています。レース賞金を獲得してください。'));
+        break;
+      }
+      p.funds -= cost;
+      p.facilities[key] += 1;
+      savePersistent();
+      openModal(facilitiesModalHTML(`${FACILITY_INFO[key].name}をLv ${p.facilities[key]} に強化しました。`));
+      renderChrome();
+      break;
+    }
     case 'close-modal':
       closeModal();
       break;
