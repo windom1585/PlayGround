@@ -215,6 +215,8 @@ em { font-style: normal; }
 }
 .btn:active { transform: translateY(1px) scale(.99); }
 .btn small { font-family: var(--cond); font-weight: 600; font-size: 13px; opacity: .75; letter-spacing: .04em; }
+.btn svg { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn-lg svg { width: 20px; height: 20px; }
 .btn-gold {
   background: linear-gradient(180deg, #f3ca66 0%, #dfa940 55%, #c9932f 100%);
   color: #251a05;
