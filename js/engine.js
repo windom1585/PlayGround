@@ -1,21 +1,39 @@
 // 蒼穹のターフ — race simulation engine
-// A deterministic, seeded pace-and-kick model. No external dependencies.
+// A deterministic, seeded "Derby Stallion" style pace-and-kick model:
+// each runner has its own running style, jockey tactics (go / makuri timing),
+// stamina budget, late kick and stretch-duel grit. No external dependencies.
 
 export const STYLES = ['逃げ', '先行', '差し', '追込'];
 
+// Style profile used by the simulation. `early`/`mid`/`late` are cruising-speed
+// offsets (fraction of race distance per unit race time). `kickMul` scales the
+// rider's late asking, `drain` scales stamina use, `paceSens` is how strongly
+// the horse is helped by a slow pace or hurt by a fast one late.
+// `frontness` drives how much the horse follows the field pace early.
 export const STYLE_INFO = {
-  '逃げ': { key: 'nige', early: 0.0082, mid: 0.0020, late: -0.0062, fatigue: 1.0, paceSens: 1.0, color: '#e0603f' },
-  '先行': { key: 'senko', early: 0.0040, mid: 0.0030, late: -0.0010, fatigue: 0.55, paceSens: 0.55, color: '#d9a441' },
-  '差し': { key: 'sashi', early: -0.0030, mid: 0.0005, late: 0.0052, fatigue: 0.15, paceSens: -0.55, color: '#3d8f7a' },
-  '追込': { key: 'oikomi', early: -0.0070, mid: -0.0020, late: 0.0090, fatigue: 0.0, paceSens: -1.0, color: '#4d6fb0' },
+  '逃げ': { key: 'nige', label: '逃げ', early: 0.0120, mid: 0.0036, late: -0.0050, kickMul: 0.80, drain: 1.06, paceSens: 1.3, frontness: 1.0, goTau: 0.585, color: '#e0603f' },
+  '先行': { key: 'senko', label: '先行', early: 0.0036, mid: 0.0031, late: -0.0008, kickMul: 0.95, drain: 1.04, paceSens: 0.4, frontness: 0.62, goTau: 0.61, color: '#d9a441' },
+  '差し': { key: 'sashi', label: '差し', early: -0.0024, mid: 0.0004, late: 0.0032, kickMul: 1.14, drain: 0.92, paceSens: -0.6, frontness: 0.16, goTau: 0.645, color: '#3d8f7a' },
+  '追込': { key: 'oikomi', label: '追込', early: -0.0065, mid: -0.0024, late: 0.0062, kickMul: 1.34, drain: 0.82, paceSens: -1.1, frontness: 0.0, goTau: 0.675, color: '#4d6fb0' },
 };
 
-const ABILITY_COEF = 0.00062;
-const START_COEF = 0.030;
-const KICK_COEF = 0.040;
-const GRIT_COEF = 0.012;
-const FATIGUE_COEF = 0.012;
-const PACE_COEF = 0.0042;
+const ABILITY_COEF = 0.00095;
+const START_COEF = 0.032;
+const GRIT_COEF = 0.024;
+const PACE_COEF = 0.0058;
+const BASE_DRAIN = 0.74;
+const KICK_DRAIN = 0.17;
+const MAKURI_DRAIN = 0.21;
+const FORM_NOISE = 0.0022;
+const GATE_NOISE = 0.0044;
+const KICK_NOISE = 0.16;
+const DUEL_NOISE = 0.0013;
+
+const PACE_TABLE = {
+  high: { speed: 0.0065, intensity: 1.22, sign: -1 },
+  average: { speed: 0.0, intensity: 1.0, sign: 0 },
+  slow: { speed: -0.0065, intensity: 0.78, sign: 1 },
+};
 
 export function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 export function lerp(a, b, t) { return a + (b - a) * t; }
@@ -93,30 +111,54 @@ export function buildRaceContext(race, horses) {
   const meanRaw = raw.reduce((a, b) => a + b, 0) / raw.length;
   const baseSpeed = baseSpeedFor(distance);
   const baseTime = distance / baseSpeed;
+  // Longer trips demand more from the stamina budget, making stamina a live
+  // factor rather than only a weight in the overall ability score.
+  const drainScale = 0.86 + clamp((distance - 1200) / 1200, 0, 1) * 0.24;
+  const duelRange = 3.7 / distance;
 
   const runners = horses.map((h, i) => {
     const st = STYLE_INFO[h.style] || STYLE_INFO['先行'];
     const s = h.stats;
     const formBoost = h.formBoost || 0;
+    const kickAmp = (0.0165 + (s.kick - 70) * 0.00042) * st.kickMul;
     return {
       horse: h,
       index: i,
       num: h.num,
       style: st,
+      styleName: h.style,
       abilityTerm: (raw[i] - meanRaw) * ABILITY_COEF + formBoost,
       startTerm: ((s.start - 70) / 100) * START_COEF,
-      kickTerm: ((s.kick - 70) / 100) * KICK_COEF,
-      gritTerm: ((s.grit - 70) / 100) * GRIT_COEF,
-      fatigueBase: (1 - s.stamina / 100) * FATIGUE_COEF * (st.fatigue + 0.25),
+      gritTerm: ((s.grit - 80) / 100) * GRIT_COEF,
+      kickAmp,
+      staminaPool: 0.50 + clamp(s.stamina, 0, 120) / 100 * 0.62,
+      staminaStat: s.stamina,
+      kickStat: s.kick,
+      speedStat: s.speed,
+      startStat: s.start,
+      gritStat: s.grit,
+      // Legacy fields kept for any external read of runner metadata.
+      kickTerm: ((s.kick - 70) / 100) * 0.04,
+      fatigueBase: (1 - s.stamina / 100) * 0.012 * (st.drain * 0.8 + 0.2),
     };
   });
 
   const frontCount = horses.reduce((n, h) => n + (h.style === '逃げ' ? 1 : h.style === '先行' ? 0.5 : 0), 0);
-  const pHigh = clamp(0.16 + frontCount * 0.055, 0.12, 0.55);
-  const pSlow = clamp(0.30 - frontCount * 0.035, 0.10, 0.35);
+  // The strongest front-runner's dash influences how fast the field goes.
+  let frontTempo = 0;
+  let bestFront = -Infinity;
+  for (const r of runners) {
+    if (r.style.frontness >= 0.6) {
+      const tempo = (r.speedStat + r.startStat) / 2;
+      if (tempo > bestFront) { bestFront = tempo; frontTempo = tempo; }
+    }
+  }
+  const tempoBias = bestFront > -Infinity ? clamp((frontTempo - 82) / 100, -0.05, 0.08) : 0;
+  const pHigh = clamp(0.16 + frontCount * 0.055 + tempoBias, 0.12, 0.55);
+  const pSlow = clamp(0.30 - frontCount * 0.035 - tempoBias * 0.55, 0.10, 0.35);
   const paceProbs = { high: pHigh, average: Math.max(0.1, 1 - pHigh - pSlow), slow: pSlow };
 
-  return { race, horses, runners, distance, weights, baseSpeed, baseTime, paceProbs };
+  return { race, horses, runners, distance, weights, baseSpeed, baseTime, paceProbs, drainScale, duelRange };
 }
 
 function samplePace(ctx, rng) {
@@ -127,132 +169,226 @@ function samplePace(ctx, rng) {
   return 'slow';
 }
 
-function makeNoise(rng) {
-  return {
-    form: gaussian(rng) * 0.0026,
-    gate: gaussian(rng) * 0.0042,
-    kick: gaussian(rng) * 0.0034,
-  };
+function makeNoise(rng, runner, pace) {
+  const st = runner.style;
+  const form = gaussian(rng) * FORM_NOISE;
+  const gate = gaussian(rng) * GATE_NOISE;
+  const kick = gaussian(rng) * KICK_NOISE;
+  const duel = gaussian(rng) * DUEL_NOISE;
+  const goJitter = gaussian(rng) * 0.024;
+  const moveRoll = rng();
+  const moveTiming = rng();
+
+  let goTau = st.goTau + goJitter;
+  if (pace === 'high' && st.frontness >= 0.6) goTau -= 0.012;
+  if (pace === 'slow' && st.frontness >= 0.6) goTau += 0.014;
+
+  const isCloser = st.key === 'sashi' || st.key === 'oikomi';
+  let makuri = false;
+  let macStart = 0;
+  let macDur = 0;
+  let macAmp = 0;
+  if (isCloser) {
+    // Closers may take matters into their own hands when the pace is soft and
+    // the rider fears being left with too much ground to make up.
+    const paceProb = pace === 'slow' ? 0.44 : pace === 'average' ? 0.22 : 0.07;
+    const statFactor = clamp(0.72 + (runner.kickStat + runner.staminaStat - 150) * 0.01, 0.5, 1.35);
+    if (moveRoll < paceProb * statFactor) {
+      makuri = true;
+      const base = pace === 'slow' ? 0.455 : 0.485;
+      macStart = base + moveTiming * 0.085;
+      macDur = 0.17 + moveTiming * 0.07;
+      macAmp = (0.0075 + clamp((runner.kickStat - 65) / 100, 0, 0.35) * 0.018) * (1 + gaussian(rng) * 0.1);
+      // After spending energy to move up, the final kick comes a little later.
+      goTau = Math.max(goTau + 0.02, 0.665 + goJitter * 0.5);
+    }
+  }
+
+  return { form, gate, kick, duel, goTau, makuri, macStart, macDur, macAmp };
 }
 
-function velocityAt(r, p, pace, noise) {
-  const st = r.style;
-  const earlyW = 1 - smooth(0.28, 0.52, p);
-  const midW = smooth(0.25, 0.45, p) * (1 - smooth(0.65, 0.85, p));
-  const lateW = smooth(0.58, 0.82, p);
-  const startW = 1 - smooth(0.06, 0.22, p);
-  const paceSign = pace === 'high' ? -1 : pace === 'slow' ? 1 : 0;
-
-  let v = 1 + r.abilityTerm + noise.form;
-  v += earlyW * st.early + midW * st.mid + lateW * (st.late + r.gritTerm + paceSign * st.paceSens * PACE_COEF);
-  v += startW * (r.startTerm + noise.gate);
-  v += lateW * (r.kickTerm + noise.kick);
-  v -= r.fatigueBase * smooth(0.55, 0.95, p) * (pace === 'high' ? 1.25 : 1);
-  return v;
-}
-
-/** Fast simulation used for odds / popularity. Returns finishing order (indices). */
-function simulateFast(ctx, rng) {
+/**
+ * Shared integrator used by the detailed race and the fast odds Monte Carlo.
+ * Race time `tau` is normalised so that actual seconds = tau * ctx.baseTime.
+ * Progress is a fraction of the race distance (0..1).
+ */
+function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
   const n = ctx.runners.length;
   const pace = samplePace(ctx, rng);
-  const noises = ctx.runners.map(() => makeNoise(rng));
+  const temp = PACE_TABLE[pace] || PACE_TABLE.average;
+  const noises = ctx.runners.map((r) => makeNoise(rng, r, pace));
+
   const progress = new Float64Array(n);
+  const stamina = new Float64Array(n);
+  for (let i = 0; i < n; i++) stamina[i] = ctx.runners[i].staminaPool;
   const finish = new Float64Array(n).fill(Infinity);
-  const steps = 150;
+  const paths = recordPaths ? Array.from({ length: n }, () => new Float32Array(maxSteps + 1)) : null;
   const dt = 1 / steps;
   let active = n;
-  for (let step = 1; step <= 300 && active > 0; step++) {
-    const p = (step - 0.5) / steps;
+  let lastStep = 0;
+  const duelFlags = new Uint8Array(n);
+  const duelRange = ctx.duelRange;
+
+  for (let step = 1; step <= maxSteps && active > 0; step++) {
+    const tau = (step - 0.5) * dt;
+    const earlyW = 1 - smooth(0.26, 0.46, tau);
+    const midW = smooth(0.22, 0.40, tau) * (1 - smooth(0.58, 0.78, tau));
+    const lateW = smooth(0.58, 0.80, tau);
+    const startW = 1 - smooth(0.04, 0.17, tau);
+
+    // Stretch duels: horses within about 1.5 lengths late in the race fight
+    // harder when their grit is high.
+    const duelOn = tau > 0.74 && lateW > 0.05;
+    if (duelOn) {
+      duelFlags.fill(0);
+      for (let i = 0; i < n; i++) {
+        if (finish[i] !== Infinity) continue;
+        const pi = progress[i];
+        for (let j = i + 1; j < n; j++) {
+          if (finish[j] !== Infinity) continue;
+          if (Math.abs(pi - progress[j]) < duelRange) {
+            duelFlags[i] = 1;
+            duelFlags[j] = 1;
+          }
+        }
+      }
+    }
+
     for (let i = 0; i < n; i++) {
-      if (finish[i] !== Infinity) continue;
-      const v = velocityAt(ctx.runners[i], p, pace, noises[i]);
+      if (finish[i] !== Infinity) {
+        if (recordPaths) paths[i][step] = 1;
+        continue;
+      }
+      const r = ctx.runners[i];
+      const st = r.style;
+      const d = noises[i];
+      const energyRatio = stamina[i] / r.staminaPool;
+      const energyMul = clamp(0.22 + energyRatio * 1.55, 0.08, 1.16);
+
+      let v = 1 + r.abilityTerm + d.form;
+      v += startW * (r.startTerm + d.gate);
+      const follow = 0.55 + 0.25 * st.frontness;
+      v += earlyW * (st.early + temp.speed * follow);
+      v += midW * (st.mid + temp.speed * 0.45 * follow);
+      v += lateW * (st.late + temp.sign * st.paceSens * PACE_COEF);
+
+      let kickRamp = 0;
+      if (tau > d.goTau - 0.025) {
+        kickRamp = smooth(d.goTau - 0.025, d.goTau + 0.05, tau)
+          * (1 - 0.30 * smooth(d.goTau + 0.10, 1.06, tau));
+      }
+      let macRamp = 0;
+      if (d.makuri && tau > d.macStart - 0.02) {
+        macRamp = smooth(d.macStart - 0.02, d.macStart + 0.035, tau)
+          * (1 - smooth(d.macStart + d.macDur, d.macStart + d.macDur + 0.09, tau));
+      }
+      if (kickRamp > 0) {
+        v += kickRamp * r.kickAmp * (d.makuri ? 0.76 : 1) * energyMul * (1 + d.kick);
+      }
+      if (macRamp > 0) {
+        v += macRamp * d.macAmp * energyMul;
+      }
+      if (stamina[i] < 0) {
+        const deficit = -stamina[i] / r.staminaPool;
+        v -= Math.min(0.016, deficit * 0.075) * (0.4 + 0.6 * lateW);
+      }
+      if (duelFlags[i]) {
+        v += (r.gritTerm + d.duel) * lateW;
+      }
+
+      let drain = BASE_DRAIN * temp.intensity * st.drain * ctx.drainScale;
+      if (kickRamp > 0) drain += KICK_DRAIN * kickRamp * (d.makuri ? 0.8 : 1);
+      if (macRamp > 0) drain += MAKURI_DRAIN * macRamp;
+      stamina[i] -= drain * dt;
+      if (stamina[i] < -0.35 * r.staminaPool) stamina[i] = -0.35 * r.staminaPool;
+
       const prev = progress[i];
       const next = prev + v * dt;
       if (next >= 1) {
-        const frac = (1 - prev) / (next - prev);
+        const frac = clamp((1 - prev) / Math.max(1e-9, next - prev), 0, 1);
         finish[i] = (step - 1 + frac) * dt;
         progress[i] = 1;
-        active--;
-      } else {
-        progress[i] = next;
-      }
-    }
-  }
-  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => finish[a] - finish[b]);
-  return { order, finish, pace };
-}
-
-/** Detailed simulation with full progress paths, sectionals and call events. */
-export function simulateRaceDetailed(ctx, seed) {
-  const rng = mulberry32(seed);
-  const n = ctx.runners.length;
-  const pace = samplePace(ctx, rng);
-  const noises = ctx.runners.map(() => makeNoise(rng));
-  const steps = 240;
-  const dt = 1 / steps;
-  const maxSteps = 420;
-  const paths = Array.from({ length: n }, () => new Float32Array(maxSteps + 1));
-  const finish = new Float64Array(n).fill(Infinity);
-  let active = n;
-  let lastStep = 0;
-
-  for (let step = 1; step <= maxSteps && active > 0; step++) {
-    const p = (step - 0.5) / steps;
-    for (let i = 0; i < n; i++) {
-      if (finish[i] !== Infinity) {
-        paths[i][step] = 1;
-        continue;
-      }
-      const v = velocityAt(ctx.runners[i], p, pace, noises[i]);
-      const prev = paths[i][step - 1];
-      const next = prev + v * dt;
-      if (next >= 1) {
-        const frac = (1 - prev) / (next - prev);
-        finish[i] = (step - 1 + frac) * dt;
-        paths[i][step] = 1;
+        if (recordPaths) paths[i][step] = 1;
         active--;
         lastStep = Math.max(lastStep, step);
       } else {
-        paths[i][step] = next;
+        // Guard against pathological negative speed while exhausted.
+        progress[i] = next > prev ? next : prev;
+        if (recordPaths) paths[i][step] = progress[i];
       }
     }
   }
-  // Fill any trailing steps (safety) and trim arrays.
-  const maxFinish = Math.max(...finish.filter(Number.isFinite));
+
+  // Safety net: force-finish any runner still on course after maxSteps.
+  if (active > 0) {
+    const fallback = maxSteps * dt;
+    for (let i = 0; i < n; i++) {
+      if (finish[i] === Infinity) {
+        finish[i] = fallback;
+        progress[i] = 1;
+        if (recordPaths) for (let s = 0; s < paths[i].length; s++) paths[i][s] = 1;
+      }
+    }
+  }
+
+  const maxFinish = Math.max(...Array.from(finish).filter(Number.isFinite));
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => finish[a] - finish[b]);
+
+  if (!recordPaths) {
+    return { pace, order, finish, maxFinish };
+  }
+
   const trimStep = Math.min(maxSteps, Math.ceil(maxFinish * steps) + 1);
   for (let i = 0; i < n; i++) {
     for (let s = 0; s <= trimStep; s++) {
-      if (paths[i][s] === 0 && s > 0 && finish[i] !== Infinity && s / steps >= finish[i]) paths[i][s] = 1;
+      if (finish[i] !== Infinity && s / steps >= finish[i] && paths[i][s] === 0) paths[i][s] = 1;
     }
     paths[i] = paths[i].slice(0, trimStep + 1);
   }
 
-  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => finish[a] - finish[b]);
-  const times = finish.map((f) => f * ctx.baseTime);
-  const last3f = finish.map((f, i) => {
+  const times = Array.from(finish).map((f) => f * ctx.baseTime);
+  const last3f = Array.from(finish).map((f, i) => {
     const target = 1 - 600 / ctx.distance;
     const path = paths[i];
-    let t600 = 0;
-    for (let s = 1; s < path.length; s++) {
-      if (path[s] >= target) {
-        const prev = path[s - 1];
-        const frac = (target - prev) / Math.max(1e-9, path[s] - prev);
-        t600 = (s - 1 + frac) / steps;
-        break;
+    let t600 = finish[i];
+    if (target <= 0) {
+      t600 = 0;
+    } else {
+      for (let s = 1; s < path.length; s++) {
+        if (path[s] >= target) {
+          const prev = path[s - 1];
+          const frac = (target - prev) / Math.max(1e-9, path[s] - prev);
+          t600 = (s - 1 + frac) / steps;
+          break;
+        }
       }
     }
     return Math.max(0, (f - t600) * ctx.baseTime);
   });
 
   const winnerFinish = finish[order[0]];
-  const margins = finish.map((f) => (f - winnerFinish) * ctx.baseTime);
+  const margins = Array.from(finish).map((f) => (f - winnerFinish) * ctx.baseTime);
   const photoFinish = margins[order[1]] < 0.065;
+  const tactics = noises.map((d) => ({
+    makuri: d.makuri, goTau: d.goTau, macStart: d.macStart, macDur: d.macDur, macAmp: d.macAmp,
+  }));
 
-  const sim = {
-    ctx, seed, pace, order, finish, times, last3f, margins, photoFinish,
-    paths, steps, maxFinish, winnerFinish, trimStep,
-    callEvents: [],
+  return {
+    pace, order, finish, paths, steps, times, last3f, margins, photoFinish,
+    maxFinish, winnerFinish, trimStep, tactics, noises,
   };
+}
+
+/** Fast simulation used for odds / popularity. Returns finishing order (indices). */
+function simulateFast(ctx, rng) {
+  return runRace(ctx, rng, { steps: 120, maxSteps: 240, recordPaths: false });
+}
+
+/** Detailed simulation with full progress paths, sectionals and call events. */
+export function simulateRaceDetailed(ctx, seed) {
+  const rng = mulberry32(seed);
+  const res = runRace(ctx, rng, { steps: 240, maxSteps: 420, recordPaths: true });
+  const sim = { ...res, ctx, seed };
   sim.callEvents = buildCallEvents(sim);
   return sim;
 }
@@ -297,67 +433,174 @@ export function gapAtTau(sim, tau, order) {
   return out;
 }
 
-function buildCallEvents(sim) {
-  const { ctx, paths } = sim;
-  const n = paths.length;
+export function buildCallEvents(sim, opts = {}) {
+  const { ctx } = sim;
+  const n = ctx.runners.length;
   const playerIdx = ctx.runners.findIndex((r) => r.horse.isPlayer);
   const name = (idx) => ctx.runners[idx].horse.name;
+  const progressOf = opts.progressAt || ((idx, tau) => progressAt(sim, idx, tau));
+  const finishOf = opts.finishAt || ((idx) => sim.finish[idx]);
+  const orderAt = (tau) => {
+    const arr = Array.from({ length: n }, (_, i) => i);
+    const prog = arr.map((i) => progressOf(i, tau));
+    arr.sort((a, b) => {
+      const pa = prog[a], pb = prog[b];
+      if (pa >= 1 && pb >= 1) return finishOf(a) - finishOf(b);
+      return pb - pa;
+    });
+    return arr;
+  };
+  const gapAt = (tau, order) => {
+    const leader = order[0];
+    const lp = progressOf(leader, tau);
+    const lf = finishOf(leader);
+    const out = new Map();
+    for (const idx of order) {
+      const p = progressOf(idx, tau);
+      let gap;
+      if (p >= 1 && lp >= 1) {
+        gap = ((finishOf(idx) - lf) * ctx.baseTime) / 0.165;
+      } else {
+        gap = ((lp - p) * ctx.distance) / 2.4;
+      }
+      out.set(idx, Math.max(0, gap));
+    }
+    return out;
+  };
+  const gapWords = (gap) => {
+    if (gap < 0.15) return 'ハナ';
+    if (gap < 0.32) return 'アタマ';
+    if (gap < 0.55) return 'クビ';
+    return `${gap.toFixed(1)}馬身`;
+  };
   const posOf = (idx, order) => order.indexOf(idx) + 1;
   const events = [];
   const push = (tau, text) => events.push({ tau, text });
+  const finishTau = sim.winnerFinish;
+  const clampTau = (t) => Math.max(0, Math.min(t, finishTau - 0.004));
 
-  const order0 = orderAtTau(sim, 0.015);
-  push(0, `ゲートが開きました！${name(order0[0])}が先手を取る！`);
+  const o0 = orderAt(0.012);
+  let gateText = `ゲートが開きました！${name(o0[0])}が先手を取る！`;
   if (playerIdx >= 0) {
-    const pp = posOf(playerIdx, order0);
-    events[0].text = pp === 1
+    const pp = posOf(playerIdx, o0);
+    gateText = pp === 1
       ? `ゲートが開きました！${name(playerIdx)}が好スタートを決めた！`
-      : `ゲートが開きました！${name(order0[0])}が先手、${name(playerIdx)}は${pp}番手のスタート。`;
+      : `ゲートが開きました！${name(o0[0])}が先手、${name(playerIdx)}は${pp}番手のスタート。`;
+  }
+  push(0.012, gateText);
+
+  const tau13 = clampTau(0.13);
+  const o13 = orderAt(tau13);
+  const paceWord = sim.pace === 'high' ? 'ハイペース' : sim.pace === 'slow' ? '落ち着いたスローペース' : '平均ペース';
+  let t13 = `1コーナー、${paceWord}で流れる。先頭は${name(o13[0])}、${name(o13[1])}が2番手。`;
+  if (playerIdx >= 0) {
+    const pp = posOf(playerIdx, o13);
+    if (pp >= 3) t13 += `${name(playerIdx)}は${pp}番手。`;
+  }
+  push(tau13, t13);
+
+  const tau33 = clampTau(0.33);
+  const o33 = orderAt(tau33);
+  const g33 = gapAt(tau33, o33).get(o33[1]);
+  let t33 = `向正面、${name(o33[0])}が引っ張る。2番手${name(o33[1])}とは${gapWords(g33)}。`;
+  if (playerIdx >= 0) {
+    const pp = posOf(playerIdx, o33);
+    if (pp >= 3) t33 += `${name(playerIdx)}は${pp}番手を進む。`;
+  }
+  push(tau33, t33);
+
+  // Detect a mid-race move (makuri) by a closer and call it out.
+  const tactics = sim.tactics || [];
+  let makuriCall = null;
+  for (let i = 0; i < n; i++) {
+    const tc = tactics[i];
+    if (tc && tc.makuri && tc.macStart < 0.62 && tc.macStart < finishTau - 0.12) {
+      if (!makuriCall || tc.macStart < makuriCall.at) makuriCall = { idx: i, at: tc.macStart };
+    }
+  }
+  if (makuriCall) {
+    const tauM = clampTau(Math.max(0.46, makuriCall.at + 0.04));
+    const om = orderAt(tauM);
+    if (tauM > tau33 + 0.04 && posOf(makuriCall.idx, om) <= 6) {
+      let tm = `3コーナー手前、ここで${name(makuriCall.idx)}がまくり上がる！`;
+      if (playerIdx >= 0 && playerIdx !== makuriCall.idx) {
+        const pp = posOf(playerIdx, om);
+        if (pp >= 3) tm += `${name(playerIdx)}は${pp}番手。`;
+      }
+      push(tauM, tm);
+    }
   }
 
-  const o18 = orderAtTau(sim, 0.18);
-  push(0.18, `先頭は${name(o18[0])}、${name(o18[1])}が続く。`);
-  if (playerIdx >= 0) events[events.length - 1].text += `${name(playerIdx)}は${posOf(playerIdx, o18)}番手。`;
-
-  const o38 = orderAtTau(sim, 0.38);
-  push(0.38, `${name(o38[0])}がペースを握る。`);
-  if (playerIdx >= 0) events[events.length - 1].text += `${name(playerIdx)}は${posOf(playerIdx, o38)}番手で運ぶ。`;
-
-  const o55 = orderAtTau(sim, 0.55);
-  push(0.55, `折り返し、先頭は${name(o55[0])}。${name(o55[1])}との差は${gapAtTau(sim, 0.55, o55).get(o55[1]).toFixed(1)}馬身。`);
-
-  // Find the biggest mover between 45% and 70%.
+  const tau63 = clampTau(0.63);
+  const o63 = orderAt(tau63);
   let mover = 0, bestGain = -Infinity;
   for (let i = 0; i < n; i++) {
-    const gain = progressAt(sim, i, 0.70) - progressAt(sim, i, 0.45);
+    const gain = progressOf(i, tau63) - progressOf(i, 0.32);
     if (gain > bestGain) { bestGain = gain; mover = i; }
   }
-  const o70 = orderAtTau(sim, 0.70);
-  let t70 = `残り800m、先頭は${name(o70[0])}！`;
-  if (mover !== o70[0] && posOf(mover, o70) <= 5) t70 += `${name(mover)}が上がってきた！`;
-  if (playerIdx >= 0) t70 += `${name(playerIdx)}は${posOf(playerIdx, o70)}番手。`;
-  push(0.70, t70);
-
-  const o82 = orderAtTau(sim, 0.82);
-  push(0.82, `残り400m！${name(o82[0])}と${name(o82[1])}の叩き合い！`);
-  if (playerIdx >= 0 && posOf(playerIdx, o82) <= 4) events[events.length - 1].text += `${name(playerIdx)}も外から迫る！`;
-
-  const o91 = orderAtTau(sim, 0.91);
-  let t91 = `残り200m！${name(o91[0])}、${name(o91[1])}を振り切れるか！`;
-  if (playerIdx >= 0) {
-    const pp = posOf(playerIdx, o91);
-    if (pp === 1) t91 = `残り200m！${name(playerIdx)}が先頭だ！後続を振り切れるか！`;
-    else if (pp <= 4) t91 += `${name(playerIdx)}は${pp}番手から襲いかかる！`;
+  let t63 = `3コーナーを回って、先頭は${name(o63[0])}！`;
+  if (mover !== o63[0] && posOf(mover, o63) <= 5) t63 += `${name(mover)}が上がってきた！`;
+  if (playerIdx >= 0 && playerIdx !== mover) {
+    const pp = posOf(playerIdx, o63);
+    if (pp >= 3) t63 += `${name(playerIdx)}は${pp}番手。`;
   }
-  push(0.91, t91);
+  push(tau63, t63);
+
+  const tau75 = clampTau(0.75);
+  const o75 = orderAt(tau75);
+  const g75 = gapAt(tau75, o75).get(o75[1]);
+  let t75 = g75 < 1.2
+    ? `4コーナー、先頭は${name(o75[0])}！2番手${name(o75[1])}との差は${gapWords(g75)}。`
+    : `4コーナー、先頭は${name(o75[0])}！2番手${name(o75[1])}を${gapWords(g75)}引き離す。`;
+  if (playerIdx >= 0) {
+    const pp = posOf(playerIdx, o75);
+    if (playerIdx === o75[0]) {
+      /* leader already named */
+    } else if (pp <= 4) {
+      t75 += `${name(playerIdx)}は${pp}番手で直線へ！`;
+    } else {
+      t75 += `${name(playerIdx)}は${pp}番手から差を詰められるか。`;
+    }
+  }
+  push(tau75, t75);
+
+  const tau85 = clampTau(0.85);
+  const o85 = orderAt(tau85);
+  const g85 = gapAt(tau85, o85).get(o85[1]);
+  let t85 = g85 < 1.1
+    ? `残り400m！${name(o85[0])}と${name(o85[1])}の叩き合い！`
+    : `残り400m！${name(o85[0])}が${gapWords(g85)}リードを保つ！`;
+  if (playerIdx >= 0) {
+    const pp = posOf(playerIdx, o85);
+    if (pp >= 2 && pp <= 4) t85 += `${name(playerIdx)}も外から迫る！`;
+  }
+  push(tau85, t85);
+
+  const tau93 = clampTau(0.93);
+  const o93 = orderAt(tau93);
+  const g93 = gapAt(tau93, o93).get(o93[1]);
+  let t93 = g93 < 1.4
+    ? `残り200m！${name(o93[0])}、${name(o93[1])}を振り切れるか！`
+    : `残り200m！${name(o93[0])}が後続を突き放す！`;
+  if (playerIdx >= 0) {
+    const pp = posOf(playerIdx, o93);
+    if (pp === 1) t93 = `残り200m！${name(playerIdx)}が先頭だ！後続を振り切れるか！`;
+    else if (pp <= 4) t93 += `${name(playerIdx)}は${pp}番手から襲いかかる！`;
+  }
+  push(tau93, t93);
 
   const winner = sim.order[0];
+  const second = sim.order[1];
   let finishText = `ゴールイン！${name(winner)}が1着！`;
+  if (second != null) {
+    const mLabel = marginLabel(sim.margins[second]);
+    finishText += mLabel === '—' ? '僅差の決着！' : `${mLabel}差。`;
+  }
   if (playerIdx >= 0) {
     const pp = sim.order.indexOf(playerIdx) + 1;
     finishText += `${name(playerIdx)}は${pp}着。`;
   }
-  push(sim.winnerFinish, finishText);
+  push(finishTau, finishText);
   return events;
 }
 
@@ -441,6 +684,10 @@ export function paceForecast(ctx) {
     key: best,
     label: paceLabel(best),
     probs: p,
-    hint: best === 'high' ? '前傾ラップ。差し・追込が浮上しやすい。' : best === 'slow' ? '落ち着いた流れ。逃げ・先行が残りやすい。' : '平均的な流れ。地力と立ち回りがものを言う。',
+    hint: best === 'high'
+      ? '前傾ラップ。逃げ・先行は脚を使い、差し・追込が浮上しやすい。'
+      : best === 'slow'
+        ? '落ち着いた流れ。逃げ・先行が残りやすく、差し・追込はまくりが必要。'
+        : '平均的な流れ。地力と仕掛けのタイミング、立ち回りがものを言う。',
   };
 }
