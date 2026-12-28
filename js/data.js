@@ -3,19 +3,23 @@
 // The breeding stallions and mares in BREEDING_SIRES / BREEDING_DAMS are real racehorses,
 // used as factual names and performance profiles for the production (breeding) feature.
 
-// Calendar progression: one turn = one month, starting in June of the 2-year-old
-// season and ending in December of the 7-year-old season (67 months total).
+// Calendar progression: one turn = one month. June of the 2-year-old season is
+// index 0 and December of the 7-year-old season is index 66 (67 months total).
+// Early/normal growth types board before June, represented by indexes -5..-1
+// (2-year-old January through May). Existing saves therefore keep their indexes.
 export const CAREER_START_AGE = 2;
 export const CAREER_START_MONTH = 6;
+export const DEBUT_START_MONTH = 6;
 export const CAREER_MAX_AGE = 7;
 export const CAREER_MAX_MONTH = 12;
+export const MIN_MONTH_INDEX = 1 - CAREER_START_MONTH;
 export const MAX_MONTH_INDEX = (CAREER_MAX_AGE - CAREER_START_AGE) * 12 + (CAREER_MAX_MONTH - CAREER_START_MONTH);
 export const RETIRE_MIN_MONTH_INDEX = (4 - CAREER_START_AGE) * 12 + (1 - CAREER_START_MONTH);
 // Legacy alias kept for older integrations. New code uses month indexes.
 export const CAREER_WEEKS = 18;
 
 export function periodFromIndex(index) {
-  const idx = Math.max(0, Math.min(MAX_MONTH_INDEX, Number.isFinite(Number(index)) ? Math.floor(Number(index)) : 0));
+  const idx = Math.max(MIN_MONTH_INDEX, Math.min(MAX_MONTH_INDEX, Number.isFinite(Number(index)) ? Math.floor(Number(index)) : 0));
   return {
     index: idx,
     age: CAREER_START_AGE + Math.floor((idx + CAREER_START_MONTH - 1) / 12),
@@ -26,7 +30,15 @@ export function periodFromIndex(index) {
 export function periodIndexFromAgeMonth(age, month) {
   const a = Math.max(CAREER_START_AGE, Math.min(CAREER_MAX_AGE, Math.floor(Number(age) || CAREER_START_AGE)));
   const m = Math.max(1, Math.min(12, Math.floor(Number(month) || CAREER_START_MONTH)));
-  return Math.max(0, Math.min(MAX_MONTH_INDEX, (a - CAREER_START_AGE) * 12 + (m - CAREER_START_MONTH)));
+  return Math.max(MIN_MONTH_INDEX, Math.min(MAX_MONTH_INDEX, (a - CAREER_START_AGE) * 12 + (m - CAREER_START_MONTH)));
+}
+
+export function isPreDebutPeriod(age, month) {
+  return Number(age) === CAREER_START_AGE && Number(month) < DEBUT_START_MONTH;
+}
+
+export function debutMonthIndex() {
+  return periodIndexFromAgeMonth(CAREER_START_AGE, DEBUT_START_MONTH);
 }
 
 export function periodLabel(index) {
@@ -62,27 +74,27 @@ export const GOAL_TEXT = ROUTE_INFO['芝'].goalText;
 // multiplied by the current rate, and the status label is shown on the SVG.
 export const GROWTH_TYPES = [
   {
-    id: 'early', label: '早熟', short: '早', color: '#c98032',
+    id: 'early', label: '早熟', short: '早', color: '#c98032', startMonth: 1,
     desc: '2〜3歳でぐんぐん伸びるが、ピークアウトも早い。',
     peakStart: 2.85, peakEnd: 3.55, maintainEnd: 4.25,
   },
   {
-    id: 'normal', label: '普通', short: '普', color: '#2f7a63',
+    id: 'normal', label: '普通', short: '普', color: '#2f7a63', startMonth: 3,
     desc: '3〜5歳にかけて順調に成長し、長く活躍できる。',
     peakStart: 3.85, peakEnd: 5.05, maintainEnd: 5.85,
   },
   {
-    id: 'late', label: '晩成', short: '晩', color: '#3c67ab',
+    id: 'late', label: '晩成', short: '晩', color: '#3c67ab', startMonth: 6,
     desc: '成長はゆっくりだが、5〜6歳で大きなピークを迎える。',
     peakStart: 4.95, peakEnd: 6.05, maintainEnd: 6.65,
   },
   {
-    id: 'earlyLong', label: '早熟持続', short: '早持', color: '#b86420',
+    id: 'earlyLong', label: '早熟持続', short: '早持', color: '#b86420', startMonth: 1,
     desc: '早くから成長し、ピークを長く保つ希少な成長型。',
     peakStart: 2.85, peakEnd: 4.35, maintainEnd: 5.45,
   },
   {
-    id: 'lateLong', label: '晩成持続', short: '晩持', color: '#2d4f91',
+    id: 'lateLong', label: '晩成持続', short: '晩持', color: '#2d4f91', startMonth: 6,
     desc: '晩成ながら7歳まで高い成長効率を維持する希少型。',
     peakStart: 5.05, peakEnd: 6.85, maintainEnd: 7.6,
   },
@@ -91,6 +103,15 @@ export const GROWTH_TYPE_LABELS = { growth: '成長', peak: 'ピーク', maintai
 
 export function getGrowthType(id) {
   return GROWTH_TYPES.find((g) => g.id === id) || GROWTH_TYPES.find((g) => g.id === 'normal');
+}
+
+export function getGrowthStartMonth(typeId) {
+  const month = Number(getGrowthType(typeId)?.startMonth);
+  return month === 1 || month === 3 || month === 6 ? month : 3;
+}
+
+export function getGrowthStartIndex(typeId) {
+  return periodIndexFromAgeMonth(CAREER_START_AGE, getGrowthStartMonth(typeId));
 }
 
 export function growthProfileAt(typeId, monthIndex) {
@@ -375,9 +396,9 @@ export const TRAININGS = [
     surface: '芝',
     id: 'workout', name: '併せ馬', en: 'PAIR WORKOUT', icon: 'workout',
     main: 'speed', sub: 'stamina', energy: 18, condition: 5,
-    desc: '僚馬と併走して追い比べ。スピードとパワー（スタミナ）、気合を鍛える。',
-    tip: 'スピード・パワー・気合を同時に強化。実戦感覚を掴む主力メニュー。',
-    gains: { speed: [9, 12], stamina: [8, 11], grit: [2, 4] },
+    desc: '僚馬と併走して追い比べ。スピードとパワー（スタミナ）、気合、終いの切れ味を鍛える。',
+    tip: 'スピード・パワー・気合・切れ味を同時に強化。実戦感覚を掴む主力メニュー。',
+    gains: { speed: [9, 12], stamina: [8, 11], kick: [2, 4], grit: [2, 4] },
   },
   {
     surface: '芝',
