@@ -10,6 +10,7 @@ import {
   isPreDebutPeriod, debutMonthIndex,
   DISTANCE_APTITUDE_ORDER, APTITUDE_GRADES, getDistanceCategory, getDistanceCategoryById,
   generateDistanceAptitude, createRevealedAptitudeMap, isRaceEligibleForSex, statGrowthBrake,
+  isNewHorseRace, isMaidenRace, isGradedRace,
 } from './data.js';
 import { clamp, mulberry32, hashString, progressAt } from './engine.js';
 
@@ -235,6 +236,87 @@ export function revealDistanceAptitudeAfterRace(state, race) {
 // ---------------------------------------------------------------------------
 // Schedule helpers
 // ---------------------------------------------------------------------------
+export function raceWinsCount(state) {
+  return Array.isArray(state?.races)
+    ? state.races.filter((entry) => entry && Number(entry.pos) === 1).length
+    : 0;
+}
+
+function isGradedRaceEntry(entry) {
+  if (!entry) return false;
+  if (isGradedRace(entry)) return true;
+  const race = getRaceById(entry.raceId || entry.id);
+  return !!(race && isGradedRace(race));
+}
+
+export function hasGradedWin(state) {
+  if (Array.isArray(state?.races)
+    && state.races.some((entry) => entry && Number(entry.pos) === 1 && isGradedRaceEntry(entry))) {
+    return true;
+  }
+  // Legacy / transferred saves may retain graded titles even when a race
+  // history row is missing its grade metadata.
+  if (Array.isArray(state?.titles)) {
+    return state.titles.some((id) => {
+      const race = getRaceById(id);
+      return !!(race && isGradedRace(race));
+    });
+  }
+  return false;
+}
+
+export function horseHasOpenStatus(state) {
+  return raceWinsCount(state) >= 4 || hasGradedWin(state);
+}
+
+function raceProgramClass(race) {
+  if (isNewHorseRace(race)) return 'new';
+  if (isMaidenRace(race)) return 'maiden';
+  if (isGradedRace(race)) return 'graded';
+  const key = String(race?.gradeKey || '').toLowerCase();
+  if (['one', 'two', 'three', 'open'].includes(key)) return key;
+  const grade = String(race?.grade || '');
+  if (grade.includes('1勝')) return 'one';
+  if (grade.includes('2勝')) return 'two';
+  if (grade.includes('3勝')) return 'three';
+  if (grade === 'OP' || grade.includes('オープン')) return 'open';
+  return 'other';
+}
+
+/**
+ * Strict class eligibility used by both the race program and entry checks.
+ * - 0 starts: new-horse races only (maiden races when no new-horse race is held)
+ * - 1+ starts / 0 wins: maiden races only
+ * - 1-3 wins: matching condition class + age-appropriate graded races
+ * - 4+ wins or any graded win: OP and graded races only
+ */
+export function isRaceEligibleForHorseClass(race, state, age = null, options = {}) {
+  if (!race || !state) return false;
+  const races = Array.isArray(state.races) ? state.races : [];
+  const starts = races.length;
+  const wins = raceWinsCount(state);
+  const openHorse = wins >= 4 || hasGradedWin(state);
+  const group = raceProgramClass(race);
+  const currentAge = age == null ? periodFromIndex(stateMonthIndex(state)).age : Number(age);
+  const minAge = Number(race.minAge ?? race.age);
+  const maxAge = Number(race.maxAge ?? race.minAge ?? race.age);
+  if (Number.isFinite(minAge) && Number.isFinite(maxAge)
+    && (currentAge < minAge || currentAge > maxAge)) return false;
+  const hasNewRace = options.hasNewRace !== false;
+
+  if (openHorse) return group === 'open' || group === 'graded';
+  if (starts === 0) {
+    if (group === 'new') return hasNewRace;
+    if (group === 'maiden') return !hasNewRace;
+    return false;
+  }
+  if (wins === 0) return group === 'maiden';
+  if (wins === 1) return group === 'one' || group === 'graded';
+  if (wins === 2) return group === 'two' || group === 'graded';
+  if (wins === 3) return group === 'three' || group === 'graded';
+  return false;
+}
+
 export function getScheduledRaces(state, monthIndex = stateMonthIndex(state)) {
   if (!state) return [];
   const idx = clamp(Math.floor(Number(monthIndex) || 0), MIN_MONTH_INDEX, MAX_MONTH_INDEX);
@@ -243,8 +325,10 @@ export function getScheduledRaces(state, monthIndex = stateMonthIndex(state)) {
   if (isPreDebutPeriod(p.age, p.month)) return [];
   const surface = state.route === 'ダート' ? 'ダート' : '芝';
   const sex = state.horse?.sex;
-  return getRacesForPeriod(surface, p.age, p.month)
+  const periodRaces = getRacesForPeriod(surface, p.age, p.month)
     .filter((race) => isRaceEligibleForSex(race, sex));
+  const hasNewRace = periodRaces.some((race) => isNewHorseRace(race));
+  return periodRaces.filter((race) => isRaceEligibleForHorseClass(race, state, p.age, { hasNewRace }));
 }
 
 export function getAvailableRaces(state, monthIndex = stateMonthIndex(state)) {
