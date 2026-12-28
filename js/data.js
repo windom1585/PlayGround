@@ -3,7 +3,36 @@
 // The breeding stallions and mares in BREEDING_SIRES / BREEDING_DAMS are real racehorses,
 // used as factual names and performance profiles for the production (breeding) feature.
 
+// Calendar progression: one turn = one month, starting in June of the 2-year-old
+// season and ending in December of the 7-year-old season (67 months total).
+export const CAREER_START_AGE = 2;
+export const CAREER_START_MONTH = 6;
+export const CAREER_MAX_AGE = 7;
+export const CAREER_MAX_MONTH = 12;
+export const MAX_MONTH_INDEX = (CAREER_MAX_AGE - CAREER_START_AGE) * 12 + (CAREER_MAX_MONTH - CAREER_START_MONTH);
+export const RETIRE_MIN_MONTH_INDEX = (4 - CAREER_START_AGE) * 12 + (1 - CAREER_START_MONTH);
+// Legacy alias kept for older integrations. New code uses month indexes.
 export const CAREER_WEEKS = 18;
+
+export function periodFromIndex(index) {
+  const idx = Math.max(0, Math.min(MAX_MONTH_INDEX, Number.isFinite(Number(index)) ? Math.floor(Number(index)) : 0));
+  return {
+    index: idx,
+    age: CAREER_START_AGE + Math.floor((idx + CAREER_START_MONTH - 1) / 12),
+    month: ((idx + CAREER_START_MONTH - 1) % 12) + 1,
+  };
+}
+
+export function periodIndexFromAgeMonth(age, month) {
+  const a = Math.max(CAREER_START_AGE, Math.min(CAREER_MAX_AGE, Math.floor(Number(age) || CAREER_START_AGE)));
+  const m = Math.max(1, Math.min(12, Math.floor(Number(month) || CAREER_START_MONTH)));
+  return Math.max(0, Math.min(MAX_MONTH_INDEX, (a - CAREER_START_AGE) * 12 + (m - CAREER_START_MONTH)));
+}
+
+export function periodLabel(index) {
+  const p = periodFromIndex(index);
+  return `${p.age}歳 ${p.month}月`;
+}
 
 // Two career routes, chosen before breeding. Turf aims for the Arc de Triomphe;
 // dirt aims for the Dubai World Cup. Both finals are played by hand.
@@ -12,20 +41,87 @@ export const ROUTE_INFO = {
     id: '芝', label: '芝', en: 'TURF', courseName: '芝コース',
     qualifierId: 'grand-prix', qualifierName: '蒼穹グランプリ',
     finalId: 'arc', finalName: '凱旋門賞', finalNameEn: "PRIX DE L'ARC DE TRIOMPHE", finalShort: '凱旋門',
+    finalMonth: 10, finalMinAge: 4, finalMaxAge: 7,
     venue: 'フランス・ロンシャン競馬場', venueEn: 'FRANCE GALOP ／ PARISLONGCHAMP',
     rivalsHeading: '欧州の強豪', invitationBy: 'FRANCE GALOP',
-    goalText: '蒼穹グランプリ制覇 → 凱旋門賞制覇',
+    goalText: '国内G1制覇 → 凱旋門賞制覇（4〜7歳・10月）',
   },
   'ダート': {
     id: 'ダート', label: 'ダート', en: 'DIRT', courseName: 'ダートコース',
     qualifierId: 'sokyu-dirt', qualifierName: '蒼穹ダートグランプリ',
     finalId: 'dubai', finalName: 'ドバイワールドカップ', finalNameEn: 'DUBAI WORLD CUP', finalShort: 'ドバイWC',
+    finalMonth: 3, finalMinAge: 4, finalMaxAge: 7,
     venue: 'UAE・メイダン競馬場', venueEn: 'DUBAI RACING CLUB ／ MEYDAN',
     rivalsHeading: '世界の強豪', invitationBy: 'DUBAI RACING CLUB',
-    goalText: '蒼穹ダートグランプリ制覇 → ドバイワールドカップ制覇',
+    goalText: '国内G1制覇 → ドバイワールドカップ制覇（4〜7歳・3月）',
   },
 };
 export const GOAL_TEXT = ROUTE_INFO['芝'].goalText;
+
+// Growth curves are evaluated on the calendar month index. Training gains are
+// multiplied by the current rate, and the status label is shown on the SVG.
+export const GROWTH_TYPES = [
+  {
+    id: 'early', label: '早熟', short: '早', color: '#c98032',
+    desc: '2〜3歳でぐんぐん伸びるが、ピークアウトも早い。',
+    peakStart: 2.85, peakEnd: 3.55, maintainEnd: 4.25,
+  },
+  {
+    id: 'normal', label: '普通', short: '普', color: '#2f7a63',
+    desc: '3〜5歳にかけて順調に成長し、長く活躍できる。',
+    peakStart: 3.85, peakEnd: 5.05, maintainEnd: 5.85,
+  },
+  {
+    id: 'late', label: '晩成', short: '晩', color: '#3c67ab',
+    desc: '成長はゆっくりだが、5〜6歳で大きなピークを迎える。',
+    peakStart: 4.95, peakEnd: 6.05, maintainEnd: 6.65,
+  },
+  {
+    id: 'earlyLong', label: '早熟持続', short: '早持', color: '#b86420',
+    desc: '早くから成長し、ピークを長く保つ希少な成長型。',
+    peakStart: 2.85, peakEnd: 4.35, maintainEnd: 5.45,
+  },
+  {
+    id: 'lateLong', label: '晩成持続', short: '晩持', color: '#2d4f91',
+    desc: '晩成ながら7歳まで高い成長効率を維持する希少型。',
+    peakStart: 5.05, peakEnd: 6.85, maintainEnd: 7.6,
+  },
+];
+export const GROWTH_TYPE_LABELS = { growth: '成長', peak: 'ピーク', maintain: '維持', decline: 'ピークアウト' };
+
+export function getGrowthType(id) {
+  return GROWTH_TYPES.find((g) => g.id === id) || GROWTH_TYPES.find((g) => g.id === 'normal');
+}
+
+export function growthProfileAt(typeId, monthIndex) {
+  const def = getGrowthType(typeId);
+  const p = periodFromIndex(monthIndex);
+  const t = p.age + (p.month - 1) / 12;
+  let status = 'growth';
+  let rate = 1.08;
+  if (t >= def.peakStart && t <= def.peakEnd) {
+    status = 'peak';
+    rate = 1.25 + 0.05 * Math.max(0, 1 - Math.abs((t - (def.peakStart + def.peakEnd) / 2) / Math.max(0.01, (def.peakEnd - def.peakStart) / 2)));
+  } else if (t > def.peakEnd && t <= def.maintainEnd) {
+    status = 'maintain';
+    rate = 1.02;
+  } else if (t > def.maintainEnd) {
+    status = 'decline';
+    const span = Math.max(0.25, CAREER_MAX_AGE + (CAREER_MAX_MONTH - 1) / 12 - def.maintainEnd);
+    const decay = Math.min(1, (t - def.maintainEnd) / span);
+    rate = 0.74 - decay * 0.34;
+  } else {
+    const rise = Math.min(1, Math.max(0, (t - (CAREER_START_AGE + (CAREER_START_MONTH - 1) / 12)) / Math.max(0.05, def.peakStart - (CAREER_START_AGE + (CAREER_START_MONTH - 1) / 12))));
+    rate = 1.06 + 0.17 * rise;
+  }
+  return {
+    type: def,
+    status,
+    statusLabel: GROWTH_TYPE_LABELS[status],
+    rate: Math.round(rate * 100) / 100,
+    t,
+  };
+}
 
 export function getRouteInfo(course) {
   return ROUTE_INFO[course] || ROUTE_INFO['芝'];
@@ -278,10 +374,10 @@ export const TRAININGS = [
   {
     surface: '芝',
     id: 'workout', name: '併せ馬', en: 'PAIR WORKOUT', icon: 'workout',
-    main: 'kick', sub: 'grit', energy: 15, condition: 2,
-    desc: '僚馬と並んで追い比べ。終盤の切れ味と闘争心を磨く。',
-    tip: '切れ味を伸ばす主力メニュー。気合も入る。',
-    gains: { kick: [11, 14], grit: [3, 5] },
+    main: 'speed', sub: 'stamina', energy: 18, condition: 5,
+    desc: '僚馬と併走して追い比べ。スピードとパワー（スタミナ）、気合を鍛える。',
+    tip: 'スピード・パワー・気合を同時に強化。実戦感覚を掴む主力メニュー。',
+    gains: { speed: [9, 12], stamina: [8, 11], grit: [2, 4] },
   },
   {
     surface: '芝',
@@ -312,7 +408,7 @@ export const TRAININGS = [
 export const INTENSITIES = [
   { id: 'light', label: '軽め', gain: 0.72, energy: 0.65, condition: 2, desc: '疲労を抑えて調整' },
   { id: 'normal', label: '標準', gain: 1.0, energy: 1.0, condition: 0, desc: 'バランス重視' },
-  { id: 'hard', label: '追い切り', gain: 1.28, energy: 1.25, condition: -3, desc: '大きく伸ばすが疲労大' },
+  { id: 'hard', label: '追い切り', gain: 1.42, energy: 1.38, condition: -5, desc: '成功で大幅成長／失敗リスクあり', risk: true, successRate: 0.7, successBonus: 1.3, failFactor: 0.55 },
 ];
 
 const SILKS = {
@@ -472,7 +568,7 @@ export const RACES = [
   },
 ];
 
-// Alternative races for weeks where the player can choose which race to enter.
+// Alternative races for months where the player can choose which race to enter.
 // These are optional: the feature race of the week is always listed first above.
 RACES.push(
   {
@@ -702,18 +798,253 @@ RACES.push(
   },
 );
 
+// ---------------------------------------------------------------------------
+// Calendar mapping for existing races, then annual classic / older-horse G1s
+// ---------------------------------------------------------------------------
+const LEGACY_RACE_CALENDAR = {
+  'debut': [2, 6], 'debut-sprint': [2, 6],
+  'wakaba': [2, 9], 'wakaba-mile': [2, 9],
+  'seisou-juvenile': [2, 11],
+  'seiran': [3, 1], 'seiran-mile': [3, 1],
+  'sokyu-kinen': [3, 3], 'hakugin': [3, 3],
+  'grand-prix': [3, 11],
+  'arc': [4, 10],
+  'debut-dirt': [2, 6], 'debut-dirt-sprint': [2, 6],
+  'wakaba-dirt': [2, 9], 'wakaba-dirt-sprint': [2, 9],
+  'seisou-dirt': [2, 11],
+  'seiran-dirt': [3, 1], 'seiran-dirt-mile': [3, 1],
+  'sokyu-dirt-kinen': [3, 3], 'hakugin-dirt': [3, 3],
+  'sokyu-dirt': [3, 11],
+  'dubai': [4, 3],
+};
+
+for (const race of RACES) {
+  const cal = LEGACY_RACE_CALENDAR[race.id] || [race.age || 3, race.week || 1];
+  race.minAge = cal[0];
+  race.maxAge = race.id === 'arc' || race.id === 'dubai' ? 7 : cal[0];
+  race.age = race.minAge;
+  race.month = cal[1];
+  delete race.week;
+}
+
+const TIER_STYLES = ['先行', '差し', '逃げ', '追込', '先行', '差し', '先行'];
+const TIER_JOCKEYS = ['佐伯 蓮', '水野 陽菜', '鷹野 蒼', '森下 凛', '白石 葵', '大和 颯', '黒木 隼'];
+const TIER_SILKS = ['goldBlack', 'royalStorm', 'blaze', 'midnight', 'silkSky', 'crimsonFlare', 'imperial'];
+const TIER_COATS = [0, 1, 2, 3, 4, 5, 0];
+const STYLE_OFFSETS = {
+  '逃げ': { speed: 3, stamina: -1, kick: -4, start: 4, grit: 0 },
+  '先行': { speed: 1, stamina: 1, kick: 0, start: 1, grit: 1 },
+  '差し': { speed: 0, stamina: 1, kick: 3, start: -1, grit: 1 },
+  '追込': { speed: -1, stamina: 2, kick: 5, start: -4, grit: 2 },
+};
+const STYLE_COMMENTS = {
+  '逃げ': '快速を飛ばして主導権を狙う。ハナを切ればしぶとい。',
+  '先行': '王道の先行策で好位から抜け出す。安定感がある。',
+  '差し': '直線で鋭い末脚を繰り出す。展開が向けば一気に届く。',
+  '追込': '後方から豪快に追い込む。ハマれば一発がある。',
+};
+
+function tierHash(text, salt = 0) {
+  let h = (2166136261 ^ salt) >>> 0;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function makeTierRivals(names, base, salt = 0) {
+  return names.map((name, i) => {
+    const style = TIER_STYLES[i % TIER_STYLES.length];
+    const off = STYLE_OFFSETS[style];
+    const jitter = (tierHash(`${name}:${salt}:${i}`, salt) % 7) - 3;
+    const stats = [
+      Math.min(99, base + off.speed + jitter),
+      Math.min(99, base + off.stamina + ((i * 2 + salt) % 5) - 2),
+      Math.min(99, base + off.kick + ((i + salt) % 5) - 2),
+      Math.min(99, base + off.start + ((i * 3 + salt) % 5) - 2),
+      Math.min(99, base + off.grit + ((i * 2) % 5) - 2),
+    ];
+    const form = [1 + ((i + salt) % 2), 2 - ((i + salt) % 2), 1 + ((i * 2) % 3)];
+    const jockey = i === 1 ? (salt % 2 ? 'L. デュポン' : 'C. ルフェーブル') : TIER_JOCKEYS[(i + salt) % TIER_JOCKEYS.length];
+    const silk = TIER_SILKS[(i + salt) % TIER_SILKS.length];
+    const coat = TIER_COATS[(i + salt) % TIER_COATS.length];
+    return r(i + 1, name, jockey, style, stats, form, STYLE_COMMENTS[style], silk, coat, `牡${base >= 84 ? 4 : 3} ${base >= 84 ? '58.0kg' : '57.0kg'}`);
+  });
+}
+
+function makeCalendarRace(def) {
+  const minAge = def.minAge;
+  const maxAge = def.maxAge ?? minAge;
+  return {
+    id: def.id,
+    no: def.no || '5R',
+    age: minAge,
+    minAge,
+    maxAge,
+    month: def.month,
+    surface: def.surface || '芝',
+    name: def.name,
+    nameEn: def.nameEn,
+    grade: def.grade || 'GI',
+    gradeKey: def.gradeKey || 'g1',
+    distance: def.distance,
+    postTime: def.postTime || '15:40',
+    weather: '晴',
+    going: def.surface === 'ダート' ? '稍重' : '良',
+    course: `${def.surface === 'ダート' ? 'ダート' : '芝'}・${def.course || '右'}`,
+    theme: def.theme || 'golden',
+    purse: def.purse || 180000000,
+    tagline: def.tagline,
+    description: def.description,
+    rivals: makeTierRivals(def.rivals, def.base, def.salt ?? 0),
+  };
+}
+
+RACES.push(
+  // ---- 3歳クラシック（芝） ----
+  makeCalendarRace({
+    id: 'satsuki-sho', month: 4, minAge: 3, surface: '芝', name: '皐月賞', nameEn: 'SATSUKI SHO', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '右', theme: 'golden', purse: 180000000, base: 81, salt: 2,
+    tagline: '三冠の第一関門。世代の頂点へ、2000mの決戦。',
+    description: '中山芝2000mの三冠初戦。スピードと立ち回り、そして勝負根性が問われる。',
+    rivals: ['レッドスピリット', 'アオバノホープ', 'サクラインスパイア', 'ゴールドテンペスト', 'シルバークラウン', 'ミッドナイトサン', 'ノーブルブレイズ'],
+  }),
+  makeCalendarRace({
+    id: 'tokyo-yushun', month: 5, minAge: 3, surface: '芝', name: '東京優駿', nameEn: 'TOKYO YUSHUN', grade: 'GI', gradeKey: 'g1',
+    distance: 2400, course: '左', theme: 'final', purse: 250000000, base: 84, salt: 3,
+    tagline: '世代の頂点を決める2400m。三冠の第二関門。',
+    description: '東京芝2400mの大一番。スタミナと切れ味、そして精神力のすべてが試される。',
+    rivals: ['アドマイヤスカイ', 'トウショウレジェンド', 'ダークインパクト', 'ホワイトフェニックス', 'サンライズソブリン', 'ブルーグラス', 'キングオブターフ'],
+  }),
+  makeCalendarRace({
+    id: 'kikka-sho', month: 10, minAge: 3, surface: '芝', name: '菊花賞', nameEn: 'KIKKA SHO', grade: 'GI', gradeKey: 'g1',
+    distance: 3000, course: '右', theme: 'afternoon', purse: 200000000, base: 85, salt: 4,
+    tagline: '三冠の最終関門。3000mの長距離決戦。',
+    description: '京都芝3000mの三冠最終戦。スタミナと折り合い、長く続く末脚が勝敗を分ける。',
+    rivals: ['オルフェノキセキ', 'タイガーシャイン', 'ブラックダイヤモンド', 'ロイヤルアロー', 'ステイゴールド', 'ブルームーン', 'グランドスピリット'],
+  }),
+  // ---- 古馬G1（芝・毎年循環） ----
+  makeCalendarRace({
+    id: 'osaka-hai', month: 4, minAge: 4, maxAge: 7, surface: '芝', name: '大阪杯', nameEn: 'OSAKA HAI', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '右', theme: 'golden', purse: 200000000, base: 88, salt: 5,
+    tagline: '春の古馬中距離王決定戦。',
+    description: '阪神芝2000mの古馬G1。スピードと持続力、立ち回りのうまさが問われる。',
+    rivals: ['ロードオブスカイ', 'サンライズエッジ', 'カフェノワール', 'インペリアルスター', 'メジロブリーズ', 'ダノンファントム', 'ヒカリノカケラ'],
+  }),
+  makeCalendarRace({
+    id: 'tenno-sho-spring', month: 5, minAge: 4, maxAge: 7, surface: '芝', name: '天皇賞（春）', nameEn: 'TENNO SHO SPRING', grade: 'GI', gradeKey: 'g1',
+    distance: 3200, course: '右', theme: 'afternoon', purse: 300000000, base: 89, salt: 6,
+    tagline: '3200m、古馬長距離の最高峰。',
+    description: '京都芝3200mの古馬G1。圧倒的なスタミナと折り合いが求められる。',
+    rivals: ['テンペストソング', 'シルバーレガシー', 'グランドホライズン', 'フジノキセキ', 'ゴールドストリーム', 'アサギリボス', 'ブラックパール'],
+  }),
+  makeCalendarRace({
+    id: 'takarazuka-kinen', month: 6, minAge: 4, maxAge: 7, surface: '芝', name: '宝塚記念', nameEn: 'TAKARAZUKA KINEN', grade: 'GI', gradeKey: 'g1',
+    distance: 2200, course: '右', theme: 'golden', purse: 300000000, base: 89, salt: 7,
+    tagline: '上半期の総決算。ファン投票で選ばれる古馬の祭典。',
+    description: '阪神芝2200mの古馬G1。総合力と展開対応力が試される一戦。',
+    rivals: ['キングスカイ', 'ミラクルロード', 'サクラテンペスト', 'ロイヤルブルー', 'オーロラナイト', 'スピードマスター', 'レインボーアーチ'],
+  }),
+  makeCalendarRace({
+    id: 'tenno-sho-autumn', month: 10, minAge: 4, maxAge: 7, surface: '芝', name: '天皇賞（秋）', nameEn: 'TENNO SHO AUTUMN', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '左', theme: 'final', purse: 300000000, base: 91, salt: 8,
+    tagline: '秋の古馬王座決定戦。2000mの頂上決戦。',
+    description: '東京芝2000mの古馬G1。スピード、切れ味、そして精神力のすべてが試される。',
+    rivals: ['アストラルノヴァ', 'ゴールデンフェニックス', 'ロードカイザー', 'シルクロード', 'グランパルス', 'ダークムーン', 'セレスティア'],
+  }),
+  makeCalendarRace({
+    id: 'japan-cup', month: 11, minAge: 4, maxAge: 7, surface: '芝', name: 'ジャパンカップ', nameEn: 'JAPAN CUP', grade: 'GI', gradeKey: 'g1',
+    distance: 2400, course: '左', theme: 'final', purse: 500000000, base: 92, salt: 9,
+    tagline: '世界の強豪が集う2400m。',
+    description: '東京芝2400mの国際G1。国内外の強豪が激突する、秋の大一番。',
+    rivals: ['アルマンドール', 'サンライズクラウン', 'トパーズスター', 'ホワイトナイト', 'ミスターゼファー', 'ブリリアントロード', 'ブルーサファイア'],
+  }),
+  makeCalendarRace({
+    id: 'arima-kinen', month: 12, minAge: 4, maxAge: 7, surface: '芝', name: '有馬記念', nameEn: 'ARIMA KINEN', grade: 'GI', gradeKey: 'g1',
+    distance: 2500, course: '右', theme: 'golden', purse: 500000000, base: 92, salt: 10,
+    tagline: '一年の締めくくり。中山2500mのグランプリ。',
+    description: '中山芝2500mの古馬G1。スタミナと勝負根性、そして一年の集大成が問われる。',
+    rivals: ['オルフェウス', 'グランドクロス', 'サクラユウシャ', 'ロイヤルストーム', 'ノースウインド', 'ゴールドラッシュ', 'スカイハイ'],
+  }),
+  // ---- ダート古馬G1（毎年循環） ----
+  makeCalendarRace({
+    id: 'japan-dirt-classic', month: 10, minAge: 3, surface: 'ダート', name: 'ジャパンダートクラシック', nameEn: 'JAPAN DIRT CLASSIC', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '右', theme: 'golden', purse: 120000000, base: 83, salt: 11,
+    tagline: '砂の3歳頂上決戦。',
+    description: 'ダート2000mの3歳G1。パワーとスタミナ、立ち回りのうまさが問われる。',
+    rivals: ['サンドキング', 'ブラックパール', 'ゴールドダスト', 'レッドクリフ', 'オアシスソング', 'プラチナサンド', 'スチールハート'],
+  }),
+  makeCalendarRace({
+    id: 'february-stakes', month: 2, minAge: 4, maxAge: 7, surface: 'ダート', name: 'フェブラリーステークス', nameEn: 'FEBRUARY STAKES', grade: 'GI', gradeKey: 'g1',
+    distance: 1600, course: '左', theme: 'day', purse: 180000000, base: 87, salt: 12,
+    tagline: '砂のマイル王者決定戦。',
+    description: '東京ダート1600mの古馬G1。スピードとパワー、そしてスタートが問われる。',
+    rivals: ['ゴールドアロー', 'ブラックタイガー', 'サンドブレイカー', 'レッドデザート', 'シルバーダスト', 'オアシスロード', 'アイアンサンド'],
+  }),
+  makeCalendarRace({
+    id: 'kawasaki-kinen', month: 4, minAge: 4, maxAge: 7, surface: 'ダート', name: '川崎記念', nameEn: 'KAWASAKI KINEN', grade: 'GI', gradeKey: 'g1',
+    distance: 2100, course: '左', theme: 'day', purse: 120000000, base: 88, salt: 13,
+    tagline: '地方砂の頂点を懸けた2100m。',
+    description: '川崎ダート2100mの古馬G1。スタミナとパワーが存分に試される。',
+    rivals: ['サンドリバー', 'ファイアストーム', 'ゴールドキャメル', 'ダスティロード', 'エメラルドサンド', 'タービュレンス', 'ルビーサンド'],
+  }),
+  makeCalendarRace({
+    id: 'teio-sho', month: 6, minAge: 4, maxAge: 7, surface: 'ダート', name: '帝王賞', nameEn: 'TEIO SHO', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '左', theme: 'golden', purse: 150000000, base: 89, salt: 14,
+    tagline: '上半期のダート総決算。',
+    description: '大井ダート2000mの古馬G1。パワーと持続力、そして勝負根性が問われる。',
+    rivals: ['サンドクラウン', 'ブラックミラージュ', 'レッドデザート', 'シルバーダスト', 'オアシスソング', 'ルビーサンド', 'アイアンサンド'],
+  }),
+  makeCalendarRace({
+    id: 'jbc-classic', month: 11, minAge: 4, maxAge: 7, surface: 'ダート', name: 'JBCクラシック', nameEn: 'JBC CLASSIC', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '右', theme: 'golden', purse: 180000000, base: 90, salt: 15,
+    tagline: '秋のダート中距離王決定戦。',
+    description: 'ダート2000mの古馬G1。パワーとスタミナ、そして立ち回りが勝敗を分ける。',
+    rivals: ['デザートキング', 'ブラックタイガー', 'サンドブレイカー', 'レッドクリフ', 'ゴールドハンマー', 'プラチナダスト', 'オーシャンクラウン'],
+  }),
+  makeCalendarRace({
+    id: 'champions-cup', month: 12, minAge: 4, maxAge: 7, surface: 'ダート', name: 'チャンピオンズカップ', nameEn: 'CHAMPIONS CUP', grade: 'GI', gradeKey: 'g1',
+    distance: 1800, course: '左', theme: 'final', purse: 200000000, base: 91, salt: 16,
+    tagline: '砂のチャンピオンを決める1800m。',
+    description: '中京ダート1800mの古馬G1。スピードとパワー、そして持久力が試される。',
+    rivals: ['メイダンモナーク', 'デザートミラージュ', 'サンドストームキング', 'ナイトオブドバイ', 'シルクロードブレイズ', 'ゴールデンファルコン', 'クリムゾンダイヤ'],
+  }),
+  makeCalendarRace({
+    id: 'tokyo-daishoten', month: 12, minAge: 4, maxAge: 7, surface: 'ダート', name: '東京大賞典', nameEn: 'TOKYO DAISHOTEN', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '左', theme: 'golden', purse: 180000000, base: 91, salt: 17,
+    tagline: '一年の締めくくり、砂の大一番。',
+    description: '大井ダート2000mの古馬G1。スタミナとパワー、そして一年の集大成が問われる。',
+    rivals: ['ゴールデンサンド', 'マイティダート', 'サンダークラウン', 'ナイトオブダート', 'コーラルリーフ', 'スピードスター', 'ブラックダイヤ'],
+  }),
+);
+
 export const FEATURE_RACES = RACES.filter((race) => !race.optional);
 
 export function getRaceById(id) {
   return RACES.find((r) => r.id === id) || null;
 }
 
-export function getRacesByWeek(week, surface) {
-  return RACES.filter((r) => r.week === week && (!surface || r.surface === surface));
+export function raceAgeLabel(race) {
+  if (!race) return '';
+  const min = race.minAge ?? race.age ?? 3;
+  const max = race.maxAge ?? min;
+  return min === max ? `${min}歳` : `${min}〜${max}歳`;
 }
 
-export function getRaceByWeek(week, surface) {
-  const list = getRacesByWeek(week, surface);
+export function getRacesForPeriod(routeSurface, age, month) {
+  return RACES.filter((r) => r.surface === routeSurface && r.month === month && age >= (r.minAge ?? r.age) && age <= (r.maxAge ?? r.minAge ?? r.age));
+}
+
+export function getRacesByWeek(legacyWeek, surface) {
+  // Legacy helper: old week 1-18 maps roughly to the first nine calendar months.
+  const idx = Math.max(0, Math.min(MAX_MONTH_INDEX, Math.floor((Number(legacyWeek) - 1) / 2)));
+  const p = periodFromIndex(idx);
+  return getRacesForPeriod(surface || '芝', p.age, p.month);
+}
+
+export function getRaceByWeek(legacyWeek, surface) {
+  const list = getRacesByWeek(legacyWeek, surface);
   return list.find((r) => !r.optional) || list[0] || null;
 }
 

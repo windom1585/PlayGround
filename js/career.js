@@ -4,8 +4,9 @@
 // No DOM access in this module, so it can be exercised from Node for balance checks.
 
 import {
-  CAREER_WEEKS, STAT_META, TRAININGS, INTENSITIES,
-  getTrainingById, getIntensityById, getRacesByWeek,
+  MAX_MONTH_INDEX, RETIRE_MIN_MONTH_INDEX, STAT_META, TRAININGS, INTENSITIES,
+  getTrainingById, getIntensityById, getRacesForPeriod, getRaceById,
+  periodFromIndex, periodIndexFromAgeMonth, periodLabel, growthProfileAt,
 } from './data.js';
 import { clamp, mulberry32, hashString, progressAt } from './engine.js';
 
@@ -55,24 +56,137 @@ export function breedFoal(sire, dam, seed) {
 }
 
 // ---------------------------------------------------------------------------
+// Calendar helpers
+// ---------------------------------------------------------------------------
+/** Resolve a race result entry to its calendar month (supports legacy saves). */
+export function raceEntryMonthIndex(r) {
+  if (!r) return -1;
+  if (Number.isFinite(Number(r.monthIndex))) {
+    return clamp(Math.floor(Number(r.monthIndex)), 0, MAX_MONTH_INDEX);
+  }
+  if (Number.isFinite(Number(r.month)) && Number.isFinite(Number(r.age))) {
+    return periodIndexFromAgeMonth(Number(r.age), Number(r.month));
+  }
+  const race = getRaceById(r.raceId || r.id);
+  if (race) {
+    return periodIndexFromAgeMonth(race.minAge ?? race.age ?? 3, race.month ?? 1);
+  }
+  if (Number.isFinite(Number(r.week))) {
+    return clamp(Math.floor(Number(r.week)) - 1, 0, MAX_MONTH_INDEX);
+  }
+  return -1;
+}
+
+export function stateMonthIndex(state) {
+  if (!state) return 0;
+  const idx = Number(state.monthIndex);
+  return Number.isFinite(idx) ? clamp(Math.floor(idx), 0, MAX_MONTH_INDEX) : 0;
+}
+
+export function syncStatePeriod(state) {
+  if (!state) return null;
+  const idx = stateMonthIndex(state);
+  state.monthIndex = idx;
+  const p = periodFromIndex(idx);
+  state.age = p.age;
+  state.month = p.month;
+  if (state.retiredAge == null) state.retiredAge = null;
+  if (state.retiredMonth == null) state.retiredMonth = null;
+  return p;
+}
+
+export function canRetire(state) {
+  return !!state && !state.finished && stateMonthIndex(state) >= RETIRE_MIN_MONTH_INDEX;
+}
+
+export function retireState(state) {
+  if (!state) return null;
+  const p = syncStatePeriod(state);
+  state.finished = true;
+  state.retired = true;
+  state.autoRetired = false;
+  state.retiredAge = p.age;
+  state.retiredMonth = p.month;
+  state.retiredPeriod = periodLabel(p.index);
+  return state;
+}
+
+/** Complete the current month (rest or race). At 7y December the horse retires. */
+export function completeMonth(state) {
+  if (!state || state.finished) return { finished: !!state?.finished, monthIndex: stateMonthIndex(state) };
+  const before = stateMonthIndex(state);
+  if (before >= MAX_MONTH_INDEX) {
+    syncStatePeriod(state);
+    state.finished = true;
+    state.retired = false;
+    state.autoRetired = true;
+    state.retiredAge = 7;
+    state.retiredMonth = 12;
+    state.retiredPeriod = periodLabel(MAX_MONTH_INDEX);
+  } else {
+    state.monthIndex = before + 1;
+    state.trainingsThisMonth = 0;
+    syncStatePeriod(state);
+  }
+  return { finished: !!state.finished, monthIndex: stateMonthIndex(state), period: periodFromIndex(stateMonthIndex(state)) };
+}
+
+export function rollGrowthType(seed) {
+  const rng = mulberry32(hashString(`${seed}:growth-type`));
+  const r = rng();
+  if (r < 0.20) return 'early';
+  if (r < 0.62) return 'normal';
+  if (r < 0.88) return 'late';
+  if (r < 0.93) return 'earlyLong';
+  return 'lateLong';
+}
+
+export function growthFor(state, monthIndex = stateMonthIndex(state)) {
+  return growthProfileAt(state?.growthType || 'normal', monthIndex);
+}
+
+// ---------------------------------------------------------------------------
 // Schedule helpers
 // ---------------------------------------------------------------------------
-export function getAvailableRaces(state, week) {
-  if (!state || week < 1 || week > CAREER_WEEKS) return [];
+export function getScheduledRaces(state, monthIndex = stateMonthIndex(state)) {
+  if (!state) return [];
+  const idx = clamp(Math.floor(Number(monthIndex) || 0), 0, MAX_MONTH_INDEX);
+  const p = periodFromIndex(idx);
   const surface = state.route === 'ダート' ? 'ダート' : '芝';
+  return getRacesForPeriod(surface, p.age, p.month);
+}
+
+export function getAvailableRaces(state, monthIndex = stateMonthIndex(state)) {
+  if (!state) return [];
+  const idx = Math.floor(Number(monthIndex));
+  if (!Number.isFinite(idx) || idx < 0 || idx > MAX_MONTH_INDEX) return [];
   const invited = !!(state.finalInvited ?? state.arcInvited);
-  return getRacesByWeek(week, surface).filter((race) => {
-    if (race.invitationOnly) return invited;
-    return true;
+  return getScheduledRaces(state, idx).filter((race) => {
+    if (race.invitationOnly && !invited) return false;
+    const already = (state.races || []).some((r) => (
+      raceEntryMonthIndex(r) === idx && r.raceId === race.id
+    ));
+    return !already;
   });
 }
 
-/** Next race the player can still enter at or after `week` (feature race first). */
-export function getUpcomingRace(state, week = state.week) {
-  for (let w = Math.max(1, week); w <= CAREER_WEEKS; w++) {
-    if ((state.races || []).some((r) => r.week === w)) continue;
-    const list = getAvailableRaces(state, w);
-    if (list.length) return list[0];
+/** Next race the player can still enter at or after `monthIndex` (feature race first). */
+export function getUpcomingRace(state, monthIndex = stateMonthIndex(state)) {
+  const start = clamp(Math.floor(Number(monthIndex) || 0), 0, MAX_MONTH_INDEX);
+  for (let idx = start; idx <= MAX_MONTH_INDEX; idx++) {
+    if ((state.races || []).some((r) => raceEntryMonthIndex(r) === idx)) continue;
+    const list = getAvailableRaces(state, idx);
+    if (list.length) return { ...list[0], monthIndex: idx };
+  }
+  return null;
+}
+
+export function nextFinalInvitation(state) {
+  if (!state) return null;
+  for (let idx = stateMonthIndex(state); idx <= MAX_MONTH_INDEX; idx++) {
+    const list = getAvailableRaces(state, idx);
+    const final = list.find((r) => r.invitationOnly);
+    if (final) return { ...final, monthIndex: idx };
   }
   return null;
 }
@@ -121,11 +235,49 @@ export const TRAINING_SCALE = 0.86;
 const AUTO_REASONS = {
   hill: 'スピードと根性を伸ばします。',
   canter: 'スタミナの土台を作ります。',
-  workout: '終盤の切れ味と闘争心を磨きます。',
+  workout: 'スピード・パワー・気合を併せ馬で磨きます。',
   gate: '発馬の反応を鍛えます。',
   pool: '疲労を抜きながらコンディションを整えます。',
   rest: '体力を回復させ、万全の状態へ整えます。',
 };
+
+export const WORKOUT_LOGS = [
+  '{name}は併せ馬で僚馬をぐんぐん引き離した。力強い踏み込みで、スピードとパワーに磨きがかかる。',
+  '{name}は併せ馬で僚馬と互角の叩き合い。最後まで食い下がり、気合の入った走りを見せた。',
+  '{name}は併せ馬で一歩先んじた。折り合いも良く、併走相手をねじ伏せる実戦感覚を掴んだ。',
+  '{name}は併せ馬で僚馬に食らいついた。直線でぐっと身を沈め、パワフルな推進力を示す。',
+  '{name}は併せ馬で終始リードを保った。余裕のある手応えで、気合とスピードが一段と高まった。',
+  '{name}は併せ馬で競り合いを制した。勝負根性がにじみ出て、厩舎の期待も膨らむ。',
+  '{name}は併せ馬で僚馬と並んでゴール。粘り強い走りで、実戦向きの気合を見せつけた。',
+];
+
+const TRAINING_LOGS = {
+  hill: [
+    '{name}は坂路を一気に駆け上がった。ラストの伸び脚が目立ち、心肺にもいい刺激が入った。',
+    '{name}の坂路ダッシュは力強い踏み込み。スピードと根性がしっかり鍛えられた。',
+  ],
+  canter: [
+    '{name}は長距離キャンターでじっくり乗り込んだ。呼吸のリズムが整い、スタミナの土台が固まる。',
+    '{name}はコースを淡々と周回。折り合い良く、長く使える脚を作り上げた。',
+  ],
+  gate: [
+    '{name}はゲート練習で鋭い発馬を見せた。反応が良くなり、スタートの不安が薄れる。',
+    '{name}はゲートで集中力を保った。出脚にキレが出て、実戦への備えが整う。',
+  ],
+  pool: [
+    '{name}はプールで疲労を流した。軽やかな動きを取り戻し、コンディションが整う。',
+    '{name}は水中ウォーキングで脚をほぐした。呼吸が落ち着き、次走へ向けて体が軽くなった。',
+  ],
+  rest: [
+    '{name}は厩舎でゆっくり休養した。体力が戻り、落ち着いた雰囲気を取り戻している。',
+    '{name}は休養日をのんびり過ごした。疲れが抜け、目に力が戻ってきた。',
+  ],
+};
+
+function pickLog(rng, pool, name) {
+  const template = pool[Math.floor(rng() * pool.length) % pool.length] || pool[0] || '';
+  return template.replaceAll('{name}', name);
+}
 
 function bestTrainingFor(state, intensityId) {
   const upcoming = getUpcomingRace(state);
@@ -143,6 +295,8 @@ function bestTrainingFor(state, intensityId) {
       score += avg * inten.gain * weights[key] * priority;
       if (t.main === key) score *= 1.04;
     }
+    // 併せ馬は気合も伸びるため、余力がある時に少し優先する。
+    if (t.id === 'workout' && state.condition < 70) score *= 1.06;
     // Slight penalty for training above 90: returns are naturally lower, but avoid waste.
     const mainCur = state.stats[t.main] || 0;
     if (mainCur >= 96) score *= 0.7;
@@ -152,50 +306,48 @@ function bestTrainingFor(state, intensityId) {
 }
 
 /**
- * Choose this week's training and intensity for the player.
- * Training is fully automatic; the player only decides which weeks to race.
+ * Choose this month's training and intensity for the player.
+ * At most two non-rest sessions fit in a month; rest ends the month.
  */
-export function computeAutoTraining(state, week = state.week) {
+export function computeAutoTraining(state, monthIndex = stateMonthIndex(state)) {
+  const idx = clamp(Math.floor(Number(monthIndex) || 0), 0, MAX_MONTH_INDEX);
+  const used = Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0));
+  if (used >= 2) {
+    return { trainingId: 'rest', intensityId: 'normal', reason: '今月の調教は2回完了。休養を入れて来月へ進みましょう。' };
+  }
   const energy = state.energy;
   const cond = state.condition;
-  const hasRaceNextWeek = getAvailableRaces(state, week + 1).length > 0;
-  const upcoming = getUpcomingRace(state, week);
-  const weeksToRace = upcoming ? upcoming.week - week : 99;
+  const hasRaceNextMonth = getAvailableRaces(state, idx + 1).length > 0;
+  const upcoming = getUpcomingRace(state, idx);
+  const monthsToRace = upcoming ? upcoming.monthIndex - idx : 99;
 
-  // Very low energy: rest is mandatory.
+  // Very low energy: rest is mandatory and closes the month.
   if (energy < 33) {
-    return { trainingId: 'rest', intensityId: 'normal', reason: '体力が少ないため、今週はゆっくり休ませます。' };
+    return { trainingId: 'rest', intensityId: 'normal', reason: '体力が少ないため、今月はゆっくり休ませます。' };
+  }
+  if (cond < 34) {
+    return { trainingId: 'rest', intensityId: 'normal', reason: '気合が落ちています。休養で立て直します。' };
   }
 
-  // Taper week right before a race: arrive as close to 100% as possible.
-  if (hasRaceNextWeek) {
-    if (energy < 70) {
-      return { trainingId: 'rest', intensityId: 'normal', reason: '来週はレース。まずは休養でスタミナを整えます。' };
-    }
-    if (energy < 88 || cond < 64) {
-      return { trainingId: 'pool', intensityId: 'light', reason: '来週のレースへ向け、プールで疲労を抜きつつ気合を高めます。' };
-    }
-    return { trainingId: bestTrainingFor(state, 'light'), intensityId: 'light', reason: '来週のレースへ向けた最終調整。軽めにまとめます。' };
+  // Light taper just before a race month.
+  if (hasRaceNextMonth && energy < 62) {
+    return { trainingId: 'rest', intensityId: 'normal', reason: '来月はレース。まずは休養でスタミナを整えます。' };
   }
 
-  // Low condition: rest restores energy and mood.
-  if (cond < 38) {
-    if (energy < 74) {
-      return { trainingId: 'rest', intensityId: 'normal', reason: '気合が落ちています。休養で立て直します。' };
-    }
-    return { trainingId: 'pool', intensityId: 'light', reason: '気合を戻しながら、軽く脚を動かします。' };
-  }
-
-  // Post-race recovery: one rest when energy is low.
+  // Post-race recovery: rest when energy is low.
   if (energy < 46) {
     return { trainingId: 'rest', intensityId: 'normal', reason: 'レースの疲れが残っています。休養で回復を優先します。' };
   }
 
-  // Choose intensity based on remaining energy and how close the next race is.
+  // Pool is useful when condition is dull but energy is still available.
+  if (cond < 48 && energy >= 72) {
+    return { trainingId: 'pool', intensityId: 'light', reason: '気合を戻しながら、軽く脚を動かします。' };
+  }
+
   let intensityId = 'normal';
   const cost = (id) => getTrainingById(id).energy;
   if (cond < 50) intensityId = 'light';
-  if (energy >= 76 && cond >= 52 && weeksToRace >= 2) intensityId = 'hard';
+  if (energy >= 78 && cond >= 58 && monthsToRace >= 1 && used === 0) intensityId = 'hard';
   else if (energy < 62) intensityId = 'light';
 
   let trainingId = bestTrainingFor(state, intensityId);
@@ -207,7 +359,7 @@ export function computeAutoTraining(state, week = state.week) {
   return {
     trainingId,
     intensityId,
-    reason: `${AUTO_REASONS[trainingId]}${intensityId === 'hard' ? '追い切りで一気に強化します。' : intensityId === 'light' ? '疲労を残さないよう軽めに調整します。' : 'バランスを見て標準強度で進めます。'}`,
+    reason: `${AUTO_REASONS[trainingId]}${intensityId === 'hard' ? '追い切りで一気に強化します（成功すれば大伸び、失敗リスクあり）。' : intensityId === 'light' ? '疲労を残さないよう軽めに調整します。' : 'バランスを見て標準強度で進めます。'}`,
   };
 }
 
@@ -262,23 +414,40 @@ export function previewTrainingGain(state, t, inten, statKey, opts = {}) {
   if (t.id === 'hill' && ['speed', 'grit'].includes(statKey)) facilityBonus *= 1 + 0.12 * (hillLevel - 1);
   if (['canter', 'workout', 'gate'].includes(t.id) && ['stamina', 'kick', 'speed', 'grit', 'start'].includes(statKey)) facilityBonus *= 1 + 0.12 * (trackLevel - 1);
   if (t.id === 'pool') facilityBonus *= 1 + 0.12 * (poolLevel - 1);
-  const growth = state.breeding?.potential ?? 1;
+  const potential = state.breeding?.potential ?? 1;
+  const growthMod = growthProfileAt(state.growthType || 'normal', stateMonthIndex(state)).rate;
   const dim = 1 - Math.max(0, cur - 75) * 0.012;
-  const min = Math.min(100 - cur, Math.max(0, Math.round(lo * inten.gain * eff * dim * growth * TRAINING_SCALE * facilityBonus)));
-  const max = Math.min(100 - cur, Math.max(0, Math.round(hi * inten.gain * eff * dim * growth * TRAINING_SCALE * facilityBonus * (inten.id === 'hard' ? 1.1 : 1))));
+  const scale = inten.gain * eff * dim * potential * growthMod * TRAINING_SCALE * facilityBonus;
+  const minRaw = lo * scale * (inten.risk ? inten.failFactor : 1);
+  const maxRaw = hi * scale * (inten.risk ? inten.successBonus : 1.08);
+  const min = Math.min(100 - cur, Math.max(0, Math.round(minRaw)));
+  const max = Math.min(100 - cur, Math.max(0, Math.round(maxRaw)));
   return { min, max };
 }
 
-/** Apply the automatic training session to state and advance one week. */
-export function applyTraining(state, week, trainingId, intensityId, opts = {}) {
+/**
+ * Apply one training session to state. This does NOT advance the month:
+ * up to two sessions fit in a month, and rest/race completes it.
+ */
+export function applyTraining(state, monthIndex, trainingId, intensityId, opts = {}) {
   const t = getTrainingById(trainingId);
   const isRest = t.id === 'rest';
   const inten = isRest ? getIntensityById('normal') : getIntensityById(intensityId);
-  const rng = mulberry32(hashString(`${state.seed}:${week}:${t.id}:${inten.id}`));
-  const growth = state.breeding?.potential ?? 1;
+  const used = Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0));
+  if (!isRest && used >= 2) return null;
+  const currentIndex = stateMonthIndex(state);
+  const idx = Number.isFinite(Number(monthIndex))
+    ? clamp(Math.floor(Number(monthIndex)), 0, MAX_MONTH_INDEX)
+    : currentIndex;
+  const rng = mulberry32(hashString(`${state.seed}:${idx}:${used}:${t.id}:${inten.id}`));
+  const potential = state.breeding?.potential ?? 1;
+  const growthProfile = growthProfileAt(state.growthType || 'normal', currentIndex);
+  const growth = potential * (isRest ? 1 : growthProfile.rate);
   const eb = state.energy;
   const cb = state.condition;
   const { cost, overdraw, eff } = trainingParams(state, t, inten, opts);
+  const riskRoll = inten.risk ? rng() : 0;
+  const riskSuccess = !inten.risk || riskRoll < inten.successRate;
   const gains = {};
   const facilities = opts.facilities || state?.facilities || {};
   const hillLevel = facilityLevel(facilities, 'hill');
@@ -292,7 +461,7 @@ export function applyTraining(state, week, trainingId, intensityId, opts = {}) {
     if (['canter', 'workout', 'gate'].includes(t.id) && ['stamina', 'kick', 'speed', 'grit', 'start'].includes(stat)) facilityBonus *= 1 + 0.12 * (trackLevel - 1);
     if (t.id === 'pool') facilityBonus *= 1 + 0.12 * (poolLevel - 1);
     let g = base * inten.gain * eff * dim * growth * TRAINING_SCALE * facilityBonus;
-    if (inten.id === 'hard' && rng() < 0.3) g *= 1.15;
+    if (inten.risk) g *= riskSuccess ? inten.successBonus : inten.failFactor;
     const before = state.stats[stat];
     state.stats[stat] = Math.min(100, state.stats[stat] + Math.max(0, Math.round(g)));
     if (state.stats[stat] > before) gains[stat] = state.stats[stat] - before;
@@ -304,15 +473,37 @@ export function applyTraining(state, week, trainingId, intensityId, opts = {}) {
     state.energy = Math.min(100, state.energy + Math.round(t.recovery * stableBonus * poolBonus));
     state.condition = Math.min(100, state.condition + Math.round(t.condition * stableBonus));
   } else {
+    const riskPenalty = inten.risk && !riskSuccess ? -4 : 0;
     state.energy = Math.max(0, Math.min(100, state.energy - cost));
-    state.condition = Math.max(0, Math.min(100, state.condition + t.condition + inten.condition + (overdraw ? -4 : 0)));
+    state.condition = Math.max(0, Math.min(100, state.condition + t.condition + inten.condition + (overdraw ? -4 : 0) + riskPenalty));
+    state.trainingsThisMonth = Math.min(2, used + 1);
   }
-  state.week += 1;
+  const name = state.horse?.name || '愛馬';
+  let log;
+  if (t.id === 'workout') {
+    log = pickLog(rng, WORKOUT_LOGS, name);
+    if (inten.risk) {
+      log += riskSuccess
+        ? ' 追い切りが決まり、出色の動きを見せた。'
+        : ' しかし追い切りの反動か、動きに精彩を欠いた。';
+    }
+  } else {
+    const pool = t.id === 'rest' ? TRAINING_LOGS.rest : (TRAINING_LOGS[t.id] || (t.id === 'pool' ? TRAINING_LOGS.pool : TRAINING_LOGS.canter));
+    log = pickLog(rng, pool, name);
+    if (inten.risk) {
+      log += riskSuccess ? ' 追い切りが決まり、大きく成長した。' : ' 追い切りの反動で気合がやや沈んだ。';
+    }
+  }
   return {
-    week, trainingId: t.id, intensityId: inten.id, gains,
+    monthIndex: idx, periodLabel: periodLabel(idx),
+    trainingId: t.id, intensityId: inten.id, gains,
     energyBefore: eb, energyAfter: state.energy,
-    conditionBefore: cb, conditionAfter: state.condition, overdraw,
-    auto: !!opts.auto,
+    conditionBefore: cb, conditionAfter: state.condition,
+    overdraw, auto: !!opts.auto,
+    outcome: inten.risk ? (riskSuccess ? 'success' : 'fail') : 'normal',
+    growthStatus: growthProfile.statusLabel, growthRate: growthProfile.rate,
+    trainingsUsed: state.trainingsThisMonth || 0,
+    log,
   };
 }
 

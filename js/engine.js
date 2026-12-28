@@ -101,11 +101,35 @@ export function formBoostFrom(energy, condition) {
  * Build the immutable context used by every simulation of a race.
  * `horses` is the full 8-runner field (rivals + player's horse).
  */
+export function rivalDifficultyForRace(race) {
+  const key = String(race?.gradeKey || '').toLowerCase();
+  const id = String(race?.id || '');
+  let mul = { maiden: 0.95, one: 0.97, two: 0.99, open: 1.0, g3: 1.0, g2: 1.01, g1: 1.03, arc: 1.07, dubai: 1.07 }[key] ?? 1.0;
+  const minAge = race?.minAge ?? race?.age ?? 3;
+  if (minAge >= 4) mul += 0.015;
+  if (id === 'satsuki-sho') mul += 0.005;
+  else if (id === 'tokyo-yushun') mul += 0.01;
+  else if (id === 'kikka-sho') mul += 0.015;
+  return clamp(mul, 0.9, 1.12);
+}
+
 export function buildRaceContext(race, horses) {
   const distance = race.distance;
   const weights = statWeights(distance);
-  const raw = horses.map((h) => {
-    const s = h.stats;
+  const difficultyMul = rivalDifficultyForRace(race);
+  const simStats = horses.map((h) => {
+    if (h.isPlayer || difficultyMul === 1) return h.stats;
+    const k = difficultyMul;
+    return {
+      speed: clamp(h.stats.speed * k, 0, 105),
+      stamina: clamp(h.stats.stamina * k, 0, 105),
+      kick: clamp(h.stats.kick * k, 0, 105),
+      start: clamp(h.stats.start * k, 0, 105),
+      grit: clamp(h.stats.grit * k, 0, 105),
+    };
+  });
+  const raw = horses.map((h, i) => {
+    const s = simStats[i];
     return s.speed * weights.speed + s.stamina * weights.stamina + s.kick * weights.kick + s.start * weights.start + s.grit * weights.grit;
   });
   const meanRaw = raw.reduce((a, b) => a + b, 0) / raw.length;
@@ -118,7 +142,7 @@ export function buildRaceContext(race, horses) {
 
   const runners = horses.map((h, i) => {
     const st = STYLE_INFO[h.style] || STYLE_INFO['先行'];
-    const s = h.stats;
+    const s = simStats[i];
     const formBoost = h.formBoost || 0;
     const kickAmp = (0.0165 + (s.kick - 70) * 0.00042) * st.kickMul;
     return {
@@ -158,7 +182,7 @@ export function buildRaceContext(race, horses) {
   const pSlow = clamp(0.30 - frontCount * 0.035 - tempoBias * 0.55, 0.10, 0.35);
   const paceProbs = { high: pHigh, average: Math.max(0.1, 1 - pHigh - pSlow), slow: pSlow };
 
-  return { race, horses, runners, distance, weights, baseSpeed, baseTime, paceProbs, drainScale, duelRange };
+  return { race, horses, runners, distance, weights, baseSpeed, baseTime, paceProbs, drainScale, duelRange, difficultyMul };
 }
 
 function samplePace(ctx, rng) {

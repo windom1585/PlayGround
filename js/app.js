@@ -1,9 +1,11 @@
 // 蒼穹のターフ — game application
 import {
-  CAREER_WEEKS, PLAYER_SILKS, DEFAULT_HORSE, STAT_META, ROUTE_INFO, getRouteInfo,
-  TRAININGS, INTENSITIES,
+  PLAYER_SILKS, DEFAULT_HORSE, STAT_META, ROUTE_INFO, getRouteInfo,
+  TRAININGS, INTENSITIES, GROWTH_TYPES, MAX_MONTH_INDEX, RETIRE_MIN_MONTH_INDEX,
   getSiresForSurface, getDamsForSurface,
-  getRaceById, getRaceByWeek, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
+  getRaceById, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
+  getRacesForPeriod, raceAgeLabel, periodFromIndex, periodIndexFromAgeMonth, periodLabel,
+  getGrowthType, growthProfileAt,
 } from './data.js';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
@@ -14,6 +16,8 @@ import {
   breedFoal, getAvailableRaces, getUpcomingRace, computeAutoTraining,
   trainingParams, previewTrainingGain, applyTraining, grantRaceRewards,
   createArcLive, buildArcLiveResult,
+  stateMonthIndex, syncStatePeriod, completeMonth, canRetire, retireState,
+  rollGrowthType, growthFor, getScheduledRaces, raceEntryMonthIndex,
 } from './career.js';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
@@ -147,12 +151,20 @@ function isFinalInvited() {
   return !!(state && (state.finalInvited ?? state.arcInvited));
 }
 
+function statePeriod() {
+  return periodFromIndex(state ? stateMonthIndex(state) : 0);
+}
+
 function horseAgeLabel() {
-  return state && state.week <= 8 ? '2歳牡馬' : '3歳牡馬';
+  const p = statePeriod();
+  return `${p.age}歳${p.month}月・牡馬`;
 }
 
 function playerProfileFor(race) {
-  return race && race.age === 2 ? '牡2 55.0kg' : '牡3 57.0kg';
+  const age = state ? statePeriod().age : (race?.age || 3);
+  if (age <= 2) return '牡2 55.0kg';
+  if (age === 3) return '牡3 57.0kg';
+  return `牡${age} ${age >= 4 ? '58.0kg' : '57.0kg'}`;
 }
 
 function styleTag(style) {
@@ -208,8 +220,39 @@ function normalizeState(s) {
   s.arcInvited = !!s.finalInvited;
   if (!s.finalResult && s.arcResult) s.finalResult = s.arcResult;
   if (typeof s.finished !== 'boolean') s.finished = false;
-  if (!Number.isFinite(s.week)) s.week = 1;
-  if (s.week > CAREER_WEEKS) { s.week = CAREER_WEEKS; s.finished = true; }
+  const hadMonthIndex = Number.isFinite(Number(s.monthIndex));
+  const legacyFinished = s.finished === true && typeof s.retired !== 'boolean' && typeof s.autoRetired !== 'boolean';
+  // Migrate legacy fixed-week saves into the month calendar without losing data.
+  if (!hadMonthIndex) {
+    if (legacyFinished) {
+      // A completed legacy career stays completed at the end of the calendar.
+      s.monthIndex = MAX_MONTH_INDEX;
+    } else {
+      const legacyWeek = Number.isFinite(Number(s.week)) ? Number(s.week) : 1;
+      s.monthIndex = Math.max(0, Math.min(MAX_MONTH_INDEX, Math.floor(legacyWeek) - 1));
+    }
+  }
+  s.monthIndex = Math.max(0, Math.min(MAX_MONTH_INDEX, Math.floor(Number(s.monthIndex))));
+  if (!s.growthType || !GROWTH_TYPES.some((g) => g.id === s.growthType)) {
+    s.growthType = 'normal';
+  }
+  s.trainingsThisMonth = Math.max(0, Math.min(2, Math.floor(Number(s.trainingsThisMonth) || 0)));
+  if (typeof s.retired !== 'boolean') s.retired = false;
+  if (typeof s.autoRetired !== 'boolean') s.autoRetired = false;
+  if (s.retiredAge == null) s.retiredAge = null;
+  if (s.retiredMonth == null) s.retiredMonth = null;
+  if (typeof s.retiredPeriod !== 'string') s.retiredPeriod = null;
+  syncStatePeriod(s);
+  // Keep legacy week field in sync for old UI/integrations.
+  s.week = s.monthIndex + 1;
+  if (s.retired || s.autoRetired) s.finished = true;
+  if (s.finished && !s.retired && !s.autoRetired) {
+    // Old saves predate the retirement fields; treat them as a completed career.
+    s.autoRetired = true;
+    s.retiredAge = s.age;
+    s.retiredMonth = s.month;
+    s.retiredPeriod = periodLabel(s.monthIndex);
+  }
   return s;
 }
 
@@ -219,7 +262,20 @@ function loadSave() {
     if (!raw) return null;
     const s = JSON.parse(raw);
     if (!s || s.version !== SAVE_VERSION || !s.horse || !s.stats) return null;
-    return normalizeState(s);
+    const needsMigration = !Number.isFinite(Number(s.monthIndex))
+      || !s.growthType
+      || !Number.isFinite(Number(s.trainingsThisMonth))
+      || typeof s.retired !== 'boolean'
+      || typeof s.autoRetired !== 'boolean'
+      || typeof s.finalInvited !== 'boolean'
+      || typeof s.arcInvited !== 'boolean'
+      || Number(s.week) !== Number(s.monthIndex) + 1;
+    const normalized = normalizeState(s);
+    if (needsMigration) {
+      // Persist normalized fields additively so legacy saves keep all prior data.
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...normalized, version: SAVE_VERSION })); } catch { /* ignore */ }
+    }
+    return normalized;
   } catch { return null; }
 }
 function saveState() {
@@ -230,7 +286,7 @@ function clearSave() {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
 }
 
-// Persistent meta-progression kept outside the 18-week career save so it
+// Persistent meta-progression kept outside the monthly career save so it
 // survives retiring a horse and starting the next generation.
 function normalizePersistent(p) {
   const out = {
@@ -434,9 +490,12 @@ function createState(naming) {
   const dam = getDamById(b.damId);
   const foal = breedFoal(sire, dam, b.seed);
   const route = selectedRoute();
+  const seed = randomSeed() >>> 0;
+  const growthType = rollGrowthType(`${seed}:${b.seed}`);
+  const period = periodFromIndex(0);
   return {
     version: SAVE_VERSION,
-    seed: randomSeed() >>> 0,
+    seed,
     route: route.id,
     breeding: {
       seed: b.seed,
@@ -453,7 +512,12 @@ function createState(naming) {
       silkId: naming.silkId,
       coat: foal.coat,
     },
+    monthIndex: 0,
+    age: period.age,
+    month: period.month,
     week: 1,
+    growthType,
+    trainingsThisMonth: 0,
     energy: 85,
     condition: 70,
     stats: { ...foal.stats },
@@ -463,6 +527,11 @@ function createState(naming) {
     finalInvited: false,
     arcInvited: false,
     finished: false,
+    retired: false,
+    autoRetired: false,
+    retiredAge: null,
+    retiredMonth: null,
+    retiredPeriod: null,
     g1Result: null,
     finalResult: null,
     arcResult: null,
@@ -491,8 +560,8 @@ function buildField(race) {
   return [...race.rivals, player];
 }
 
-function weekResult(week) {
-  return state ? state.races.find((r) => r.week === week) : null;
+function monthResult(monthIndex) {
+  return state ? state.races.find((r) => raceEntryMonthIndex(r) === monthIndex) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -509,7 +578,8 @@ function renderChrome() {
     if (ui.screen === 'ending') {
       meta = `<span class="meta-chip meta-chip--gold">CAREER COMPLETE</span>`;
     } else {
-      meta += `<span class="meta-chip meta-chip--gold">WEEK <b>${Math.min(state.week, CAREER_WEEKS)}</b>/${CAREER_WEEKS}</span>`;
+      const p = statePeriod();
+      meta += `<span class="meta-chip meta-chip--gold"><b>${p.age}歳 ${p.month}月</b></span>`;
     }
     const p = ensurePersistent();
       meta += `<span class="meta-chip meta-chip--funds" title="周回を引き継ぐ所持金"><span class="funds-label">資金</span><b>${esc(formatFunds(p.funds))}</b></span>`;
@@ -553,17 +623,17 @@ function helpModalHTML() {
     <p class="eyebrow">HOW TO PLAY</p>
     <h3 class="modal-title">遊び方</h3>
     <div class="modal-body">
-      <p>あなたは実在の名馬から愛馬を<b>生産</b>し、<b>18週間</b>の競馬キャリアを歩みます。最初に<b>芝</b>か<b>ダート</b>の路線を選び、WEEK 16 の予選GIを勝って、WEEK 18 の海外決戦へ挑みましょう。</p>
+      <p>あなたは実在の名馬から愛馬を<b>生産</b>し、<b>2歳6月</b>から<b>7歳12月</b>までの月進行キャリアを歩みます。最初に<b>芝</b>か<b>ダート</b>の路線を選びます。1ターンは1ヶ月。調教は1ヶ月に最大2回まで行え、<b>休養</b>または<b>レース</b>でその月のターンが完了します。</p>
       <ol>
-        <li><b>路線選択：</b>キャリア開始時に<b>芝</b>か<b>ダート</b>を選択。芝なら<strong>凱旋門賞</strong>、ダートなら<strong>ドバイワールドカップ</strong>が最終目標になります。</li>
+        <li><b>路線選択：</b>キャリア開始時に<b>芝</b>か<b>ダート</b>を選択。芝なら<strong>凱旋門賞</strong>、ダートなら<strong>ドバイワールドカップ</strong>が最終目標です。</li>
         <li><b>生産：</b>選択した路線に適した実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。ダート路線ではダート適性の実在馬だけが候補に並びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。</li>
-        <li><b>自動調教：</b>調教はすべておまかせ。厩舎スタッフが体力・気合と次の目標距離を見て、メニューと強度を自動で選びます。調教週は「おまかせして次週へ」を押すだけです。</li>
-        <li><b>レース選択：</b>レース週にはその路線の出走候補が表示されます。あなたが選ぶのは<b>出るレースだけ</b>。出走しない（回避する）こともできます。</li>
-        <li><b>レース：</b>出馬表・オッズ・展開予想を確認して出走します。通常レースは自動観戦ですが、<b>WEEK 18 の海外決戦はあなたが手綱を取ります</b>。</li>
-        <li><b>最終決戦の操作：</b>SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
-        <li><b>予選 → 最終決戦：</b>WEEK 16 の${ROUTE_INFO['芝'].qualifierName}（芝）または${ROUTE_INFO['ダート'].qualifierName}（ダート）に勝つと、WEEK 18 の${ROUTE_INFO['芝'].finalName}／${ROUTE_INFO['ダート'].finalName}へ招待されます（WEEK 17 は自動調整）。</li>
+        <li><b>成長型：</b>早熟・普通・晩成・早熟持続・晩成持続の5タイプ。持続型は低確率で、成長曲線・調教の伸び・ピークアウトの時期が変わります。カレンダー横の成長グラフで現在の成長状態（成長／ピーク／維持／ピークアウト）を確認できます。</li>
+        <li><b>調教：</b>1ヶ月に最大2回まで調教できます。休養・レースでターン完了。追い切りは成功すれば大きな成長が狙えますが、失敗リスクと疲労も大きい高リスク・高ボーナス。併せ馬はスピード・パワー（スタミナ）・気合を同時に鍛えます。おまかせと手動選択を切り替えられます。</li>
+        <li><b>レース：</b>レースがある月は出走候補から選びます。出走しない場合は休養して翌月へ。通常レースは自動観戦で、<b>凱旋門賞・ドバイワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
+        <li><b>海外決戦：</b>凱旋門賞は4〜7歳の10月、ドバイワールドカップは4〜7歳の3月に毎年挑戦できます。SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
+        <li><b>古馬G1と引退：</b>4歳以上は春秋の古馬G1が毎年循環します。4歳1月以降はいつでも<b>任意引退</b>できます。7歳12月を終えると自動引退し、キャリアの幕が閉じます。</li>
       </ol>
-      <div class="help-tip"><b>攻略のヒント：</b>2400mの凱旋門賞・2000mのドバイワールドカップではスタミナの重要度が高くなります。芝路線では2歳の星霜ジュベナイルステークス（GI）、ダート路線では2歳の星霜ジュベナイルダート（GII）や各ダート戦にも挑戦できます。生産で路線に合う両親を選び、レース経験を積んで愛馬を成長させましょう。進行状況は自動保存されます。</div>
+      <div class="help-tip"><b>攻略のヒント：</b>2400mの凱旋門賞・2000mのドバイワールドカップではスタミナの重要度が高くなります。芝路線の3歳クラシック（皐月賞・東京優駿・菊花賞）や古馬G1、ダート路線の各重賞にも挑戦できます。生産で路線に合う両親を選び、月ごとの調教回数を有効に使い、レース経験を積んで愛馬を成長させましょう。進行状況は自動保存されます。</div>
     </div>
     <div class="modal-actions"><button type="button" class="btn btn-dark" data-action="close-modal">とじる</button></div>`;
 }
@@ -574,7 +644,7 @@ function resetModalHTML() {
     <p class="eyebrow">RESET CAREER</p>
     <h3 class="modal-title">新しい馬で始めますか？</h3>
     <div class="modal-body">
-      <p>現在の愛馬「${esc(state?.horse?.name || '')}」のキャリア（WEEK ${state?.week || 1}）とセーブデータは終了し、新しい馬で最初から育成します。</p>
+      <p>現在の愛馬「${esc(state?.horse?.name || '')}」のキャリア（${state ? periodLabel(stateMonthIndex(state)) : '2歳6月'}）とセーブデータは終了し、新しい馬で最初から育成します。</p>
       <p class="reset-carry-note"><b>引き継ぎ：</b>所持金 ${esc(formatFunds(p.funds))} と育成施設レベルは、次の周回へそのまま引き継がれます。</p>
     </div>
     <div class="modal-actions">
@@ -630,7 +700,7 @@ function closeModal() {
 function renderTitle() {
   titleSave = loadSave();
   const cont = titleSave ? `
-    <button type="button" class="btn btn-gold btn-lg" data-action="continue-career">前回の続きから <small>WEEK ${Math.min(titleSave.week, CAREER_WEEKS)}・${esc(titleSave.horse.name)}・${esc(getRouteInfo(titleSave.route).label)}</small></button>` : '';
+    <button type="button" class="btn btn-gold btn-lg" data-action="continue-career">前回の続きから <small>${esc(periodLabel(stateMonthIndex(titleSave)))}・${esc(titleSave.horse.name)}・${esc(getRouteInfo(titleSave.route).label)}</small></button>` : '';
   const road = [
     ['芝', 'debut'], ['芝', 'seisou-juvenile'], ['芝', 'sokyu-kinen'], ['芝', 'grand-prix'], ['芝', 'arc'],
     ['ダート', 'debut-dirt'], ['ダート', 'seisou-dirt'], ['ダート', 'sokyu-dirt-kinen'], ['ダート', 'sokyu-dirt'], ['ダート', 'dubai'],
@@ -641,10 +711,15 @@ function renderTitle() {
     const isFinal = isFinalRace(race);
     const cls = `${isFinal ? ' is-final' : (race.gradeKey === 'g1' ? ' is-goal' : '')}${route === 'ダート' ? ' is-dirt' : ''}`;
     const label = isFinal ? 'INVITATION' : race.grade;
+    const when = race.id === 'arc' || race.id === 'dubai'
+      ? `${race.minAge ?? race.age}〜${race.maxAge ?? race.age}歳 ${race.month}月`
+      : race.minAge && race.maxAge && race.maxAge > race.minAge
+        ? `${race.minAge}〜${race.maxAge}歳 ${race.month}月`
+        : `${race.minAge ?? race.age}歳 ${race.month}月`;
     return `<div class="ladder-card${cls}">
-      <div class="ladder-top"><span class="ladder-week">WEEK ${String(race.week).padStart(2, '0')}</span><span class="grade-badge grade-${race.gradeKey}">${esc(label)}</span></div>
+      <div class="ladder-top"><span class="ladder-week">${esc(when)}</span><span class="grade-badge grade-${race.gradeKey}">${esc(label)}</span></div>
       <div class="ladder-name">${esc(race.name)}</div>
-      <div class="ladder-dist">${route} ／ ${race.age}歳 ／ ${race.distance}m ／ ${race.course}${isFinal ? ' ／ 招待制' : ''}</div>
+      <div class="ladder-dist">${route} ／ ${race.distance}m ／ ${race.course}${isFinal ? ' ／ 招待制' : ''}</div>
     </div>`;
   }).join('');
 
@@ -658,7 +733,7 @@ function renderTitle() {
             <span class="title-logo-main">蒼穹のターフ</span>
             <span class="title-logo-sub">SKY TURF DERBY</span>
           </h1>
-          <p class="title-lead">実在の名馬から愛馬を生産し、調教はおまかせ。<br>最初に<b>芝</b>か<b>ダート</b>を選び、出るレースは自分で選択。<br>芝なら<em>凱旋門賞</em>、ダートなら<em>ドバイワールドカップ</em>の頂点へ。</p>
+          <p class="title-lead">実在の名馬から愛馬を生産し、2歳6月から7歳12月まで月ごとに育成。<br>最初に<b>芝</b>か<b>ダート</b>を選び、出るレースは自分で選択。<br>芝なら<em>凱旋門賞</em>、ダートなら<em>ドバイワールドカップ</em>の頂点へ。</p>
           <div class="title-actions">
             ${cont}
             <button type="button" class="btn ${titleSave ? 'btn-ghost' : 'btn-gold'} btn-lg" data-action="new-career">${titleSave ? '新しいキャリアを始める' : 'キャリアを始める'}</button>
@@ -673,8 +748,8 @@ function renderTitle() {
 
       <div class="title-ladder">
         <div class="ladder-head">
-          <h2>18週間の栄光ロード</h2>
-          <span>芝は凱旋門賞、ダートはドバイワールドカップへ。路線ごとの予選GIと海外決戦。</span>
+          <h2>月進行の栄光ロード</h2>
+          <span>2歳6月〜7歳12月。芝は凱旋門賞、ダートはドバイワールドカップへ。古馬G1は毎年循環。</span>
         </div>
         <div class="ladder-grid">${ladder}</div>
       </div>
@@ -686,11 +761,11 @@ function renderTitle() {
         </div>
         <div class="feature-card">
           <span class="feature-icon">${ICON.flag}</span>
-          <div><h3>選ぶ</h3><p>芝かダートかを選択。調教は自動でおまかせ、出るレースだけは自分で選び18週間を歩む。</p></div>
+          <div><h3>育てる</h3><p>1ヶ月に最大2回の調教。追い切りや併せ馬を選び、成長型と成長曲線を見ながら月を重ねる。</p></div>
         </div>
         <div class="feature-card">
           <span class="feature-icon">${ICON.trophy}</span>
-          <div><h3>頂点へ</h3><p>WEEK 16 の予選GI制覇で海外決戦へ招待。WEEK 18 は自らの手で愛馬を押し上げろ。</p></div>
+          <div><h3>頂点へ</h3><p>予選GIやG1制覇で海外決戦へ招待。4〜7歳の決戦を自らの手で押し上げろ。</p></div>
         </div>
       </div>
     </div>
@@ -710,11 +785,11 @@ function routeCardHTML(route, badge) {
     </span>
     <span class="route-emblem" aria-hidden="true">${badge}</span>
     <span class="route-title">${esc(route.courseName)}で挑む</span>
-    <span class="route-goal"><small>WEEK 18 最終目標</small><b>${esc(route.finalName)}</b><i>${esc(route.finalNameEn)}</i></span>
+    <span class="route-goal"><small>4〜7歳 ${route.finalMonth}月 最終目標</small><b>${esc(route.finalName)}</b><i>${esc(route.finalNameEn)}</i></span>
     <span class="route-steps">
-      <span><em>WEEK 16</em>${esc(route.qualifierName)}（GI）を制覇</span>
-      <span><em>WEEK 17</em>自動調整で最終決戦へ</span>
-      <span><em>WEEK 18</em>${esc(route.venue)} ／ ${esc(route.courseName)}</span>
+      <span><em>${route.finalMinAge}〜${route.finalMaxAge}歳</em>${esc(route.finalName)}は毎年${route.finalMonth}月に開催</span>
+      <span><em>予選</em>${esc(route.qualifierName)}（GI）制覇などで招待</span>
+      <span><em>${esc(route.venue)}</em>${esc(route.courseName)} ／ 1ヶ月ごとの育成</span>
     </span>
     <span class="route-breeding"><b>配合候補：</b>${isDirt ? 'ダート適性の実在種牡馬・繁殖牝馬のみ' : '芝適性の実在種牡馬・繁殖牝馬'}</span>
     <span class="route-cta">この路線ではじめる ${ICON.arrow}</span>
@@ -731,7 +806,7 @@ function renderRoute() {
       <div class="section-head route-head">
         <p class="eyebrow">NEW CAREER ／ CHOOSE YOUR SURFACE</p>
         <h2>どちらの舞台を目指しますか？</h2>
-        <p>キャリア開始時に<b>芝</b>か<b>ダート</b>を選択します。選んだ路線によって、配合候補の実在馬、出走できるレース、WEEK 18 の最終目標が決まります。</p>
+        <p>キャリア開始時に<b>芝</b>か<b>ダート</b>を選択します。選んだ路線によって、配合候補の実在馬、出走できるレース、4〜7歳の最終目標が決まります。</p>
       </div>
       <div class="route-grid">
         ${routeCardHTML(turf, ICON.trophy)}
@@ -944,7 +1019,7 @@ function previewHorseHTML() {
     <div class="preview-lineage"><span>父</span><b>${esc(sire.name)}</b><i>×</i><span>母</span><b>${esc(dam.name)}</b></div>
     <p class="preview-desc" id="preview-desc">${esc(STYLE_DESC[foal.style])}</p>
     <div class="preview-stats" id="preview-stats">${foalStatsHTML(foal.stats)}</div>
-    <p class="preview-note">デビューは WEEK 3 のレース週。それまでの調教は自動で行われます。出るレースは自分で選びましょう。<br>目標：${esc(route.goalText)}<br>騎手は藤原 翔が手綱を取ります。</p>`;
+    <p class="preview-note">キャリアは2歳6月からスタート。1ヶ月に最大2回調教でき、休養・レースで月が進みます。出るレースは自分で選びましょう。<br>目標：${esc(route.goalText)}<br>騎手は藤原 翔が手綱を取ります。</p>`;
 }
 
 function renderNaming() {
@@ -972,7 +1047,7 @@ function renderNaming() {
       <div class="section-head">
         <p class="eyebrow">NEW CAREER ／ REGISTER ・ ${esc(route.en)} ROUTE</p>
         <h2>愛馬を登録する</h2>
-        <p>馬名と勝負服を決めて、18週間のキャリアを始めましょう。能力・脚質・毛色は生産した時点で決まっています。目標は<b>${esc(route.qualifierName)}</b>制覇、そして<b>${esc(route.finalName)}</b>です。</p>
+        <p>馬名と勝負服を決めて、2歳6月から始まる月進行キャリアをスタートしましょう。能力・脚質・毛色は生産した時点で決まっています。目標は<b>${esc(route.qualifierName)}</b>制覇、そして<b>${esc(route.finalName)}</b>です。</p>
       </div>
       <div class="naming-grid">
         <div class="panel">
@@ -993,7 +1068,7 @@ function renderNaming() {
           </div>
 
           <div class="naming-actions">
-            <p>調教は自動。レース週に出走するレースだけを自分で選びます。（${esc(route.label)}路線）</p>
+            <p>1ヶ月に最大2回調教し、休養・レースでターン完了。出走レースは自分で選びます。（${esc(route.label)}路線）</p>
             <button type="button" class="btn btn-gold btn-lg" data-action="start-career">この馬でキャリアを始める</button>
           </div>
         </div>
@@ -1015,31 +1090,109 @@ function fmtNum(v) {
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
 
-function weekRailHTML() {
+function calendarRailHTML() {
   const route = stateRoute();
-  const cells = [];
-  for (let w = 1; w <= CAREER_WEEKS; w++) {
-    const race = getRaceByWeek(w, route.id);
-    const res = weekResult(w);
-    const done = w < state.week || (state.finished && w === state.week);
-    const current = w === state.week && !state.finished;
-    const finalLocked = race && race.invitationOnly && !isFinalInvited() && !res;
-    const classes = ['week-cell'];
-    if (race) classes.push('is-race', `grade-${race.gradeKey}`);
-    if (done) classes.push('is-done');
-    if (current) classes.push('is-current');
-    if (finalLocked) classes.push('is-locked');
-    let tag = '';
-    if (race) {
-      if (res) tag = `${res.pos}着`;
-      else if (finalLocked) tag = '招待制';
-      else if (race.id === route.finalId) tag = route.finalShort;
-      else tag = GRADE_SHORT[race.gradeKey];
+  const currentIdx = stateMonthIndex(state);
+  const currentPeriod = periodFromIndex(currentIdx);
+  const rows = [2, 3, 4, 5, 6, 7].map((age) => {
+    const cells = [];
+    for (let month = 1; month <= 12; month++) {
+      if (age === 2 && month < 6) {
+        cells.push('<div class="week-cell cal-cell is-disabled" aria-hidden="true"><span class="week-num">—</span><span class="week-tag"></span></div>');
+        continue;
+      }
+      const idx = periodIndexFromAgeMonth(age, month);
+      const races = getRacesForPeriod(route.id, age, month);
+      const race = races.find((r) => !r.optional) || races[0];
+      const res = monthResult(idx);
+      const done = idx < currentIdx || (state.finished && idx === currentIdx);
+      const current = idx === currentIdx && !state.finished;
+      const finalLocked = race && race.invitationOnly && !isFinalInvited() && !res;
+      const classes = ['week-cell', 'cal-cell'];
+      if (race) classes.push('is-race', `grade-${race.gradeKey}`);
+      if (done) classes.push('is-done');
+      if (current) classes.push('is-current');
+      if (finalLocked) classes.push('is-locked');
+      let tag = '';
+      if (race) {
+        if (res) tag = `${res.pos}着`;
+        else if (finalLocked) tag = '招待制';
+        else if (race.id === route.finalId) tag = route.finalShort;
+        else tag = GRADE_SHORT[race.gradeKey] || race.grade;
+        if (races.length > 1 && !res) tag += '+';
+      }
+      const title = race
+        ? `${age}歳${month}月：${race.name}（${race.grade}）${res ? ` → ${res.pos}着` : finalLocked ? '／招待制' : ''}`
+        : `${age}歳${month}月：調教・休養`;
+      cells.push(`<div class="${classes.join(' ')}" title="${esc(title)}"><span class="week-num">${month}</span><span class="week-tag">${esc(tag)}</span></div>`);
     }
-    const title = race ? `WEEK ${w}：${race.name}（${race.grade}）${res ? ` → ${res.pos}着` : finalLocked ? '／招待制' : ''}` : `WEEK ${w}：調教週`;
-    cells.push(`<div class="${classes.join(' ')}" title="${esc(title)}"><span class="week-num">${w}</span><span class="week-tag">${esc(tag)}</span></div>`);
+    const isCurrentAge = currentPeriod.age === age;
+    return `<div class="calendar-year${isCurrentAge ? ' is-current-age' : ''}">
+      <div class="calendar-age-label"><b>${age}歳</b><span>${age === 2 ? '6月〜' : '1月〜12月'}</span></div>
+      <div class="calendar-months">${cells.join('')}</div>
+    </div>`;
+  }).join('');
+  return `<div class="week-rail-wrap calendar-wrap" aria-label="2歳6月から7歳12月までの月進行カレンダー"><div class="calendar-grid">${rows}</div></div>`;
+}
+
+function growthCurveSVG() {
+  const typeId = state?.growthType || 'normal';
+  const def = getGrowthType(typeId);
+  const currentIdx = stateMonthIndex(state);
+  const pts = [];
+  for (let i = 0; i <= MAX_MONTH_INDEX; i++) {
+    const prof = growthProfileAt(typeId, i);
+    const x = 26 + (i / MAX_MONTH_INDEX) * 314;
+    const norm = Math.max(0, Math.min(1, (prof.rate - 0.38) / (1.34 - 0.38)));
+    const y = 76 - norm * 60;
+    pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
   }
-  return `<div class="week-rail-wrap" aria-label="18週間のスケジュール"><div class="week-rail">${cells.join('')}</div></div>`;
+  const markerProf = growthProfileAt(typeId, currentIdx);
+  const markerX = 26 + (currentIdx / MAX_MONTH_INDEX) * 314;
+  const markerY = 76 - Math.max(0, Math.min(1, (markerProf.rate - 0.38) / (1.34 - 0.38))) * 60;
+  const ageTicks = [2, 3, 4, 5, 6, 7].map((age) => {
+    const idx = age === 2 ? 0 : periodIndexFromAgeMonth(age, 1);
+    const x = 26 + (idx / MAX_MONTH_INDEX) * 314;
+    return `<line x1="${x.toFixed(1)}" y1="78" x2="${x.toFixed(1)}" y2="82" stroke="rgba(16,38,31,.25)" stroke-width="1"/>
+      <text x="${x.toFixed(1)}" y="93" text-anchor="middle" font-size="8.5" fill="#7b8a84">${age}歳</text>`;
+  }).join('');
+  return `<svg class="growth-svg" viewBox="0 0 366 98" role="img" aria-label="${esc(def.label)}の成長曲線。現在は${esc(markerProf.statusLabel)}">
+    <defs>
+      <linearGradient id="growth-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="${def.color}" stop-opacity=".34"/>
+        <stop offset="1" stop-color="${def.color}" stop-opacity=".02"/>
+      </linearGradient>
+    </defs>
+    <line x1="26" y1="46" x2="340" y2="46" stroke="rgba(16,38,31,.09)" stroke-width="1" stroke-dasharray="3 4"/>
+    <line x1="26" y1="78" x2="340" y2="78" stroke="rgba(16,38,31,.2)" stroke-width="1"/>
+    <polygon points="${pts.join(' ')} 340,78 26,78" fill="url(#growth-fill)"/>
+    <polyline points="${pts.join(' ')}" fill="none" stroke="${def.color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    ${ageTicks}
+    <line x1="${markerX.toFixed(1)}" y1="14" x2="${markerX.toFixed(1)}" y2="78" stroke="${def.color}" stroke-width="1.2" stroke-dasharray="3 3" opacity=".7"/>
+    <circle cx="${markerX.toFixed(1)}" cy="${markerY.toFixed(1)}" r="4.2" fill="#fff" stroke="${def.color}" stroke-width="2.4"/>
+    <text x="${Math.min(326, Math.max(38, markerX)).toFixed(1)}" y="11" text-anchor="middle" font-size="9" font-weight="700" fill="${def.color}">${esc(markerProf.statusLabel)}</text>
+  </svg>`;
+}
+
+function growthPanelHTML() {
+  const def = getGrowthType(state.growthType || 'normal');
+  const prof = growthFor(state);
+  return `
+  <section class="panel growth-panel" aria-label="成長型と成長曲線">
+    <div class="growth-head">
+      <div>
+        <p class="eyebrow">GROWTH TYPE</p>
+        <h3 class="growth-title">${esc(def.label)} <span class="growth-short" style="background:${def.color}">${esc(def.short)}</span></h3>
+      </div>
+      <div class="growth-rate">
+        <span>成長状態</span>
+        <b>${esc(prof.statusLabel)} ×${prof.rate.toFixed(2)}</b>
+      </div>
+    </div>
+    ${growthCurveSVG()}
+    <p class="growth-desc">${esc(def.desc)}</p>
+    <p class="growth-note">現在の調教補正 <b>×${prof.rate.toFixed(2)}</b>。年齢と成長状態が調教の伸びに反映されます。</p>
+  </section>`;
 }
 
 function horseCardHTML(preview) {
@@ -1116,18 +1269,20 @@ function horseCardHTML(preview) {
 
 function nextRaceCardHTML() {
   const route = stateRoute();
-  const race = getUpcomingRace(state, state.week);
+  const idx = stateMonthIndex(state);
+  const race = getUpcomingRace(state, idx);
   if (!race) {
-    return `<section class="next-race"><div class="nr-top"><span class="nr-label">NEXT RACE</span></div><p class="nr-empty">予定されたレースはありません。キャリアの幕が閉じようとしています。</p></section>`;
+    return `<section class="next-race"><div class="nr-top"><span class="nr-label">NEXT RACE</span></div><p class="nr-empty">予定されたレースはありません。休養と調教でキャリアを重ねられます。</p></section>`;
   }
-  const diff = race.week - state.week;
-  const when = diff <= 0 ? '今週' : diff === 1 ? '来週' : `あと ${diff} 週`;
+  const diff = race.monthIndex - idx;
+  const when = diff <= 0 ? '今月' : diff === 1 ? '来月' : `あと ${diff}ヶ月`;
+  const whenLabel = periodLabel(race.monthIndex);
   let note = '';
-  if (race.id === route.qualifierId) note = `優勝で${route.finalName}へ招待`;
+  if (race.id === route.qualifierId) note = `優勝で${route.finalName}（${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月）へ招待`;
   if (race.id === route.finalId) note = route.venue;
   return `
   <section class="next-race" aria-label="次のレース">
-    <div class="nr-top"><span class="nr-label">NEXT RACE</span><span class="nr-when">WEEK ${race.week} ・ ${when}</span></div>
+    <div class="nr-top"><span class="nr-label">NEXT RACE</span><span class="nr-when">${esc(whenLabel)} ・ ${when}</span></div>
     <div class="nr-name">${esc(race.name)}</div>
     <div class="nr-meta">${gradeBadge(race)}<span>${raceSurface(race)} ${race.distance}m</span><span class="dot">・</span><span>${esc(race.course)}</span>${note ? `<span class="dot">・</span><span>${esc(note)}</span>` : ''}</div>
   </section>`;
@@ -1142,53 +1297,69 @@ function trainingResultHTML() {
     const meta = STAT_META.find((m) => m.key === k);
     return `<span class="gain-chip${t.main === k ? ' is-gold' : ''}"><i>${esc(meta.short)}</i>+${v}</span>`;
   }).join('');
+  const outcomeHTML = lt.outcome === 'success'
+    ? '<span class="tr-outcome is-success">追い切り成功！</span>'
+    : lt.outcome === 'fail'
+      ? '<span class="tr-outcome is-fail">追い切り失敗…</span>'
+      : '';
+  const periodText = lt.periodLabel || periodLabel(lt.monthIndex ?? stateMonthIndex(state));
   return `
-  <div class="training-result" role="status">
-    <span class="tr-title">WEEK ${lt.week} 調教完了</span>
+  <div class="training-result${lt.completedMonth ? ' is-month-end' : ''}" role="status">
+    <span class="tr-title">${esc(periodText)} 調教完了${lt.completedMonth ? ' ／ ターン完了' : ''}</span>
     <span>${esc(t.name)}${t.id === 'rest' ? '' : `（${esc(inten.label)}）`}</span>
+    ${outcomeHTML}
     <div class="tr-gains">${chips || '<span class="gain-chip is-rest"><i>休</i>回復</span>'}</div>
-    <span class="tr-meta">体力 ${fmtNum(lt.energyAfter)} ／ 気合 ${fmtNum(lt.conditionAfter)}</span>
+    <span class="tr-meta">体力 ${fmtNum(lt.energyAfter)} ／ 気合 ${fmtNum(lt.conditionAfter)}${lt.growthStatus ? ` ／ 成長 ${esc(lt.growthStatus)} ×${lt.growthRate}` : ''}</span>
+    ${lt.log ? `<p class="tr-log">${esc(lt.log)}</p>` : ''}
     <button type="button" class="tr-close" data-action="dismiss-training-result" aria-label="調教結果を閉じる">×</button>
   </div>`;
 }
 
 function trainingStableComment(t, inten, params, final = false) {
   const route = stateRoute();
-  const upcoming = getUpcomingRace(state, state.week);
-  const weeksToRace = upcoming ? upcoming.week - state.week : 99;
-  if (final) return '最終調整は控えめに。体力と気合を保ったまま、キャリアの締めくくりへ。';
+  const idx = stateMonthIndex(state);
+  const upcoming = getUpcomingRace(state, idx);
+  const monthsToRace = upcoming ? upcoming.monthIndex - idx : 99;
+  if (final) return '最終月は控えめに。体力と気合を保ったまま、キャリアの締めくくりへ。';
   if (upcoming && (upcoming.id === route.finalId || upcoming.id === route.qualifierId)) {
     const mainRace = upcoming.id === route.finalId ? '大一番の最終戦' : '最終へ進む大一番';
-    return weeksToRace <= 1
-      ? `${mainRace}は明後週ではなく、今週の調整で仕上げます。集中を切らさず送り出しましょう。`
-      : `${mainRace}まであと${weeksToRace}週。無理をせず、体力と気合を万全に整えます。`;
+    return monthsToRace <= 1
+      ? `${mainRace}は来月ではなく、今月の調整で仕上げます。集中を切らさず送り出しましょう。`
+      : `${mainRace}まであと${monthsToRace}ヶ月。無理をせず、体力と気合を万全に整えます。`;
   }
   if (t.id === 'rest') {
     return state.energy < 33
-      ? '体力がかなり落ちています。今週は完全休養。無理に追い込まず回復を優先します。'
-      : '調子を崩さない休養週です。気合も落ち着かせ、次走へ向けて脚を戻します。';
+      ? '体力がかなり落ちています。今月は完全休養。無理に追い込まず回復を優先します。'
+      : '調子を崩さない休養月です。気合も落ち着かせ、次走へ向けて脚を戻します。';
   }
   if (params.overdraw) return '体力が足りません。無理な追い切りを避け、回復できる調整を選びましょう。';
-  if (state.energy < 55) return '疲れがやや残る週。強度は抑えめにして、次のレースに余力を残します。';
-  if (inten.id === 'hard') return '追い切りで仕上げます。気合は十分ですが、体力の消費には注意します。';
+  if (state.energy < 55) return '疲れがやや残る月。強度は抑えめにして、次のレースに余力を残します。';
+  if (inten.id === 'hard') return '追い切りで仕上げます。成功すれば大きく伸びますが、気合と体力の消費、失敗リスクには注意します。';
   if (state.condition >= 82) return '気合は十分です。調教予定通りに仕上げ、よい切れ味を保ちましょう。';
   if (upcoming && upcoming.gradeKey === 'g1') return `次走はG1・${upcoming.name}。調教の段階から一つのレースへ集中させます。`;
-  return '今週も調教予定に沿って進めます。体力と気合のバランスを見ながら仕上げます。';
+  return '今月も調教予定に沿って進めます。体力と気合のバランスを見ながら仕上げます。';
 }
 
 function autoTrainingPanelHTML(final = false) {
-  const auto = computeAutoTraining(state, state.week);
+  const idx = stateMonthIndex(state);
+  const period = periodFromIndex(idx);
+  const used = Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0));
+  const auto = computeAutoTraining(state, idx);
   if (ui.manualTrainingId == null) {
     ui.manualTrainingId = auto.trainingId;
     ui.manualIntensityId = getTrainingById(auto.trainingId).id === 'rest' ? 'normal' : auto.intensityId;
   }
   const manualMode = ui.trainingMode === 'manual';
-  const plan = manualMode
+  let plan = manualMode
     ? { trainingId: ui.manualTrainingId, intensityId: ui.manualIntensityId, reason: '厩舎スタッフの提案ではなく、選択した調教メニューです。' }
     : auto;
+  if (used >= 2) {
+    plan = { trainingId: 'rest', intensityId: 'normal', reason: '今月の調教は2回完了。休養を入れて来月へ進みましょう。' };
+  }
   const t = getTrainingById(plan.trainingId);
   const inten = t.id === 'rest' ? getIntensityById('normal') : getIntensityById(plan.intensityId);
   const params = trainingParams(state, t, inten, { facilities: ensurePersistent().facilities });
+  const growth = growthFor(state, idx);
 
   let chips = '';
   if (t.id === 'rest') {
@@ -1218,7 +1389,8 @@ function autoTrainingPanelHTML(final = false) {
   if (manualMode) {
     manualHTML = `<div class="manual-training-grid" aria-label="調教メニュー選択">${TRAININGS.map((mt) => {
       const selected = mt.id === t.id;
-      return `<button type="button" class="training-card${selected ? ' is-selected' : ''}" data-action="select-training" data-id="${esc(mt.id)}" aria-pressed="${selected ? 'true' : 'false'}">
+      const locked = used >= 2 && mt.id !== 'rest';
+      return `<button type="button" class="training-card${selected ? ' is-selected' : ''}${locked ? ' is-locked' : ''}" data-action="select-training" data-id="${esc(mt.id)}" aria-pressed="${selected ? 'true' : 'false'}" ${locked ? 'disabled' : ''}>
         <span class="tc-icon">${TRAIN_ICON[mt.id] || ICON.hill}</span>
         <span class="tc-body"><span class="tc-top"><span class="tc-name">${esc(mt.name)}</span><span class="tc-en">${esc(mt.en)}</span></span><span class="tc-desc">${esc(mt.desc)}</span></span>
       </button>`;
@@ -1230,15 +1402,22 @@ function autoTrainingPanelHTML(final = false) {
     </div>`;
   }
 
+  const actionLabel = t.id === 'rest'
+    ? (final ? '休養してキャリアを終える' : '休養して来月へ')
+    : 'この調教を行う';
+
   return `
   <section class="panel training-panel auto-panel" aria-label="調教">
     <div class="panel-head">
       <div>
-        <p class="eyebrow">${manualMode ? 'MANUAL TRAINING' : 'AUTO TRAINING'}</p>
-        <h2>${manualMode ? '調教メニュー選択' : 'おまかせ調教'} <span>WEEK ${state.week}</span></h2>
+        <p class="eyebrow">${manualMode ? 'MANUAL TRAINING' : 'AUTO TRAINING'} ／ ${state.trainingsThisMonth || 0}/2</p>
+        <h2>${manualMode ? '調教メニュー選択' : 'おまかせ調教'} <span>${esc(periodLabel(idx))}</span></h2>
         ${modeTabs}
       </div>
-      <p class="panel-note">${manualMode ? 'メニューと強度を選んで調整します。' : (final ? '最終週。厩舎が最後の調整を整えます。' : '調教は自動。厩舎スタッフが今週のメニューを組みます。')}</p>
+      <div class="panel-note monthly-note">
+        <span class="monthly-count">今月の調教 <b>${used}</b> / 2</span>
+        <span>${used >= 2 ? '上限到達。休養で来月へ進みます。' : (manualMode ? 'メニューと強度を選んで調整します。' : (final ? '最終月。厩舎が最後の調整を整えます。' : '最大2回まで調教できます。休養・レースで月が進みます。'))}</span>
+      </div>
     </div>
     ${trainingResultHTML()}
     ${manualMode ? manualHTML : `<div class="auto-plan">
@@ -1255,49 +1434,51 @@ function autoTrainingPanelHTML(final = false) {
     </div>
     <div class="training-summary">
       <div class="ts-info">
-        <div class="ts-title">${esc(t.name)}${t.id === 'rest' ? '' : `<i>×</i>${esc(inten.label)}`}</div>
-        <div class="ts-sub">${esc(t.tip)} ／ 実行後：体力 <b>${fmtNum(params.energyAfter)}</b>・気合 <b>${fmtNum(params.conditionAfter)}</b></div>
+        <div class="ts-title">${esc(t.name)}${t.id === 'rest' ? '' : `<i>×</i>${esc(inten.label)}`}<span class="ts-growth">${esc(growth.statusLabel)} ×${growth.rate.toFixed(2)}</span></div>
+        <div class="ts-sub">${esc(t.tip)} ／ 実行後：体力 <b>${fmtNum(params.energyAfter)}</b>・気合 <b>${fmtNum(params.conditionAfter)}</b>${t.id === 'rest' ? ` ／ ${final ? '7歳12月で自動引退' : `${esc(periodLabel(Math.min(MAX_MONTH_INDEX, idx + 1)))}へ`}` : ` ／ 今月 ${used + 1}/2 回目`}</div>
       </div>
-      <button type="button" class="btn btn-gold btn-lg" data-action="auto-training">${manualMode ? (final ? 'この調教でキャリアを終える' : 'この調教で次週へ') : (final ? '最終調整をしてキャリアを終える' : 'おまかせして次週へ')} ${ICON.arrow}</button>
+      <button type="button" class="btn btn-gold btn-lg" data-action="auto-training">${actionLabel} ${ICON.arrow}</button>
     </div>
   </section>`;
 }
 
 function raceSelectPanelHTML() {
   const route = stateRoute();
-  const races = getAvailableRaces(state, state.week);
-  const isFinalWeek = state.week === CAREER_WEEKS;
+  const idx = stateMonthIndex(state);
+  const period = periodFromIndex(idx);
+  const races = getAvailableRaces(state, idx);
+  const isLastMonth = idx >= MAX_MONTH_INDEX;
   const cards = races.map((race) => {
     const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
     const isFinal = race.id === route.finalId;
     let note = '';
-    if (race.id === route.qualifierId) note = `優勝すれば${route.finalName}（WEEK 18）へ招待`;
+    if (race.id === route.qualifierId) note = `優勝すれば${route.finalName}（${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月）へ招待`;
     if (isFinal) note = '招待制 ／ あなたが手綱を取り、SPACE・PUSHで仕掛ける';
     return `<article class="race-option grade-${race.gradeKey}${isDirtRace(race) ? ' is-dirt' : ''}">
-      <div class="ro-top">${gradeBadge(race)}<span class="ro-no">${esc(race.no)}</span><span class="ro-week">WEEK ${race.week}</span></div>
+      <div class="ro-top">${gradeBadge(race)}<span class="ro-no">${esc(race.no)}</span><span class="ro-week">${period.age}歳${period.month}月</span></div>
       <h3 class="ro-name">${esc(race.name)}</h3>
       <p class="ro-en">${esc(race.nameEn)}</p>
       <p class="ro-tag">${esc(race.tagline)}</p>
       <div class="ro-meta">
-        <span>${raceSurface(race)} ${race.distance}m</span><span>${race.age}歳</span><span>${esc(race.course)}</span><span>${esc(race.weather)}・${esc(race.going)}</span><span>1着 ${esc(formatMoney(firstPrize))}</span>
+        <span>${raceSurface(race)} ${race.distance}m</span><span>${esc(raceAgeLabel(race))}</span><span>${esc(race.course)}</span><span>${esc(race.weather)}・${esc(race.going)}</span><span>1着 ${esc(formatMoney(firstPrize))}</span>
       </div>
       <p class="ro-desc">${esc(race.description)}</p>
       ${note ? `<div class="ro-note">${isFinal ? ICON.invite : ICON.trophy}<span>${esc(note)}</span></div>` : ''}
       <button type="button" class="btn btn-gold" data-action="select-race" data-id="${esc(race.id)}">このレースに出走 ${ICON.arrow}</button>
     </article>`;
   }).join('');
-  const skipLabel = isFinalWeek ? '招待を辞退してキャリアを終える' : '今週は見送る（自動調教）';
-  const skipNote = isFinalWeek
-    ? `${route.finalName}を辞退すると、18週間のキャリアはそこで幕を閉じます。`
-    : '出走しない場合は、その週も自動調教を行って翌週へ進みます。';
+  const skipLabel = isLastMonth ? '見送って休養し、キャリアを終える' : '今月は見送る（休養して翌月へ）';
+  const skipNote = isLastMonth
+    ? '7歳12月を終えると自動引退し、キャリアの幕が閉じます。'
+    : '出走しない場合は休養して翌月へ進みます。';
   return `
   <section class="panel race-select-panel" aria-label="出走レース選択">
     <div class="panel-head">
       <div>
-        <p class="eyebrow">RACE WEEK ／ ${esc(route.en)} ROUTE</p>
-        <h2>出走レースを選ぶ <span>WEEK ${state.week}</span></h2>
+        <p class="eyebrow">RACE MONTH ／ ${esc(route.en)} ROUTE</p>
+        <h2>出走レースを選ぶ <span>${esc(periodLabel(idx))}</span></h2>
       </div>
-      <p class="panel-note">出るレースは自分で選択。${isFinalWeek ? `${route.finalName}は招待制です。` : '見送って調教に専念することもできます。'}</p>
+      <p class="panel-note">出るレースは自分で選択。${isLastMonth ? '最終月です。' : '見送って休養することもできます。'}</p>
     </div>
     <div class="race-options">${cards}</div>
     <div class="race-skip-row">
@@ -1313,39 +1494,62 @@ function finalBannerHTML(route) {
   const flag = isDirt
     ? '<span class="uae-flag-mini" aria-hidden="true"><i></i><i></i><i></i></span>'
     : '<span class="tricolor-mini" aria-hidden="true"><i></i><i></i><i></i></span>';
-  return `<div class="arc-banner${isDirt ? ' is-dubai' : ''}">${flag}<span><b>来週は${esc(route.finalName)}（GI）。</b>${esc(route.venue)} ${raceSurface(race)}${race ? race.distance : ''}m。今週は体調を整え、万全の状態で本番へ挑みましょう。</span></div>`;
+  return `<div class="arc-banner${isDirt ? ' is-dubai' : ''}">${flag}<span><b>来月は${esc(route.finalName)}（GI）。</b>${esc(route.venue)} ${raceSurface(race)}${race ? race.distance : ''}m。今月は体調を整え、万全の状態で本番へ挑みましょう。</span></div>`;
+}
+
+function retireModalHTML() {
+  const p = statePeriod();
+  const route = stateRoute();
+  return `
+    <p class="eyebrow">RETIRE HORSE</p>
+    <h3 class="modal-title">愛馬を引退させますか？</h3>
+    <div class="modal-body">
+      <p>「${esc(state?.horse?.name || '')}」は現在<b>${p.age}歳${p.month}月</b>。${esc(route.finalName)}への挑戦を残して、ここで現役生活に別れを告げます。</p>
+      <p>引退後はここまでの戦績を振り返り、所持金と育成施設を次の周回へ引き継げます。</p>
+      <p class="reset-carry-note"><b>ここまでの成績：</b>${state.races.length}戦${winsCount()}勝 ／ 獲得賞金 ${esc(formatMoney(state.money))}</p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-action="close-modal">まだ続ける</button>
+      <button type="button" class="btn btn-gold" data-action="confirm-retire">引退してキャリアを振り返る ${ICON.arrow}</button>
+    </div>`;
 }
 
 function renderStable() {
   if (!state) { ui.screen = 'title'; return renderTitle(); }
   if (state.finished) { ui.screen = 'ending'; return renderEnding(); }
   const route = stateRoute();
-  const races = getAvailableRaces(state, state.week);
-  const isRaceWeek = races.length > 0;
-  const isFinalWeek = state.week >= CAREER_WEEKS;
-  const finalPending = state.week === 17 && isFinalInvited();
+  const idx = stateMonthIndex(state);
+  const races = getAvailableRaces(state, idx);
+  const isRaceMonth = races.length > 0;
+  const isLastMonth = idx >= MAX_MONTH_INDEX;
+  const nextIdx = idx + 1;
+  const finalNextMonth = nextIdx <= MAX_MONTH_INDEX
+    && isFinalInvited()
+    && getScheduledRaces(state, nextIdx).some((r) => r.id === route.finalId);
   let main;
-  if (isRaceWeek) main = raceSelectPanelHTML();
-  else if (isFinalWeek) main = autoTrainingPanelHTML(true);
-  else main = autoTrainingPanelHTML(false);
+  if (isRaceMonth) main = raceSelectPanelHTML();
+  else main = autoTrainingPanelHTML(isLastMonth);
   let preview = null;
-  if (!isRaceWeek) {
-    if (ui.trainingMode === 'manual') {
+  if (!isRaceMonth) {
+    const used = Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0));
+    if (ui.trainingMode === 'manual' && used < 2) {
       preview = { trainingId: ui.manualTrainingId, intensityId: ui.manualIntensityId };
     } else {
-      preview = computeAutoTraining(state, state.week);
+      preview = computeAutoTraining(state, idx);
     }
   }
   return `
   <div class="screen screen--paper">
     <div class="container stable-screen">
-      ${weekRailHTML()}
+      ${calendarRailHTML()}
       <div class="stable-grid">
-        <div class="stable-main">${finalPending ? finalBannerHTML(route) : ''}${main}</div>
+        <div class="stable-main">${finalNextMonth ? finalBannerHTML(route) : ''}${main}</div>
         <aside class="stable-side">
           ${horseCardHTML(preview)}
+          ${growthPanelHTML()}
           ${nextRaceCardHTML()}
-          <p class="goal-note">${esc(route.goalText)}<br>調教は自動。レース週は出走レースを自分で選びます。進行状況は自動保存されます。</p>
+          ${canRetire(state) ? `<button type="button" class="btn btn-outline retire-btn" data-action="open-retire">任意引退する <small>4歳1月以降</small></button>` : ''}
+          <p class="goal-note">${esc(route.goalText)}<br>1ヶ月に最大2回の調教。休養・レースで月が進みます。進行状況は自動保存されます。</p>
         </aside>
       </div>
     </div>
@@ -1505,10 +1709,26 @@ function paddockCommentFor(stateInfo, weightInfo) {
   return `${base}${weightNote}`;
 }
 
+function currentRaceCandidates() {
+  return getAvailableRaces(state, stateMonthIndex(state));
+}
+
+function raceIsScheduledNow(race) {
+  if (!race || !state) return false;
+  const idx = stateMonthIndex(state);
+  const p = periodFromIndex(idx);
+  if (race.surface !== state.route) return false;
+  if (race.month !== p.month) return false;
+  if (p.age < (race.minAge ?? race.age) || p.age > (race.maxAge ?? race.minAge ?? race.age)) return false;
+  if (race.invitationOnly && !isFinalInvited()) return false;
+  return true;
+}
+
 function renderRaceDay() {
   const route = stateRoute();
-  const race = getRaceById(ui.selectedRaceId) || getRaceByWeek(state.week, route.id);
-  if (!race || race.surface !== route.id || (race.invitationOnly && !isFinalInvited())) {
+  const candidates = currentRaceCandidates();
+  const race = getRaceById(ui.selectedRaceId) || candidates[0] || null;
+  if (!race || !raceIsScheduledNow(race)) {
     ui.screen = 'stable';
     return renderStable();
   }
@@ -1551,9 +1771,9 @@ function renderRaceDay() {
   const isFinal = race.id === route.finalId;
   const isQualifier = race.id === route.qualifierId;
   const note = isQualifier
-    ? `<div class="rh-note">${ICON.trophy}<span>優勝すれば、${esc(route.finalName)}（GI・WEEK 18）への招待状が届きます。</span></div>`
+    ? `<div class="rh-note">${ICON.trophy}<span>優勝すれば、${esc(route.finalName)}（${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月・GI）への招待状が届きます。</span></div>`
     : isFinal
-      ? `<div class="rh-note">${ICON.invite}<span>本馬場入場後は既存の発走画面へ進みます。</span></div>`
+      ? `<div class="rh-note">${ICON.invite}<span>本馬場入場後は発走画面へ進みます。SPACE ／ PUSHで手綱を取ります。</span></div>`
       : '';
 
   return `
@@ -1681,7 +1901,7 @@ function renderRaceView() {
         <div class="rv-title">
           ${gradeBadge(race)}
           <h2>${esc(race.name)}</h2>
-          <span class="rv-meta">WEEK ${race.week} ／ ${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span>
+          <span class="rv-meta">${esc(periodLabel(stateMonthIndex(state)))} ／ ${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span>
         </div>
         <div class="rv-place" id="rv-place"><b>8</b>番手</div>
       </div>
@@ -1705,13 +1925,12 @@ function renderRaceView() {
 
 function prepareRace() {
   if (!state || state.finished) return false;
-  const route = stateRoute();
-  const race = getRaceById(ui.selectedRaceId) || getRaceByWeek(state.week, route.id);
-  if (!race || race.surface !== route.id) return false;
-  if (race.invitationOnly && !isFinalInvited()) return false;
+  const candidates = currentRaceCandidates();
+  const race = getRaceById(ui.selectedRaceId) || candidates[0] || null;
+  if (!race || !raceIsScheduledNow(race)) return false;
   const field = buildField(race);
   const ctx = buildRaceContext(race, field);
-  const simSeed = hashString(`${state.seed}:${race.id}:${state.week}`);
+  const simSeed = hashString(`${state.seed}:${race.id}:${stateMonthIndex(state)}`);
   const sim = simulateRaceDetailed(ctx, simSeed);
   const odds = getOdds(race, field);
   const playerIdx = field.findIndex((h) => h.isPlayer);
@@ -2263,8 +2482,13 @@ function finishRace(run) {
   savePersistent();
   const fundsAfter = persistentData.funds;
   const playerRow = result.rows.find((r) => r.isPlayer);
+  const idx = stateMonthIndex(state);
+  const period = periodFromIndex(idx);
   const entry = {
-    week: race.week,
+    monthIndex: idx,
+    month: period.month,
+    period: periodLabel(idx),
+    week: idx + 1,
     raceId: race.id,
     raceName: race.name,
     nameEn: race.nameEn,
@@ -2272,7 +2496,8 @@ function finishRace(run) {
     gradeKey: race.gradeKey,
     distance: race.distance,
     surface: raceSurface(race),
-    age: race.age,
+    age: period.age,
+    raceAge: race.age,
     course: race.course,
     pos,
     time: result.times[run.playerIdx],
@@ -2293,33 +2518,36 @@ function finishRace(run) {
     } : null,
   };
   state.races.push(entry);
+  const gradeKeyLower = String(race.gradeKey || '').toLowerCase();
   if (pos === 1) {
-    const majorGrade = ['g1', 'g2', 'g3'].includes(String(race.gradeKey || '').toLowerCase());
+    const majorGrade = ['g1', 'g2', 'g3'].includes(gradeKeyLower);
     const isMajorRace = race.id === route.qualifierId || race.id === route.finalId;
     if ((majorGrade || isMajorRace) && !state.titles.includes(race.id)) {
       state.titles.push(race.id);
     }
+    // Winning the route qualifier or any G1 on the chosen surface earns an
+    // invitation to the annual overseas final (Arc in Oct / Dubai in Mar).
+    if ((race.id === route.qualifierId || gradeKeyLower === 'g1') && race.surface === route.id) {
+      state.finalInvited = true;
+      state.arcInvited = true;
+      state.g1Result = { raceId: race.id, pos, time: entry.time, period: entry.period };
+    }
   }
-  if (race.id === route.qualifierId && pos === 1) {
-    state.finalInvited = true;
-    state.arcInvited = true;
-    state.g1Result = { raceId: race.id, pos, time: entry.time };
-    if (!state.titles.includes(race.id)) state.titles.push(race.id);
+  if (race.id === route.qualifierId && pos === 1 && !state.titles.includes(race.id)) {
+    state.titles.push(race.id);
   }
   if (race.id === route.finalId) {
-    state.finalResult = { raceId: race.id, pos, time: entry.time };
+    state.finalResult = { raceId: race.id, pos, time: entry.time, period: entry.period, age: period.age };
     state.arcResult = state.finalResult;
     if (pos === 1 && !state.titles.includes(race.id)) state.titles.push(race.id);
   }
-  if (race.week >= CAREER_WEEKS) {
-    state.finished = true;
-    state.week = CAREER_WEEKS;
-  } else {
-    state.week = race.week + 1;
-  }
+  // A race always completes the month. Completing 7y December auto-retires.
+  completeMonth(state);
   ui.result = { ...entry, race };
   ui.lastTraining = null;
   ui.selectedRaceId = null;
+  ui.manualTrainingId = null;
+  ui.manualIntensityId = 'normal';
   sound.stopCrowd();
   if (pos === 1) sound.win(); else sound.lose();
   saveState();
@@ -2673,7 +2901,7 @@ function jockeyLossComment(res) {
     if (restChoices.length) adviceList = restChoices;
   }
 
-  const base = `${safe.raceId || race.id || ''}:${safe.week || ''}:${pos}:${state?.seed || 0}:${factorKey}`;
+  const base = `${safe.raceId || race.id || ''}:${safe.period || safe.monthIndex || ''}:${pos}:${state?.seed || 0}:${factorKey}`;
   const pick = (list, salt) => list[hashString(`${base}:${salt}`) % list.length];
   const text = `${pick(flowList, 'flow')}${pick(parts.analysis, 'analysis')}${pick(adviceList, 'advice')}`;
   return { tag: parts.tag, text };
@@ -2690,7 +2918,7 @@ function renderResult() {
   const isQualifier = race.id === route.qualifierId;
   const heroCls = isWin ? 'is-win' : pos <= 3 ? 'is-place' : 'is-loss';
   const playerRow = res.rows.find((r) => r.isPlayer) || res.rows[res.rows.length - 1];
-  const kicker = `WEEK ${race.week} ／ ${isFinal ? route.finalNameEn : race.nameEn}`;
+  const kicker = `${res.period || periodLabel(stateMonthIndex(state))} ／ ${isFinal ? route.finalNameEn : race.nameEn}`;
   const title = isWin
     ? (isFinal ? '世界の頂点に立つ' : isQualifier ? (route.id === 'ダート' ? '砂の頂点へ' : '蒼穹の頂点へ') : '勝利を掴む')
     : pos <= 3 ? '掲示板を確保' : '次へ向けて';
@@ -2740,15 +2968,15 @@ function renderResult() {
         ${flag}
         <p class="ic-eyebrow">OFFICIAL INVITATION ／ ${esc(route.invitationBy)}</p>
         <h3>${esc(route.finalName)}への招待</h3>
-        <p>${esc(route.qualifierName)}制覇おめでとうございます。<b>WEEK 18</b> の${esc(route.finalName)}（GI・${raceSurface(finalRace)}${finalRace.distance}m）へ正式に招待します。<b>WEEK 17</b> は自動調整で万全を整えましょう。</p>
+        <p>${esc(route.qualifierName)}制覇おめでとうございます。<b>${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月</b>に開催される${esc(route.finalName)}（GI・${raceSurface(finalRace)}${finalRace.distance}m）へ正式に招待します。招待は毎年の開催月まで有効です。</p>
       </div>`;
     actions = `
       <button type="button" class="btn btn-gold btn-lg" data-action="go-invite">招待状を読む ${ICON.arrow}</button>
-      <button type="button" class="btn btn-outline" data-action="go-stable">WEEK 17 の調整へ進む</button>`;
-  } else if (isFinal) {
-    actions = `<button type="button" class="btn btn-gold btn-lg" data-action="go-ending">18週間のキャリアを振り返る ${ICON.arrow}</button>`;
+      <button type="button" class="btn btn-outline" data-action="go-stable">翌月へ進む</button>`;
+  } else if (state.finished) {
+    actions = `<button type="button" class="btn btn-gold btn-lg" data-action="go-ending">${state.autoRetired ? 'キャリアを振り返る' : '引退してキャリアを振り返る'} ${ICON.arrow}</button>`;
   } else {
-    actions = `<button type="button" class="btn btn-gold btn-lg" data-action="go-stable">次週へ進む ${ICON.arrow}</button>`;
+    actions = `<button type="button" class="btn btn-gold btn-lg" data-action="go-stable">次月へ進む ${ICON.arrow}</button>`;
   }
 
   const jockeyComment = isWin ? null : jockeyLossComment(res);
@@ -2831,7 +3059,7 @@ function renderResult() {
 }
 
 // ---------------------------------------------------------------------------
-// Invitation screen (week 16 qualifier win -> week 18 overseas final)
+// Invitation screen (qualifier / G1 win -> annual overseas final)
 // ---------------------------------------------------------------------------
 function renderInvite() {
   if (!state) { ui.screen = 'title'; return renderTitle(); }
@@ -2852,7 +3080,7 @@ function renderInvite() {
         <p class="invite-eyebrow">OFFICIAL INVITATION ／ ${esc(route.finalNameEn)}</p>
         <h2 class="invite-title">${esc(route.finalName)}への招待</h2>
         <p class="invite-sub">${esc(route.venueEn)}</p>
-        <p class="invite-text">${esc(route.qualifierName)}（GI）を制した<b>${esc(state.horse.name)}</b>陣営へ。<br>貴馬の輝かしい成績を称え、第${race.week}週に${esc(route.venue)}で行われる<b>${esc(route.finalName)}（GI・${raceSurface(race)}${race.distance}m）</b>への出走を正式に招待いたします。</p>
+        <p class="invite-text">${esc(route.qualifierName)}（GI）を制した<b>${esc(state.horse.name)}</b>陣営へ。<br>貴馬の輝かしい成績を称え、<b>${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月</b>に${esc(route.venue)}で行われる<b>${esc(route.finalName)}（GI・${raceSurface(race)}${race.distance}m）</b>への出走を正式に招待いたします。</p>
         <div class="invite-divider"></div>
         <div class="invite-race">
           ${gradeBadge(race)}
@@ -2863,6 +3091,7 @@ function renderInvite() {
         </div>
         <div class="ir-meta">
           <span>距離<b>${raceSurface(race)} ${race.distance}m</b></span>
+          <span>条件<b>${route.finalMinAge}〜${route.finalMaxAge}歳 ／ ${route.finalMonth}月</b></span>
           <span>コース<b>${esc(race.course)}</b></span>
           <span>発走<b>${esc(race.postTime)}</b></span>
           <span>1着賞金<b>${esc(formatMoney(firstPrize))}</b></span>
@@ -2872,8 +3101,8 @@ function renderInvite() {
           <div class="ir-list">${rivals}</div>
         </div>
         <div class="invite-actions">
-          <button type="button" class="btn btn-gold btn-lg" data-action="go-stable">WEEK 17 の調整へ進む ${ICON.arrow}</button>
-          <span class="invite-note">WEEK 17 は自動調整。WEEK 18 に${esc(route.finalName)}が待っています。<br>レースでは SPACE ／ PUSH 長押しで仕掛けます。</span>
+          <button type="button" class="btn btn-gold btn-lg" data-action="go-stable">カレンダーへ戻る ${ICON.arrow}</button>
+          <span class="invite-note">招待は${route.finalMinAge}〜${route.finalMaxAge}歳の毎年${route.finalMonth}月に有効です。<br>開催月に${esc(route.finalName)}が待っています。レースでは SPACE ／ PUSH 長押しで仕掛けます。</span>
         </div>
       </div>
     </div>
@@ -2887,6 +3116,7 @@ function renderEnding() {
   if (!state) { ui.screen = 'title'; return renderTitle(); }
   const route = stateRoute();
   const isDirt = route.id === 'ダート';
+  const retiredPeriod = state.retiredPeriod || periodLabel(stateMonthIndex(state));
   const won = (id) => state.titles.includes(id) || state.races.some((r) => r.raceId === id && r.pos === 1);
   const hasQualifier = won(route.qualifierId);
   const hasFinal = won(route.finalId);
@@ -2902,14 +3132,14 @@ function renderEnding() {
     ? (isDirt ? '砂漠の頂点へ' : '世界の頂点へ')
     : hasQualifier
       ? (isDirt ? '砂の頂点へ' : '蒼穹の頂点へ')
-      : '18週間の終わり';
+      : `${retiredPeriod}の終わり`;
   const sub = hasFinal
     ? (isDirt
       ? `世界の強豪を砂漠で退け、${state.horse.name}はドバイワールドカップの頂点に立った。父${sireName}、母${damName}の血が、世界の舞台で花開いた。`
       : `欧州の強豪を退け、${state.horse.name}は凱旋門賞の頂点に立った。父${sireName}、母${damName}の血が、世界の舞台で花開いた。`)
     : hasQualifier
       ? `${route.qualifierName}を制した${state.horse.name}。${route.finalName}の頂点はわずかに届かなかったが、その走りは多くの人々の記憶に刻まれた。`
-      : `勝利の喜びも悔しさも、すべてが${state.horse.name}を強くした。18週間の歩みは、次の世代へと受け継がれる。`;
+      : `勝利の喜びも悔しさも、すべてが${state.horse.name}を強くした。${retiredPeriod}までの歩みは、次の世代へと受け継がれる。`;
   let evalLabel = '健闘';
   if (hasFinal) evalLabel = '世界制覇';
   else if (hasQualifier) evalLabel = '国内頂点';
@@ -2933,18 +3163,21 @@ function renderEnding() {
       <span class="tm-icon">${ICON.trophy}</span>
       <span class="tm-text"><b>${isDirt ? '蒼穹ダート記念' : '蒼穹記念'}</b><small>${hasPrep ? 'GII WINNER' : 'NOT WON'}</small></span>
     </div>`;
-  const sorted = [...state.races].sort((a, b) => a.week - b.week);
+  const sorted = [...state.races].sort((a, b) => raceEntryMonthIndex(a) - raceEntryMonthIndex(b));
   const history = sorted.length
-    ? sorted.map((r) => `
+    ? sorted.map((r) => {
+      const mp = raceEntryMonthIndex(r);
+      const whenLabel = r.period || (r.month ? `${r.age}歳${r.month}月` : periodLabel(mp));
+      return `
       <div class="history-row${r.pos === 1 ? ' is-won' : ''}">
-        <span class="hr-week">W${r.week}</span>
+        <span class="hr-week">${esc(whenLabel)}</span>
         <span class="hr-grade">${gradeBadge({ gradeKey: r.gradeKey, grade: r.grade })}</span>
         <span class="hr-race"><b>${esc(r.raceName)}</b><small>${esc(r.course)} ${esc(r.surface || '芝')}${r.distance}m</small></span>
         <span class="hr-pos">${r.pos}着</span>
         <span class="rr-margin">${r.pos === 1 ? '—' : marginLabel(r.margin)}</span>
         <span class="hr-time">${formatTime(r.time)}</span>
         <span class="hr-money">${r.rewards?.prize ? formatMoney(r.rewards.prize) : '—'}</span>
-      </div>`).join('')
+      </div>`; }).join('')
     : '<p class="preview-note">出走したレースはありませんでした。</p>';
   const statRows = STAT_META.map((m) => `
     <div class="stat-row">
@@ -2956,13 +3189,13 @@ function renderEnding() {
     ? `「${state.horse.name}は世界の頂点に立ちました。${route.finalName}制覇、生産からここまで本当にありがとうございました」`
     : hasQualifier
       ? `「${state.horse.name}は${route.qualifierName}の頂点を極めました。${route.finalName}では惜しくも及びませんでしたが、立派な走りでした」`
-      : `「${state.horse.name}はよく走り抜きました。この18週間で得たものは、必ず次につながります」`;
+      : `「${state.horse.name}はよく走り抜きました。このキャリアで得たものは、必ず次につながります」`;
 
   return `
   <div class="screen screen--paper">
     <div class="container">
       <section class="ending-hero${hasFinal ? '' : ' is-defeat'}${isDirt ? ' is-dirt' : ''}">
-        <p class="ending-eyebrow">CAREER COMPLETE ／ WEEK 18 ・ ${esc(route.en)} ROUTE</p>
+        <p class="ending-eyebrow">CAREER COMPLETE ／ ${state.autoRetired ? `${esc(retiredPeriod)} 自動引退` : `任意引退 ・ ${esc(retiredPeriod)}`} ・ ${esc(route.en)} ROUTE</p>
         <h2 class="ending-title">${esc(title)}</h2>
         <p class="ending-sub">${esc(sub)}</p>
         <div class="titles-row">${medals}</div>
@@ -2971,13 +3204,13 @@ function renderEnding() {
 
       <div class="ending-grid">
         <div class="ending-main">
-          <section class="panel full-result" aria-label="18週間の戦績">
+          <section class="panel full-result" aria-label="全戦績">
             <div class="field-head">
-              <h2>18週間の戦績</h2>
+              <h2>全戦績</h2>
               <span>${races}戦${wins}勝 ／ 獲得賞金 ${esc(formatMoney(state.money))}</span>
             </div>
             <div class="history-row history-head">
-              <span>WEEK</span><span>格</span><span>レース</span><span style="text-align:center">着順</span><span style="text-align:right">着差</span><span style="text-align:right">タイム</span><span style="text-align:right">賞金</span>
+              <span>時期</span><span>格</span><span>レース</span><span style="text-align:center">着順</span><span style="text-align:right">着差</span><span style="text-align:right">タイム</span><span style="text-align:right">賞金</span>
             </div>
             ${history}
           </section>
@@ -3041,47 +3274,82 @@ function render() {
 // ---------------------------------------------------------------------------
 function handleAutoTraining() {
   if (!state || state.finished) return;
-  if (getAvailableRaces(state, state.week).length) return;
-  const week = state.week;
-  const plan = ui.trainingMode === 'manual'
-    ? { trainingId: ui.manualTrainingId, intensityId: ui.manualIntensityId }
-    : computeAutoTraining(state, week);
-  const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: ui.trainingMode === 'auto', facilities: ensurePersistent().facilities });
-  ui.lastTraining = res;
-  state.autoLog.push({ week, trainingId: res.trainingId, intensityId: res.intensityId, gains: res.gains });
-  if (res.trainingId === 'rest') sound.rest(); else sound.training();
-  if (week >= CAREER_WEEKS) {
-    state.finished = true;
-    state.week = CAREER_WEEKS;
+  const idx = stateMonthIndex(state);
+  if (getAvailableRaces(state, idx).length) return;
+  const used = Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0));
+  let plan;
+  if (used >= 2) {
+    plan = { trainingId: 'rest', intensityId: 'normal' };
+  } else if (ui.trainingMode === 'manual') {
+    plan = { trainingId: ui.manualTrainingId || 'rest', intensityId: ui.manualIntensityId || 'normal' };
+  } else {
+    plan = computeAutoTraining(state, idx);
+  }
+  if (!plan) return;
+  if (plan.trainingId !== 'rest' && used >= 2) return;
+  const res = applyTraining(state, idx, plan.trainingId, plan.intensityId, {
+    auto: ui.trainingMode === 'auto' || used >= 2,
+    facilities: ensurePersistent().facilities,
+  });
+  if (!res) return;
+  state.autoLog.push({
+    monthIndex: idx, period: periodLabel(idx),
+    trainingId: res.trainingId, intensityId: res.intensityId, gains: res.gains,
+  });
+  if (res.trainingId === 'rest') {
+    const periodText = res.periodLabel;
+    completeMonth(state);
+    ui.lastTraining = { ...res, completedMonth: true, periodLabel: periodText };
+    ui.manualTrainingId = null;
+    ui.manualIntensityId = 'normal';
+    sound.rest();
     saveState();
-    ui.screen = 'ending';
+    if (state.finished) {
+      render();
+      ui.screen = 'ending';
+      render();
+      toast(`${periodText} 休養完了。7歳12月を終え、愛馬は引退しました`);
+      return;
+    }
+    const nextLabel = periodLabel(stateMonthIndex(state));
     render();
+    toast(`${periodText} 休養完了。${nextLabel}へ進みました`);
     return;
   }
+  ui.lastTraining = res;
+  sound.training();
   saveState();
   render();
   const gainText = Object.entries(res.gains).map(([k, v]) => `${STAT_META.find((m) => m.key === k).label} +${v}`).join('・');
-  toast(`${ui.trainingMode === 'manual' ? '選択調教' : 'おまかせ調教'} 完了！ ${gainText || '体力と気合を整えました'}`);
+  toast(`調教 ${res.trainingsUsed}/2 完了！ ${gainText || '体力と気合を整えました'}`);
 }
 
 function handleSkipWeek() {
   if (!state || state.finished) return;
-  if (state.week >= CAREER_WEEKS) {
-    state.finished = true;
-    saveState();
+  const idx = stateMonthIndex(state);
+  const periodText = periodLabel(idx);
+  const res = applyTraining(state, idx, 'rest', 'normal', {
+    auto: true, facilities: ensurePersistent().facilities,
+  });
+  if (!res) return;
+  completeMonth(state);
+  ui.lastTraining = { ...res, completedMonth: true, periodLabel: periodText };
+  state.autoLog.push({
+    monthIndex: idx, period: periodText,
+    trainingId: 'rest', intensityId: 'normal', gains: res.gains, skippedRace: true,
+  });
+  ui.manualTrainingId = null;
+  ui.manualIntensityId = 'normal';
+  sound.rest();
+  saveState();
+  if (state.finished) {
     ui.screen = 'ending';
     render();
+    toast(`${periodText} 休養完了。7歳12月を終え、愛馬は引退しました`);
     return;
   }
-  const week = state.week;
-  const plan = computeAutoTraining(state, week);
-  const res = applyTraining(state, week, plan.trainingId, plan.intensityId, { auto: true, facilities: ensurePersistent().facilities });
-  ui.lastTraining = res;
-  state.autoLog.push({ week, trainingId: res.trainingId, intensityId: res.intensityId, gains: res.gains });
-  if (res.trainingId === 'rest') sound.rest(); else sound.training();
-  saveState();
   render();
-  toast(`WEEK ${week} は見送り。おまかせ調教で調整しました。`);
+  toast(`${periodText} は見送り。休養して${periodLabel(stateMonthIndex(state))}へ進みました。`);
 }
 
 function handleAction(action, el, e) {
@@ -3104,6 +3372,8 @@ function handleAction(action, el, e) {
       ui.lastTraining = null;
       ui.result = null;
       ui.selectedRaceId = null;
+      ui.manualTrainingId = null;
+      ui.manualIntensityId = 'normal';
       ui.screen = 'route';
       closeModal();
       render();
@@ -3129,6 +3399,8 @@ function handleAction(action, el, e) {
       ui.lastTraining = null;
       ui.result = null;
       ui.selectedRaceId = null;
+      ui.manualTrainingId = null;
+      ui.manualIntensityId = 'normal';
       ui.screen = state.finished ? 'ending' : 'stable';
       render();
       break;
@@ -3186,6 +3458,8 @@ function handleAction(action, el, e) {
       ui.lastTraining = null;
       ui.result = null;
       ui.selectedRaceId = null;
+      ui.manualTrainingId = null;
+      ui.manualIntensityId = 'normal';
       ui.screen = 'route';
       closeModal();
       render();
@@ -3239,6 +3513,8 @@ function handleAction(action, el, e) {
         ui.lastTraining = null;
         ui.result = null;
         ui.selectedRaceId = null;
+        ui.manualTrainingId = null;
+        ui.manualIntensityId = 'normal';
         ui.route = valid.career.route;
         ui.screen = state.finished ? 'ending' : 'stable';
         stopRaceLoop();
@@ -3305,6 +3581,10 @@ function handleAction(action, el, e) {
       saveState();
       ui.lastTraining = null;
       ui.result = null;
+      ui.selectedRaceId = null;
+      ui.manualTrainingId = null;
+      ui.manualIntensityId = 'normal';
+      ui.trainingMode = 'auto';
       ui.screen = 'stable';
       sound.select();
       render();
@@ -3313,7 +3593,8 @@ function handleAction(action, el, e) {
       if (el.dataset.mode === 'auto' || el.dataset.mode === 'manual') {
         ui.trainingMode = el.dataset.mode;
         if (ui.manualTrainingId == null && state) {
-          ui.manualTrainingId = computeAutoTraining(state, state.week).trainingId;
+          const used = Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0));
+          ui.manualTrainingId = used >= 2 ? 'rest' : computeAutoTraining(state, stateMonthIndex(state)).trainingId;
         }
         sound.select();
         render();
@@ -3322,6 +3603,8 @@ function handleAction(action, el, e) {
     case 'select-training': {
       const training = getTrainingById(el.dataset.id);
       if (!training) break;
+      const used = state ? Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0)) : 0;
+      if (used >= 2 && training.id !== 'rest') break;
       ui.manualTrainingId = training.id;
       if (training.id === 'rest') ui.manualIntensityId = 'normal';
       sound.select();
@@ -3396,6 +3679,21 @@ function handleAction(action, el, e) {
       break;
     }
     case 'arc-push':
+      break;
+    case 'open-retire':
+      if (state && canRetire(state)) openModal(retireModalHTML());
+      break;
+    case 'confirm-retire':
+      if (state && canRetire(state)) {
+        retireState(state);
+        saveState();
+        ui.lastTraining = null;
+        ui.selectedRaceId = null;
+        closeModal();
+        ui.screen = 'ending';
+        render();
+        toast('愛馬が現役を引退しました');
+      }
       break;
     case 'go-invite':
       ui.screen = 'invite';
