@@ -3089,3 +3089,160 @@ em { font-style: normal; }
   .race-row-prize { font-size: 9.5px; }
   .msb-btn { padding: 8px 11px; font-size: 12px; }
 }
+
+/* --------------------------------------------------------------------------
+   Graded races directory modal
+   -------------------------------------------------------------------------- */
+.graded-open-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(156, 109, 34, .38);
+  background: rgba(231, 184, 75, .14);
+  color: #6f4c0a;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.graded-open-link:hover { background: rgba(231, 184, 75, .28); border-color: var(--gold-deep); }
+
+.modal-card.graded-races-modal {
+  width: min(940px, 100%);
+  max-height: 88vh;
+  padding: 26px 26px 20px;
+}
+.graded-modal-body { font-size: 13px; line-height: 1.65; }
+.gr-lead { color: #4c5e57; font-size: 12.5px; }
+.gr-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 9px;
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(231, 184, 75, .14);
+  border-left: 3px solid var(--gold);
+  font-size: 12px;
+  color: #52665f;
+}
+.gr-context b { color: var(--forest); font-size: 13px; }
+.gr-context-label { font-size: 10px; font-weight: 800; letter-spacing: .08em; color: #7a5413; }
+.gr-context-hint { flex-basis: 100%; color: #7a6a4a; font-size: 11px; }
+
+.gr-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(16, 38, 31, .09);
+  background: rgba(16, 38, 31, .035);
+}
+.gr-filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gr-filter-label { min-width: 54px; font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #6b5a3c; }
+.gr-count { margin-left: auto; font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+.gr-list { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+.gr-month-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(16, 38, 31, .12);
+}
+.gr-month-head h4 { font-family: var(--serif); font-size: 16px; font-weight: 700; letter-spacing: .08em; color: var(--forest); }
+.gr-month-head span { font-family: var(--cond); font-size: 11px; letter-spacing: .08em; color: var(--muted); }
+.gr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.gr-card {
+  position: relative;
+  padding: 10px 11px 9px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(16, 38, 31, .11);
+  background: #fffdf8;
+  box-shadow: 0 8px 18px -16px rgba(8, 26, 21, .4);
+  overflow: hidden;
+}
+.gr-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(180deg, #e7b84b, #b9822c);
+}
+.gr-card.is-g2::before { background: linear-gradient(180deg, #c23a45, #8d1d28); }
+.gr-card.is-g3::before { background: linear-gradient(180deg, #2b8a64, #1b6046); }
+.gr-card.is-dirt { background: linear-gradient(160deg, #fff9ef, #fbf1df); border-color: rgba(155, 100, 45, .2); }
+.gr-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gr-card-top .grade-badge { font-size: 11.5px; padding: 1px 8px; }
+.gr-surface {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(46, 125, 107, .1);
+  color: #1f5e50;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.gr-surface.is-dirt { background: rgba(166, 104, 43, .13); color: #7b4a1a; }
+.gr-age { font-size: 10.5px; font-weight: 700; color: var(--muted); }
+.gr-card-name {
+  margin-top: 4px;
+  font-family: var(--serif);
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  line-height: 1.45;
+  color: var(--forest);
+}
+.gr-card-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 3px; font-size: 11px; color: var(--muted); }
+.gr-card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.gr-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(16, 38, 31, .06);
+  color: #4c5e57;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+.gr-chip.is-major { background: rgba(231, 184, 75, .18); color: #7a5413; }
+.gr-chip.is-now { background: rgba(231, 184, 75, .22); color: #7a5413; }
+.gr-chip.is-go { background: linear-gradient(180deg, #1d6a54, #134a3a); color: #fff8e6; }
+.gr-empty {
+  padding: 22px 16px;
+  text-align: center;
+  color: var(--muted);
+  background: rgba(16, 38, 31, .035);
+  border-radius: 12px;
+}
+
+@media (max-width: 640px) {
+  .modal-card.graded-races-modal { padding: 20px 14px 16px; max-height: 90vh; }
+  .gr-grid { grid-template-columns: minmax(0, 1fr); }
+  .gr-filter-label { min-width: 100%; }
+  .gr-count { margin-left: 0; }
+  .gr-card-name { font-size: 14.5px; }
+  .gr-context-hint { font-size: 10.5px; }
+}
+@media (max-width: 540px) {
+  .brand-text { display: none; }
+  .topbar-inner { gap: 6px; padding-inline: 10px; }
+  .topbar-meta { gap: 4px; }
+  .facility-open-btn { padding: 4px 7px; font-size: 11px; }
+  .topbar-actions { gap: 3px; }
+}

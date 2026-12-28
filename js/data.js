@@ -1447,6 +1447,28 @@ export function getRaceById(id) {
   return RACES.find((r) => r.id === id) || null;
 }
 
+/** All graded races ordered chronologically for the graded-race directory. */
+export function getGradedRaces() {
+  const gradeOrder = { g1: 0, arc: 0, dubai: 0, g2: 1, g3: 2 };
+  return RACES
+    .filter((race) => isGradedRace(race))
+    .slice()
+    .sort((a, b) => {
+      const monthDiff = Number(a.month || 0) - Number(b.month || 0);
+      if (monthDiff) return monthDiff;
+      const surfaceDiff = (a.surface === '芝' ? 0 : 1) - (b.surface === '芝' ? 0 : 1);
+      if (surfaceDiff) return surfaceDiff;
+      const gradeDiff = (gradeOrder[String(a.gradeKey || '').toLowerCase()] ?? 9)
+        - (gradeOrder[String(b.gradeKey || '').toLowerCase()] ?? 9);
+      if (gradeDiff) return gradeDiff;
+      const ageDiff = Number(a.minAge ?? a.age ?? 0) - Number(b.minAge ?? b.age ?? 0);
+      if (ageDiff) return ageDiff;
+      const timeDiff = racePostMinutes(a) - racePostMinutes(b);
+      if (timeDiff) return timeDiff;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'ja');
+    });
+}
+
 export function raceAgeLabel(race) {
   if (!race) return '';
   const min = race.minAge ?? race.age ?? 3;
