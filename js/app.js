@@ -10,7 +10,7 @@ import {
   DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, getDistanceCategory,
   isFillyOnlyRace, isGradedRace, isNewHorseRace,
   startingStatsForGrowthType,
-  PRIZE_MONEY_MULTIPLIER, PRIZE_PLACE_SHARES, getRaceFirstPrize, getRacePrize, hasExplicitFirstPrize,
+  getRaceFirstPrize, getRacePrize,
 } from './data.js';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
@@ -37,17 +37,6 @@ const SOUND_KEY = 'sky-turf-sound';
 const SAVE_VERSION = 4;
 const JOCKEY = '藤原 翔';
 const DEFAULT_FACILITIES = { hill: 1, track: 1, pool: 1, stable: 1 };
-const FUNDS_FIRST_PRIZE = {
-  maiden: 700,
-  one: 1200,
-  two: 1800,
-  open: 2000,
-  g3: 3500,
-  g2: 5000,
-  g1: 12000,
-  arc: 15000,
-  dubai: 15000,
-};
 const ICON = {
   soundOn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/></svg>',
   soundOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
@@ -111,14 +100,11 @@ function formatFunds(man) {
   return `${value.toLocaleString('ja-JP')}万円`;
 }
 
+// Wallet funds are stored in units of 10,000 yen. Keep the exact yen-equivalent
+// value (including fractional man-yen) so career prize money and wallet funds
+// are always the same amount for the same race and finishing position.
 function prizeFundsFor(race, pos) {
-  if (!race || !Number.isInteger(pos) || pos < 1 || pos > 5) return 0;
-  if (hasExplicitFirstPrize(race)) {
-    return Math.round(getRacePrize(race, pos) / 10000);
-  }
-  const key = String(race.gradeKey || '').toLowerCase();
-  const firstPrize = FUNDS_FIRST_PRIZE[key] ?? FUNDS_FIRST_PRIZE.maiden;
-  return Math.round(firstPrize * (PRIZE_PLACE_SHARES[pos - 1] || 0) * PRIZE_MONEY_MULTIPLIER);
+  return getRacePrize(race, pos) / 10000;
 }
 
 function formatLast3f(sec) {
@@ -376,7 +362,7 @@ function normalizePersistent(p) {
   };
   if (!p || typeof p !== 'object') return out;
   const funds = Number(p.funds);
-  out.funds = Number.isFinite(funds) && funds > 0 ? Math.floor(funds) : 0;
+  out.funds = Number.isFinite(funds) && funds > 0 ? Math.round(funds * 10000) / 10000 : 0;
   const facilities = p.facilities && typeof p.facilities === 'object' ? p.facilities : {};
   for (const key of Object.keys(DEFAULT_FACILITIES)) {
     const level = Number(facilities[key]);
