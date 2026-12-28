@@ -29,13 +29,19 @@ import {
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
+import {
+  JOCKEYS, STYLE_CHOICES, TEMPO_INSTRUCTIONS, DEFAULT_JOCKEY_ID, DEFAULT_TEMPO_INSTRUCTION,
+  getDefaultJockey, hasJockeyId, getHorseJockeySetup, normalizeHorseJockeySetup,
+  isValidRaceStyleChoice, isValidTempoInstruction,
+  weightAllowanceApplies, evaluateJockeyFit, jockeyResultMemo,
+} from './jockeys.js';
 
 const SAVE_KEY = 'sky-turf-career-v4';
 const PERSIST_KEY = 'sky-turf-persistent-v1';
 const PERSIST_VERSION = 1;
 const SOUND_KEY = 'sky-turf-sound';
 const SAVE_VERSION = 4;
-const JOCKEY = '藤原 翔';
+const JOCKEY = getDefaultJockey().name;
 const DEFAULT_FACILITIES = { hill: 1, track: 1, pool: 1, stable: 1 };
 const ICON = {
   soundOn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/></svg>',
@@ -268,6 +274,7 @@ function normalizeState(s) {
   }
   if (!s.horse || typeof s.horse !== 'object') s.horse = {};
   if (s.horse.sex !== '牝' && s.horse.sex !== '牡') s.horse.sex = '牡';
+  normalizeHorseJockeySetup(s.horse);
   normalizeDistanceAptitudeState(s);
   if (s.route !== '芝' && s.route !== 'ダート') s.route = '芝';
   if (typeof s.finalInvited !== 'boolean') s.finalInvited = !!s.arcInvited;
@@ -331,6 +338,9 @@ function loadSave() {
       || typeof s.finalInvited !== 'boolean'
       || typeof s.arcInvited !== 'boolean'
       || !s.horse?.sex
+      || !hasJockeyId(s.horse?.jockeyId)
+      || !isValidRaceStyleChoice(s.horse?.raceStyle)
+      || !isValidTempoInstruction(s.horse?.tempoInstruction)
       || !s.distanceAptitude
       || !s.distanceRevealed
       || Number(s.week) !== Number(s.monthIndex) + 1
@@ -583,6 +593,9 @@ function createState(naming) {
       name: naming.name.trim() || DEFAULT_HORSE.name,
       sex: naming.sex === '牝' ? '牝' : '牡',
       style: foal.style,
+      jockeyId: DEFAULT_JOCKEY_ID,
+      raceStyle: 'auto',
+      tempoInstruction: DEFAULT_TEMPO_INSTRUCTION,
       silkId: naming.silkId,
       coat: foal.coat,
     },
@@ -621,11 +634,16 @@ function createState(naming) {
 // Build the 8-runner field: rivals 1-7 plus the player's horse as #8.
 function buildField(race) {
   const silks = activeSilks();
+  const setup = getHorseJockeySetup(state.horse);
   const player = {
     num: 8,
     name: state.horse.name,
-    jockey: JOCKEY,
-    style: state.horse.style,
+    jockey: setup.jockey.name,
+    jockeyId: setup.jockeyId,
+    raceStyle: setup.raceStyle,
+    tempoInstruction: setup.tempoId,
+    naturalStyle: setup.naturalStyle,
+    style: setup.effectiveStyle,
     stats: { ...state.stats },
     form: [],
     comment: '',
@@ -1263,7 +1281,7 @@ function previewHorseHTML() {
     <div class="preview-lineage"><span>父</span><b>${esc(sire.name)}</b><i>×</i><span>母</span><b>${esc(dam.name)}</b></div>
     <p class="preview-desc" id="preview-desc">${esc(STYLE_DESC[foal.style])}</p>
     <div class="preview-stats" id="preview-stats">${foalStatsHTML(foal.stats)}</div>
-    <p class="preview-note">キャリアは成長型に応じた入厩時期（2歳1月・3月・6月）からスタート。1ヶ月に最大2回調教でき、休養・レースで月が進みます。出るレースは自分で選びましょう。<br>目標：${esc(route.goalText)}<br>騎手は藤原 翔が手綱を取ります。</p>`;
+    <p class="preview-note">キャリアは成長型に応じた入厩時期（2歳1月・3月・6月）からスタート。1ヶ月に最大2回調教でき、休養・レースで月が進みます。出るレースは自分で選びましょう。<br>目標：${esc(route.goalText)}<br>騎手は出走前に12人から自由に選べます（初期値：${esc(getDefaultJockey().name)}）。脚質と仕掛けもレースごとに指示できます。</p>`;
 }
 
 function renderNaming() {
@@ -1493,7 +1511,7 @@ function horseCardHTML(preview) {
       <div>
         <p class="eyebrow">MY HORSE</p>
         <div class="hc-name">${esc(state.horse.name)}</div>
-        <div class="hc-sub">${esc(state.horse.style)} ／ ${horseAgeLabel()} ／ 騎手 ${JOCKEY}</div>
+        <div class="hc-sub">${esc(state.horse.style)} ／ ${horseAgeLabel()} ／ 騎手 ${esc(getHorseJockeySetup(state.horse).jockey.name)}</div>
       </div>
     </div>
     <div class="record-row">
@@ -2293,6 +2311,103 @@ function raceIsScheduledNow(race) {
   return currentRaceCandidates().some((candidate) => candidate.id === race.id);
 }
 
+
+function paddockJockeyPanelHTML(race) {
+  const setup = getHorseJockeySetup(state.horse);
+  const jockey = setup.jockey;
+  const fit = evaluateJockeyFit(jockey, {
+    style: setup.effectiveStyle,
+    tempoId: setup.tempoId,
+    distance: race?.distance,
+    surface: raceSurface(race),
+    going: race?.going,
+  });
+  const allowanceActive = jockey.allowanceKg > 0 && weightAllowanceApplies(race);
+  const allowanceOff = jockey.allowanceKg > 0 && !allowanceActive;
+  const styleButtons = STYLE_CHOICES.map((choice) => {
+    const active = setup.raceStyle === choice.id;
+    const label = choice.id === 'auto' ? 'おまかせ' : choice.label;
+    const title = choice.id === 'auto' ? `おまかせ（${setup.naturalStyle}）` : choice.desc;
+    return `<button type="button" class="js-pill${active ? ' is-active' : ''}" data-action="set-race-style" data-id="${esc(choice.id)}" aria-pressed="${active}" title="${esc(title)}">${esc(label)}</button>`;
+  }).join('');
+  const tempoButtons = TEMPO_INSTRUCTIONS.map((tempo) => {
+    const active = setup.tempoId === tempo.id;
+    return `<button type="button" class="js-pill${active ? ' is-active' : ''}" data-action="set-tempo-instruction" data-id="${esc(tempo.id)}" aria-pressed="${active}" title="${esc(tempo.desc)}">${esc(tempo.short)}</button>`;
+  }).join('');
+  const styleSummary = setup.raceStyle === 'auto' ? `おまかせ（${setup.naturalStyle}）` : setup.effectiveStyle;
+  const fitBadge = fit.matched ? '<span class="js-fit is-match">相性○</span>' : '<span class="js-fit">相性—</span>';
+  const allowBadge = jockey.allowanceKg > 0
+    ? (allowanceActive
+      ? `<span class="js-allow">減量 ${jockey.allowanceKg}kg 有効</span>`
+      : allowanceOff ? `<span class="js-allow is-off">減量 ${jockey.allowanceKg}kg 対象外</span>` : '')
+    : '';
+  return `
+  <div class="paddock-card jockey-setup" aria-label="愛馬の騎手とレース指示">
+    <div class="js-head">
+      <span class="paddock-kicker">愛馬の騎手・作戦</span>
+      <button type="button" class="js-open" data-action="open-jockey-picker">騎手を変更</button>
+    </div>
+    <button type="button" class="js-jockey" data-action="open-jockey-picker" aria-label="騎手を選ぶ">
+      <span class="js-rank is-${esc(jockey.rank)}">${esc(jockey.rank)}</span>
+      <span class="js-jockey-main">
+        <strong>${esc(jockey.name)}<small>${esc(jockey.tag)}</small></strong>
+        <small class="js-fit-text">${fitBadge} ${esc(jockey.fitText)}</small>
+      </span>
+    </button>
+    <div class="js-axis">
+      <span class="js-axis-label">脚質<small>${esc(styleSummary)}</small></span>
+      <div class="js-pills" role="group" aria-label="脚質">${styleButtons}</div>
+    </div>
+    <div class="js-axis">
+      <span class="js-axis-label">仕掛け<small>${esc(setup.tempo.label)}</small></span>
+      <div class="js-pills" role="group" aria-label="仕掛け">${tempoButtons}</div>
+    </div>
+    <p class="js-note">${esc(setup.tempo.desc)}${allowBadge ? ` ${allowBadge}` : ''}</p>
+  </div>`;
+}
+
+function jockeyPickerModalHTML() {
+  if (!state) return '';
+  const setup = getHorseJockeySetup(state.horse);
+  const candidates = currentRaceCandidates();
+  const race = getRaceById(ui.selectedRaceId) || candidates[0] || null;
+  const cards = JOCKEYS.map((jockey) => {
+    const fit = race
+      ? evaluateJockeyFit(jockey, {
+        style: setup.effectiveStyle,
+        tempoId: setup.tempoId,
+        distance: race.distance,
+        surface: raceSurface(race),
+        going: race.going,
+      })
+      : { matched: false };
+    const selected = jockey.id === setup.jockeyId;
+    const allowActive = jockey.allowanceKg > 0 && weightAllowanceApplies(race);
+    const allowBadge = jockey.allowanceKg > 0
+      ? `<span class="jo-badge is-allow${allowActive ? '' : ' is-off'}">減量 ${jockey.allowanceKg}kg${allowActive ? '' : '（対象外）'}</span>`
+      : '';
+    const fitBadge = fit.matched ? '<span class="jo-badge is-match">相性○</span>' : '';
+    return `<button type="button" class="jockey-option rank-${esc(jockey.rank)}${selected ? ' is-selected' : ''}" data-action="select-jockey" data-id="${esc(jockey.id)}" aria-pressed="${selected}">
+      <span class="jo-rank is-${esc(jockey.rank)}">${esc(jockey.rank)}</span>
+      <span class="jo-body">
+        <span class="jo-name">${esc(jockey.name)}<small>${esc(jockey.tag)}</small></span>
+        <span class="jo-fit">相性：${esc(jockey.fitText)}</span>
+        <span class="jo-short">${esc(jockey.short)}</span>
+      </span>
+      <span class="jo-badges">${fitBadge}${allowBadge}${selected ? '<span class="jo-badge is-current">選択中</span>' : ''}</span>
+    </button>`;
+  }).join('');
+  return `
+    <h3 class="modal-title">騎手を選ぶ</h3>
+    <div class="modal-body jockey-modal-body">
+      <p class="jp-lead">架空騎手12人から誰でもいつでも自由に選べます（先約・拒否・契約・依頼料なし）。騎手・脚質・仕掛けは馬ごとに保存されます。</p>
+      <div class="jockey-grid">${cards}</div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-dark" data-action="close-modal">とじる</button>
+    </div>`;
+}
+
 function renderRaceDay() {
   const route = stateRoute();
   const candidates = currentRaceCandidates();
@@ -2405,6 +2520,8 @@ function renderRaceDay() {
             <div class="paddock-comment"><span>パドック寸評</span><p>${esc(activeComment)}</p></div>
             <p class="paddock-last-run">${esc(recentText)}　／　馬体重 ${activeWeightInfo.weight}kg（前走比 ${esc(activeWeightInfo.deltaText)}）</p>
           </div>
+
+          ${paddockJockeyPanelHTML(race)}
 
           <div class="paddock-runner-list" aria-label="出走馬一覧">${runnerButtons}</div>
 
@@ -3052,6 +3169,14 @@ function finishRace(run) {
   savePersistent();
   const fundsAfter = persistentData.funds;
   const playerRow = result.rows.find((r) => r.isPlayer);
+  const setup = getHorseJockeySetup(state.horse);
+  const playerRunner = run.ctx.runners.find((r) => r.horse?.isPlayer) || run.ctx.runners[run.playerIdx];
+  const jockeyMods = playerRunner?.jockeyMods || null;
+  const tactic = run.sim.tactics?.[run.playerIdx] || {};
+  const jockeyNote = jockeyMods
+    ? jockeyResultMemo({ jockeyMods, tactic, pos, horseName: state.horse.name })
+    : '';
+  const jockeyTacticLabel = `${setup.styleChoice.label} ／ ${setup.tempo.label}`;
   const idx = stateMonthIndex(state);
   const period = periodFromIndex(idx);
   const entry = {
@@ -3075,6 +3200,18 @@ function finishRace(run) {
     margin: playerRow ? playerRow.margin : 0,
     photoFinish: result.photoFinish,
     rows: result.rows,
+    jockeyId: setup.jockeyId,
+    jockeyName: setup.jockey.name,
+    raceStyle: setup.raceStyle,
+    tempoInstruction: setup.tempoId,
+    jockeyTacticLabel,
+    jockeyNote,
+    tactic: {
+      executed: !!tactic.executed,
+      blocked: !!tactic.blocked,
+      hang: !!tactic.hang,
+      upset: !!tactic.upset,
+    },
     rewards,
     prizeMan,
     fundsBefore,
@@ -3816,6 +3953,7 @@ function renderResult() {
             <div class="jc-head"><span class="jc-label">騎手コメント</span><span class="jc-name">${esc(jockeyComment.jockeyName)} 騎手</span></div>
             <p class="jc-tag">${esc(jockeyComment.tag)}</p>
             <p class="jc-text">「${esc(jockeyComment.text)}」</p>
+            ${res.jockeyNote ? `<div class="jc-tactic-log"><span>作戦メモ</span><b>${esc(res.jockeyTacticLabel || '')}</b><p>${esc(res.jockeyNote)}</p></div>` : ''}
             ${lossAnalysis ? `<details class="jc-analysis"><summary>詳しい敗因分析</summary><p class="jc-analysis-tag">敗因メモ：${esc(lossAnalysis.tag)}</p><p class="jc-analysis-text">${esc(lossAnalysis.text)}</p></details>` : ''}
           </section>` : ''}
           ${inviteCallout}
@@ -4494,6 +4632,34 @@ function handleAction(action, el, e) {
       break;
     case 'paddock-select-horse':
       ui.paddockHorseNum = Number(el.dataset.num) || 8;
+      sound.select();
+      render();
+      break;
+    case 'open-jockey-picker':
+      if (state) {
+        openModal(jockeyPickerModalHTML(), 'jockey-picker-modal');
+        sound.select();
+      }
+      break;
+    case 'select-jockey':
+      if (!state || !hasJockeyId(el.dataset.id)) break;
+      state.horse.jockeyId = el.dataset.id;
+      saveState();
+      closeModal();
+      sound.select();
+      render();
+      break;
+    case 'set-race-style':
+      if (!state || !isValidRaceStyleChoice(el.dataset.id)) break;
+      state.horse.raceStyle = el.dataset.id;
+      saveState();
+      sound.select();
+      render();
+      break;
+    case 'set-tempo-instruction':
+      if (!state || !isValidTempoInstruction(el.dataset.id)) break;
+      state.horse.tempoInstruction = el.dataset.id;
+      saveState();
       sound.select();
       render();
       break;
