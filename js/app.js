@@ -4,7 +4,7 @@ import {
   TRAININGS, INTENSITIES, GROWTH_TYPES, MIN_MONTH_INDEX, MAX_MONTH_INDEX, RETIRE_MIN_MONTH_INDEX,
   CAREER_START_AGE,
   getSiresForSurface, getDamsForSurface,
-  getRaceById, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
+  getRaceById, getGradedRaces, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
   getRacesForPeriod, raceAgeLabel, periodFromIndex, periodIndexFromAgeMonth, periodLabel,
   getGrowthType, getGrowthStartMonth, growthProfileAt, isPreDebutPeriod,
   DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, getDistanceCategory,
@@ -542,6 +542,8 @@ const ui = {
   selectedRaceId: null,
   raceProgramFilter: 'all',
   raceProgramSelectedId: null,
+  gradedSurfaceFilter: 'all',
+  gradedGradeFilter: 'all',
   trainingMode: 'auto',
   manualTrainingId: null,
   manualIntensityId: 'normal',
@@ -688,6 +690,7 @@ function renderChrome() {
       </button>
       <div class="topbar-meta">${meta}</div>
       <div class="topbar-actions">
+        <button type="button" class="icon-btn" data-action="open-graded-races" aria-label="重賞一覧" title="重賞一覧">${ICON.trophy}</button>
         <button type="button" class="icon-btn" data-action="toggle-sound" aria-label="サウンド切替" title="${sound.enabled ? 'サウンド OFF' : 'サウンド ON'}">${sound.enabled ? ICON.soundOn : ICON.soundOff}</button>
         <button type="button" class="icon-btn" data-action="open-help" aria-label="遊び方" title="遊び方">${ICON.help}</button>
         ${inCareer ? `<button type="button" class="icon-btn" data-action="open-reset" aria-label="最初からやり直す" title="最初から">${ICON.reset}</button>` : ''}
@@ -774,9 +777,170 @@ function fullResetModalHTML() {
     </div>`;
 }
 
-function openModal(html) {
+const GRADED_SURFACE_FILTERS = [
+  { id: 'all', label: 'すべて' },
+  { id: 'turf', label: '芝' },
+  { id: 'dirt', label: 'ダート' },
+];
+const GRADED_GRADE_FILTERS = [
+  { id: 'all', label: 'すべて' },
+  { id: 'g1', label: 'GI' },
+  { id: 'g2', label: 'GII' },
+  { id: 'g3', label: 'GIII' },
+];
+
+function gradedRaceGradeKey(race) {
+  const key = String(race?.gradeKey || '').toLowerCase();
+  if (key === 'g2') return 'g2';
+  if (key === 'g3') return 'g3';
+  return 'g1';
+}
+
+function gradedRaceTags(race) {
+  const tags = [];
+  const add = (tag) => { if (tag && !tags.includes(tag)) tags.push(tag); };
+  if (isFillyOnlyRace(race)) add('牝馬限定');
+  if (race?.series === 'classic') add('クラシック');
+  if (race?.series === 'fillyTriple') add('牝馬三冠');
+  for (const tag of race?.tags || []) {
+    if (/牝馬限定/.test(tag)) continue;
+    add(tag);
+  }
+  if (race?.invitationOnly) add('招待制');
+  return tags;
+}
+
+function gradedRacesModalHTML() {
+  const surfaceFilter = GRADED_SURFACE_FILTERS.some((item) => item.id === ui.gradedSurfaceFilter)
+    ? ui.gradedSurfaceFilter
+    : 'all';
+  const gradeFilter = GRADED_GRADE_FILTERS.some((item) => item.id === ui.gradedGradeFilter)
+    ? ui.gradedGradeFilter
+    : 'all';
+  ui.gradedSurfaceFilter = surfaceFilter;
+  ui.gradedGradeFilter = gradeFilter;
+
+  const allRaces = getGradedRaces();
+  const surfaceMatches = (race) => surfaceFilter === 'all'
+    || (surfaceFilter === 'dirt' ? raceSurface(race) === 'ダート' : raceSurface(race) === '芝');
+  const gradeMatches = (race) => gradeFilter === 'all' || gradedRaceGradeKey(race) === gradeFilter;
+  const gradeFiltered = allRaces.filter(gradeMatches);
+  const surfaceFiltered = allRaces.filter(surfaceMatches);
+  const filtered = allRaces.filter((race) => surfaceMatches(race) && gradeMatches(race));
+  const surfaceCounts = {
+    all: gradeFiltered.length,
+    turf: gradeFiltered.filter((race) => raceSurface(race) === '芝').length,
+    dirt: gradeFiltered.filter((race) => raceSurface(race) === 'ダート').length,
+  };
+  const gradeCounts = {
+    all: surfaceFiltered.length,
+    g1: surfaceFiltered.filter((race) => gradedRaceGradeKey(race) === 'g1').length,
+    g2: surfaceFiltered.filter((race) => gradedRaceGradeKey(race) === 'g2').length,
+    g3: surfaceFiltered.filter((race) => gradedRaceGradeKey(race) === 'g3').length,
+  };
+
+  const careerActive = !!(state && !state.finished);
+  const idx = careerActive ? stateMonthIndex(state) : 0;
+  const currentPeriod = careerActive ? periodFromIndex(idx) : null;
+  const currentSurface = careerActive ? stateRoute().id : null;
+  const availableIds = careerActive
+    ? new Set(getAvailableRaces(state, idx).map((race) => race.id))
+    : new Set();
+
+  const monthSections = [];
+  for (let month = 1; month <= 12; month++) {
+    const races = filtered.filter((race) => Number(race.month) === month);
+    if (!races.length) continue;
+    const cards = races.map((race) => {
+      const surface = raceSurface(race);
+      const isDirt = surface === 'ダート';
+      const gradeKey = gradedRaceGradeKey(race);
+      const firstPrize = Math.round((Number(race.purse) || 0) * PRIZE_SHARE[0]);
+      const canEnterNow = availableIds.has(race.id);
+      const isRouteMonth = careerActive
+        && currentPeriod.month === month
+        && currentSurface === surface;
+      const statusChip = canEnterNow
+        ? '<span class="gr-chip is-go">今月出走可</span>'
+        : isRouteMonth
+          ? '<span class="gr-chip is-now">今月</span>'
+          : '';
+      const tagsHTML = gradedRaceTags(race)
+        .map((tag) => `<span class="gr-chip${/招待制|クラシック|牝馬三冠|古馬王道/.test(tag) ? ' is-major' : ''}">${esc(tag)}</span>`)
+        .join('');
+      return `<article class="gr-card is-${gradeKey}${isDirt ? ' is-dirt' : ''}">
+        <div class="gr-card-top">
+          ${gradeBadge(race)}
+          <span class="gr-surface${isDirt ? ' is-dirt' : ''}">${esc(surface)} ${esc(String(race.distance))}m</span>
+          <span class="gr-age">${esc(raceAgeLabel(race))}</span>
+          ${statusChip}
+        </div>
+        <div class="gr-card-name">${esc(race.name)}</div>
+        <div class="gr-card-meta">
+          <span>${esc(race.course)}</span>
+          <span>発走 ${esc(race.postTime)}</span>
+          <span>1着賞金 ${esc(formatMoney(firstPrize))}</span>
+        </div>
+        ${tagsHTML ? `<div class="gr-card-tags">${tagsHTML}</div>` : ''}
+      </article>`;
+    }).join('');
+    monthSections.push(`<section class="gr-month" aria-label="${month}月の重賞">
+      <div class="gr-month-head"><h4>${month}月</h4><span>${races.length}レース</span></div>
+      <div class="gr-grid">${cards}</div>
+    </section>`);
+  }
+
+  const surfaceTabs = GRADED_SURFACE_FILTERS.map((item) => {
+    const active = item.id === surfaceFilter;
+    return `<button type="button" class="race-filter-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" data-action="graded-filter-surface" data-surface="${item.id}">${esc(item.label)}<span>${surfaceCounts[item.id]}</span></button>`;
+  }).join('');
+  const gradeTabs = GRADED_GRADE_FILTERS.map((item) => {
+    const active = item.id === gradeFilter;
+    return `<button type="button" class="race-filter-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" data-action="graded-filter-grade" data-grade="${item.id}">${esc(item.label)}<span>${gradeCounts[item.id]}</span></button>`;
+  }).join('');
+
+  const contextHTML = careerActive
+    ? `<div class="gr-context">
+        <span class="gr-context-label">現在の愛馬</span>
+        <b>${esc(state.horse?.name || '')}</b>
+        <span>${esc(stateRoute().label)}路線</span>
+        <span>${esc(horseAgeLabel())}</span>
+        <span>通算 ${state.races.length}戦${winsCount()}勝</span>
+        <span class="gr-context-hint">「今月出走可」は現在の番組表から出走できる重賞です。</span>
+      </div>`
+    : '';
+  const listHTML = monthSections.length
+    ? monthSections.join('')
+    : '<div class="gr-empty" role="status">条件に合う重賞はありません。別の絞り込みをお試しください。</div>';
+
+  return `
+    <p class="eyebrow">GRADED RACES ／ ${allRaces.length} RACES</p>
+    <h3 class="modal-title">重賞一覧</h3>
+    <div class="modal-body graded-modal-body">
+      <p class="gr-lead">2歳7月から7歳12月までに施行される芝・ダートの重賞を月別に確認できます。出走は毎月の番組表から。年齢・性別・クラス・招待の条件を満たすレースが表示されます。</p>
+      ${contextHTML}
+      <div class="gr-toolbar">
+        <div class="gr-filter-row">
+          <span class="gr-filter-label">馬場</span>
+          <div class="race-filter-tabs" role="tablist" aria-label="馬場で絞り込み">${surfaceTabs}</div>
+        </div>
+        <div class="gr-filter-row">
+          <span class="gr-filter-label">グレード</span>
+          <div class="race-filter-tabs" role="tablist" aria-label="グレードで絞り込み">${gradeTabs}</div>
+          <span class="gr-count">${filtered.length}レース表示中</span>
+        </div>
+      </div>
+      <div class="gr-list">${listHTML}</div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-dark" data-action="close-modal">とじる</button>
+    </div>`;
+}
+
+function openModal(html, extraClass = '') {
   const root = document.getElementById('modal-root');
-  root.innerHTML = `<div class="modal-overlay" data-action="modal-overlay"><div class="modal-card" role="dialog" aria-modal="true">${html}<button type="button" class="modal-close" data-action="close-modal" aria-label="閉じる">×</button></div></div>`;
+  const cls = extraClass ? `modal-card ${esc(extraClass)}` : 'modal-card';
+  root.innerHTML = `<div class="modal-overlay" data-action="modal-overlay"><div class="${cls}" role="dialog" aria-modal="true">${html}<button type="button" class="modal-close" data-action="close-modal" aria-label="閉じる">×</button></div></div>`;
   const btn = root.querySelector('.modal-close');
   if (btn) btn.focus();
 }
@@ -828,6 +992,7 @@ function renderTitle() {
           <div class="title-actions">
             ${cont}
             <button type="button" class="btn ${titleSave ? 'btn-ghost' : 'btn-gold'} btn-lg" data-action="new-career">${titleSave ? '新しいキャリアを始める' : 'キャリアを始める'}</button>
+            <button type="button" class="btn btn-ghost btn-lg" data-action="open-graded-races">重賞一覧</button>
             <button type="button" class="btn btn-ghost btn-lg" data-action="open-help">遊び方</button>
           </div>
         </div>
@@ -1720,6 +1885,7 @@ function raceSelectPanelHTML() {
     <div class="race-program-toolbar">
       <div class="race-filter-tabs" role="tablist" aria-label="レース絞り込み">${tabsHTML}</div>
       <span class="race-program-count">${filtered.length}レース表示中</span>
+      <button type="button" class="graded-open-link" data-action="open-graded-races">重賞一覧</button>
     </div>
     ${listHTML}
   </section>`;
@@ -4034,6 +4200,26 @@ function handleAction(action, el, e) {
     case 'open-help':
       openModal(helpModalHTML());
       break;
+    case 'open-graded-races':
+      sound.select();
+      openModal(gradedRacesModalHTML(), 'graded-races-modal');
+      break;
+    case 'graded-filter-surface': {
+      const surface = el.dataset.surface;
+      if (!GRADED_SURFACE_FILTERS.some((item) => item.id === surface)) break;
+      ui.gradedSurfaceFilter = surface;
+      sound.select();
+      openModal(gradedRacesModalHTML(), 'graded-races-modal');
+      break;
+    }
+    case 'graded-filter-grade': {
+      const grade = el.dataset.grade;
+      if (!GRADED_GRADE_FILTERS.some((item) => item.id === grade)) break;
+      ui.gradedGradeFilter = grade;
+      sound.select();
+      openModal(gradedRacesModalHTML(), 'graded-races-modal');
+      break;
+    }
     case 'open-facilities':
       openModal(facilitiesModalHTML());
       break;
