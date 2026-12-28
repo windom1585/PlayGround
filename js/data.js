@@ -382,7 +382,7 @@ export const TRAININGS = [
     main: 'speed', sub: 'grit', energy: 14, condition: 1,
     desc: '急坂を一気に駆け上がり、スピードと心肺を叩き込む。',
     tip: 'スピードを伸ばしたいならまずここ。根性も少し伸びる。',
-    gains: { speed: [11, 14], grit: [3, 5] },
+    gains: { speed: [2, 3], grit: [1, 2] },
   },
   {
     surface: '芝',
@@ -390,7 +390,7 @@ export const TRAININGS = [
     main: 'stamina', sub: 'speed', energy: 13, condition: 1,
     desc: 'コースをじっくり乗り込み、スタミナの土台を作る。',
     tip: '2400mのG1を見据えるなら、スタミナは多めに。',
-    gains: { stamina: [11, 14], speed: [3, 5] },
+    gains: { stamina: [2, 3], speed: [1, 2] },
   },
   {
     surface: '芝',
@@ -398,7 +398,7 @@ export const TRAININGS = [
     main: 'speed', sub: 'stamina', energy: 18, condition: 5,
     desc: '僚馬と併走して追い比べ。スピードとパワー（スタミナ）、気合、終いの切れ味を鍛える。',
     tip: 'スピード・パワー・気合・切れ味を同時に強化。実戦感覚を掴む主力メニュー。',
-    gains: { speed: [9, 12], stamina: [8, 11], kick: [2, 4], grit: [2, 4] },
+    gains: { speed: [2, 3], stamina: [1, 2], kick: [2, 3], grit: [1, 2] },
   },
   {
     surface: '芝',
@@ -406,7 +406,7 @@ export const TRAININGS = [
     main: 'start', sub: 'grit', energy: 10, condition: 1,
     desc: '発馬の反応を繰り返し確認。スタートの不安を消す。',
     tip: '消費体力が軽い。逃げ・先行なら優先したい。',
-    gains: { start: [11, 14], grit: [3, 5] },
+    gains: { start: [2, 3], grit: [1, 2] },
   },
   {
     surface: '芝',
@@ -414,7 +414,7 @@ export const TRAININGS = [
     main: 'stamina', sub: null, energy: 5, condition: 4,
     desc: '水中ウォーキングで疲労を抜きながら脚を鍛える。',
     tip: '体力を大きく使わず、コンディションを整えたい時に。',
-    gains: { stamina: [3, 5] },
+    gains: { stamina: [1, 2] },
   },
   {
     surface: '芝',
