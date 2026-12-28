@@ -31,9 +31,9 @@ import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
 import {
   JOCKEYS, STYLE_CHOICES, TEMPO_INSTRUCTIONS, DEFAULT_JOCKEY_ID, DEFAULT_TEMPO_INSTRUCTION,
-  getDefaultJockey, hasJockeyId, getHorseJockeySetup, normalizeHorseJockeySetup,
+  getDefaultJockey, getJockeyById, hasJockeyId, getHorseJockeySetup, normalizeHorseJockeySetup,
   isValidRaceStyleChoice, isValidTempoInstruction,
-  weightAllowanceApplies, evaluateJockeyFit, jockeyResultMemo,
+  weightAllowanceApplies, evaluateJockeyFit, jockeyResultMemo, jockeyResultComment,
 } from './jockeys.js';
 
 const SAVE_KEY = 'sky-turf-career-v4';
@@ -3156,6 +3156,49 @@ function updateArcHud(run) {
   }
 }
 
+// Infer the shape a horse actually ran from the simulated early positions.
+// This is intentionally separate from the requested running style so an
+// "おまかせ（差し）" horse that led can be reported honestly as 実走:逃げ.
+function deriveActualRaceStyle(sim, playerIdx) {
+  if (!sim || !Array.isArray(sim.paths) || playerIdx < 0) return null;
+  const posAt = (tau) => orderAtTau(sim, tau).indexOf(playerIdx) + 1;
+  const p05 = posAt(0.05);
+  const p13 = posAt(0.13);
+  const p25 = posAt(0.25);
+  const p35 = posAt(0.35);
+  if (p13 === 1 || (p05 === 1 && p25 <= 2)) {
+    return { id: '逃げ', label: '逃げ', detail: '好スタートから先頭を奪い、主導権を握った' };
+  }
+  if (p13 <= 3 || p25 <= 3) {
+    return { id: '先行', label: '先行', detail: '序盤から好位を確保して運んだ' };
+  }
+  if (p35 <= 6 || p25 <= 7) {
+    return { id: '差し', label: '差し', detail: '中団から直線で差し込んだ' };
+  }
+  return { id: '追込', label: '追込', detail: '後方から末脚に賭けた' };
+}
+
+function raceStyleDeviationNote(setup, actual) {
+  if (!actual || actual.id === setup.effectiveStyle) return '';
+  const natural = setup.naturalStyle;
+  if (setup.raceStyle === 'auto') {
+    if (actual.id === '逃げ') return `得意脚質は${natural}だが、今日は${actual.detail}。逃げの形になった。`;
+    if (actual.id === '先行') return `得意脚質は${natural}だが、今日は${actual.detail}。先行の形になった。`;
+    return `得意脚質は${natural}だが、今日は${actual.detail}。${actual.label}の形で運んだ。`;
+  }
+  return `${setup.effectiveStyle}の指示だったが、今日は${actual.detail}。実走は${actual.label}の形。`;
+}
+
+function resultRaceStyleLabel(row) {
+  if (!row) return '';
+  const actual = String(row.actualStyle || '');
+  const requested = String(row.requestedStyle || row.style || '');
+  if (!row.isPlayer || !actual || !requested) return row.style || requested || actual;
+  if (actual === requested) return row.style || requested;
+  if (row.raceStyleChoice === 'auto') return `${actual}（おまかせ・得意${requested}）`;
+  return `${actual}（指示 ${requested}）`;
+}
+
 function finishRace(run) {
   const race = run.race;
   const route = stateRoute();
@@ -3176,7 +3219,20 @@ function finishRace(run) {
   const jockeyNote = jockeyMods
     ? jockeyResultMemo({ jockeyMods, tactic, pos, horseName: state.horse.name })
     : '';
-  const jockeyTacticLabel = `${setup.styleChoice.label} ／ ${setup.tempo.label}`;
+  const actualStyle = deriveActualRaceStyle(run.sim, run.playerIdx);
+  const styleNote = raceStyleDeviationNote(setup, actualStyle);
+  const stylePart = setup.raceStyle === 'auto'
+    ? `おまかせ（得意：${setup.naturalStyle}）`
+    : setup.effectiveStyle === setup.naturalStyle
+      ? `${setup.effectiveStyle}（得意脚質）`
+      : `${setup.effectiveStyle}（得意：${setup.naturalStyle}）`;
+  const jockeyTacticLabel = `${stylePart} ／ ${setup.tempo.label}`;
+  if (playerRow) {
+    playerRow.naturalStyle = setup.naturalStyle;
+    playerRow.requestedStyle = setup.effectiveStyle;
+    playerRow.actualStyle = actualStyle?.id || setup.effectiveStyle;
+    playerRow.raceStyleChoice = setup.raceStyle;
+  }
   const idx = stateMonthIndex(state);
   const period = periodFromIndex(idx);
   const entry = {
@@ -3203,7 +3259,13 @@ function finishRace(run) {
     jockeyId: setup.jockeyId,
     jockeyName: setup.jockey.name,
     raceStyle: setup.raceStyle,
+    raceStyleChoice: setup.raceStyle,
     tempoInstruction: setup.tempoId,
+    naturalStyle: setup.naturalStyle,
+    requestedStyle: setup.effectiveStyle,
+    actualStyle: actualStyle?.id || setup.effectiveStyle,
+    actualStyleDetail: actualStyle?.detail || '',
+    styleNote,
     jockeyTacticLabel,
     jockeyNote,
     tactic: {
@@ -3706,7 +3768,9 @@ function jockeyRaceComment(res) {
     || /凱旋門賞|ドバイワールドカップ|PRIX DE L'ARC|DUBAI WORLD CUP/i.test(raceText);
   const rows = Array.isArray(safe.rows) ? safe.rows : [];
   const playerRow = rows.find((row) => row && row.isPlayer) || {};
-  const jockeyName = String(playerRow.jockey || JOCKEY).trim().replace(/\s*騎手$/, '');
+  const jockeyId = safe.jockeyId || playerRow.jockeyId || state?.horse?.jockeyId || DEFAULT_JOCKEY_ID;
+  const jockey = getJockeyById(jockeyId);
+  const jockeyName = String(safe.jockeyName || playerRow.jockey || jockey.name || JOCKEY).trim().replace(/\s*騎手$/, '');
   const rewards = safe.rewards && typeof safe.rewards === 'object' ? safe.rewards : {};
   const energyAfter = Number.isFinite(Number(rewards.energyAfter)) ? Number(rewards.energyAfter) : Number(state?.energy ?? 100);
   const conditionAfter = Number.isFinite(Number(rewards.conditionAfter)) ? Number(rewards.conditionAfter) : Number(state?.condition ?? 100);
@@ -3756,10 +3820,12 @@ function jockeyRaceComment(res) {
     tag = '次走へのヒント';
   }
 
+  const outcome = isWin ? 'win' : pos <= 5 ? 'place' : 'loss';
   const list = JOCKEY_RACE_COMMENTS[kind] || JOCKEY_RACE_COMMENTS.lossFine;
-  const seed = `${safe.raceId || race.id || ''}:${safe.period || safe.monthIndex || ''}:${pos}:${state?.seed || 0}:${kind}`;
-  const text = list[hashString(seed) % list.length];
-  return { tag, text, kind, jockeyName };
+  const seed = `${safe.raceId || race.id || ''}:${safe.period || safe.monthIndex || ''}:${pos}:${state?.seed || 0}:${kind}:${jockeyId}`;
+  const hash = hashString(seed);
+  const text = jockeyResultComment(jockeyId, outcome, hash) || list[hash % list.length];
+  return { tag, text, kind, jockeyName, outcome };
 }
 
 function renderResult() {
@@ -3783,7 +3849,7 @@ function renderResult() {
       <span class="pc-silk">${silkSVG(row.silks)}</span>
       <div class="pc-info">
         <div class="pc-name">${esc(row.name)}</div>
-        <div class="pc-sub">${esc(row.jockey)} ／ ${esc(row.style)}</div>
+        <div class="pc-sub">${esc(row.jockey)} ／ ${esc(resultRaceStyleLabel(row))}</div>
       </div>
     </div>`).join('');
   const fullRows = res.rows.map((row) => `
@@ -3793,7 +3859,7 @@ function renderResult() {
       <span class="rr-silk">${silkSVG(row.silks)}</span>
       <div class="rr-main">
         <div class="rr-name">${esc(row.name)}${row.isPlayer ? '<span class="you-tag">あなた</span>' : ''}</div>
-        <div class="rr-sub">${esc(row.jockey)} ／ ${esc(row.style)} ／ ${row.popularity}番人気</div>
+        <div class="rr-sub">${esc(row.jockey)} ／ ${esc(resultRaceStyleLabel(row))} ／ ${row.popularity}番人気</div>
       </div>
       <span class="rr-time">${formatTime(row.time)}</span>
       <span class="rr-margin">${row.rank === 1 ? '—' : marginLabel(row.margin)}</span>
@@ -3953,7 +4019,12 @@ function renderResult() {
             <div class="jc-head"><span class="jc-label">騎手コメント</span><span class="jc-name">${esc(jockeyComment.jockeyName)} 騎手</span></div>
             <p class="jc-tag">${esc(jockeyComment.tag)}</p>
             <p class="jc-text">「${esc(jockeyComment.text)}」</p>
-            ${res.jockeyNote ? `<div class="jc-tactic-log"><span>作戦メモ</span><b>${esc(res.jockeyTacticLabel || '')}</b><p>${esc(res.jockeyNote)}</p></div>` : ''}
+            ${(res.jockeyNote || res.styleNote) ? `<div class="jc-tactic-log">
+              <span>作戦メモ</span>
+              <b>${esc(res.jockeyTacticLabel || '')}</b>
+              ${res.styleNote ? `<p class="jc-actual-style"><strong>実走：${esc(res.actualStyle || '')}</strong> ${esc(res.styleNote)}</p>` : ''}
+              ${res.jockeyNote ? `<p>${esc(res.jockeyNote)}</p>` : ''}
+            </div>` : ''}
             ${lossAnalysis ? `<details class="jc-analysis"><summary>詳しい敗因分析</summary><p class="jc-analysis-tag">敗因メモ：${esc(lossAnalysis.tag)}</p><p class="jc-analysis-text">${esc(lossAnalysis.text)}</p></details>` : ''}
           </section>` : ''}
           ${inviteCallout}
