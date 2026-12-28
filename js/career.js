@@ -4,9 +4,10 @@
 // No DOM access in this module, so it can be exercised from Node for balance checks.
 
 import {
-  MAX_MONTH_INDEX, RETIRE_MIN_MONTH_INDEX, STAT_META, TRAININGS, INTENSITIES,
+  MIN_MONTH_INDEX, MAX_MONTH_INDEX, RETIRE_MIN_MONTH_INDEX, STAT_META, TRAININGS, INTENSITIES,
   getTrainingById, getIntensityById, getRacesForPeriod, getRaceById,
   periodFromIndex, periodIndexFromAgeMonth, periodLabel, growthProfileAt,
+  isPreDebutPeriod, debutMonthIndex,
 } from './data.js';
 import { clamp, mulberry32, hashString, progressAt } from './engine.js';
 
@@ -62,7 +63,7 @@ export function breedFoal(sire, dam, seed) {
 export function raceEntryMonthIndex(r) {
   if (!r) return -1;
   if (Number.isFinite(Number(r.monthIndex))) {
-    return clamp(Math.floor(Number(r.monthIndex)), 0, MAX_MONTH_INDEX);
+    return clamp(Math.floor(Number(r.monthIndex)), MIN_MONTH_INDEX, MAX_MONTH_INDEX);
   }
   if (Number.isFinite(Number(r.month)) && Number.isFinite(Number(r.age))) {
     return periodIndexFromAgeMonth(Number(r.age), Number(r.month));
@@ -72,7 +73,7 @@ export function raceEntryMonthIndex(r) {
     return periodIndexFromAgeMonth(race.minAge ?? race.age ?? 3, race.month ?? 1);
   }
   if (Number.isFinite(Number(r.week))) {
-    return clamp(Math.floor(Number(r.week)) - 1, 0, MAX_MONTH_INDEX);
+    return clamp(Math.floor(Number(r.week)) - 1, MIN_MONTH_INDEX, MAX_MONTH_INDEX);
   }
   return -1;
 }
@@ -80,13 +81,14 @@ export function raceEntryMonthIndex(r) {
 export function stateMonthIndex(state) {
   if (!state) return 0;
   const idx = Number(state.monthIndex);
-  return Number.isFinite(idx) ? clamp(Math.floor(idx), 0, MAX_MONTH_INDEX) : 0;
+  return Number.isFinite(idx) ? clamp(Math.floor(idx), MIN_MONTH_INDEX, MAX_MONTH_INDEX) : 0;
 }
 
 export function syncStatePeriod(state) {
   if (!state) return null;
   const idx = stateMonthIndex(state);
   state.monthIndex = idx;
+  state.week = idx + 1;
   const p = periodFromIndex(idx);
   state.age = p.age;
   state.month = p.month;
@@ -150,8 +152,10 @@ export function growthFor(state, monthIndex = stateMonthIndex(state)) {
 // ---------------------------------------------------------------------------
 export function getScheduledRaces(state, monthIndex = stateMonthIndex(state)) {
   if (!state) return [];
-  const idx = clamp(Math.floor(Number(monthIndex) || 0), 0, MAX_MONTH_INDEX);
+  const idx = clamp(Math.floor(Number(monthIndex) || 0), MIN_MONTH_INDEX, MAX_MONTH_INDEX);
   const p = periodFromIndex(idx);
+  // New-horse races open from June of the 2-year-old season.
+  if (isPreDebutPeriod(p.age, p.month)) return [];
   const surface = state.route === 'ダート' ? 'ダート' : '芝';
   return getRacesForPeriod(surface, p.age, p.month);
 }
@@ -159,7 +163,7 @@ export function getScheduledRaces(state, monthIndex = stateMonthIndex(state)) {
 export function getAvailableRaces(state, monthIndex = stateMonthIndex(state)) {
   if (!state) return [];
   const idx = Math.floor(Number(monthIndex));
-  if (!Number.isFinite(idx) || idx < 0 || idx > MAX_MONTH_INDEX) return [];
+  if (!Number.isFinite(idx) || idx < MIN_MONTH_INDEX || idx > MAX_MONTH_INDEX) return [];
   const invited = !!(state.finalInvited ?? state.arcInvited);
   return getScheduledRaces(state, idx).filter((race) => {
     if (race.invitationOnly && !invited) return false;
@@ -172,7 +176,7 @@ export function getAvailableRaces(state, monthIndex = stateMonthIndex(state)) {
 
 /** Next race the player can still enter at or after `monthIndex` (feature race first). */
 export function getUpcomingRace(state, monthIndex = stateMonthIndex(state)) {
-  const start = clamp(Math.floor(Number(monthIndex) || 0), 0, MAX_MONTH_INDEX);
+  const start = clamp(Math.floor(Number(monthIndex) || 0), MIN_MONTH_INDEX, MAX_MONTH_INDEX);
   for (let idx = start; idx <= MAX_MONTH_INDEX; idx++) {
     if ((state.races || []).some((r) => raceEntryMonthIndex(r) === idx)) continue;
     const list = getAvailableRaces(state, idx);
@@ -310,7 +314,7 @@ function bestTrainingFor(state, intensityId) {
  * At most two non-rest sessions fit in a month; rest ends the month.
  */
 export function computeAutoTraining(state, monthIndex = stateMonthIndex(state)) {
-  const idx = clamp(Math.floor(Number(monthIndex) || 0), 0, MAX_MONTH_INDEX);
+  const idx = clamp(Math.floor(Number(monthIndex) || 0), MIN_MONTH_INDEX, MAX_MONTH_INDEX);
   const used = Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0));
   if (used >= 2) {
     return { trainingId: 'rest', intensityId: 'normal', reason: '今月の調教は2回完了。休養を入れて来月へ進みましょう。' };
@@ -437,7 +441,7 @@ export function applyTraining(state, monthIndex, trainingId, intensityId, opts =
   if (!isRest && used >= 2) return null;
   const currentIndex = stateMonthIndex(state);
   const idx = Number.isFinite(Number(monthIndex))
-    ? clamp(Math.floor(Number(monthIndex)), 0, MAX_MONTH_INDEX)
+    ? clamp(Math.floor(Number(monthIndex)), MIN_MONTH_INDEX, MAX_MONTH_INDEX)
     : currentIndex;
   const rng = mulberry32(hashString(`${state.seed}:${idx}:${used}:${t.id}:${inten.id}`));
   const potential = state.breeding?.potential ?? 1;
@@ -505,6 +509,185 @@ export function applyTraining(state, monthIndex, trainingId, intensityId, opts =
     trainingsUsed: state.trainingsThisMonth || 0,
     log,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Pre-debut auto training (available before the first race, until 2y June)
+// ---------------------------------------------------------------------------
+export const PRE_DEBUT_POLICIES = [
+  {
+    id: 'balance', label: 'バランス重視', short: 'バランス',
+    desc: 'スピード・スタミナ・切れ味・スタート・根性を偏りなく鍛えます。',
+    weights: { speed: 1.0, stamina: 1.0, kick: 1.0, start: 1.0, grit: 1.0 },
+  },
+  {
+    id: 'speed', label: 'スピード・短距離重視', short: 'スピード・短距離',
+    desc: 'スピード・スタート・切れ味を中心に、短距離向けの機動力を伸ばします。',
+    weights: { speed: 1.9, stamina: 0.4, kick: 1.8, start: 1.75, grit: 0.65 },
+  },
+  {
+    id: 'stamina', label: 'スタミナ・中長距離重視', short: 'スタミナ・中長距離',
+    desc: 'スタミナ・根性を中心に、中長距離向けの持久力を伸ばします。',
+    weights: { speed: 0.55, stamina: 1.9, kick: 0.75, start: 0.5, grit: 1.65 },
+  },
+];
+
+export function getPreDebutPolicy(id) {
+  return PRE_DEBUT_POLICIES.find((p) => p.id === id) || PRE_DEBUT_POLICIES[0];
+}
+
+export function preDebutMonthsRemaining(state) {
+  if (!state) return 0;
+  return Math.max(0, debutMonthIndex() - stateMonthIndex(state));
+}
+
+/** True only before the first start, during the 2-year-old January-May window. */
+export function canPreDebutAutoTrain(state) {
+  if (!state || state.finished) return false;
+  if (Array.isArray(state.races) && state.races.length > 0) return false;
+  const p = periodFromIndex(stateMonthIndex(state));
+  return isPreDebutPeriod(p.age, p.month) && stateMonthIndex(state) < debutMonthIndex();
+}
+
+function choosePreDebutTraining(state, policyId) {
+  const policy = getPreDebutPolicy(policyId);
+  let best = null;
+  for (const t of TRAININGS) {
+    if (t.id === 'rest') continue;
+    let score = 0;
+    for (const [key, [lo, hi]] of Object.entries(t.gains || {})) {
+      const avg = (lo + hi) / 2;
+      const cur = state.stats[key] || 40;
+      const priority = 1 + ((100 - cur) / 100) * 1.5;
+      score += avg * (policy.weights[key] ?? 0.5) * priority;
+      if (t.main === key) score *= 1.04;
+    }
+    if (t.id === 'pool' && state.condition >= 55) score *= 0.35;
+    if (!best || score > best.score) best = { trainingId: t.id, score };
+  }
+  return best?.trainingId || 'hill';
+}
+
+function choosePreDebutIntensity(state, trainingId) {
+  const t = getTrainingById(trainingId);
+  if (state.condition < 48) return 'light';
+  if (state.energy < t.energy * 1.2 + 2) return 'light';
+  return 'normal';
+}
+
+/**
+ * Run pre-debut auto training for the chosen policy and number of months.
+ * Uses the normal training/growth/facility rules, rests automatically when
+ * tired, and advances the calendar one month at a time. Never crosses into
+ * debut month June of the 2-year-old season.
+ */
+export function runPreDebutAutoTraining(state, opts = {}) {
+  if (!canPreDebutAutoTrain(state)) return null;
+  const policy = getPreDebutPolicy(opts.policyId);
+  const remaining = preDebutMonthsRemaining(state);
+  const requested = Math.max(1, Math.min(remaining, Math.floor(Number(opts.months) || remaining)));
+  if (requested <= 0) return null;
+  const facilities = opts.facilities || state.facilities || {};
+  const beforeIndex = stateMonthIndex(state);
+  const beforePeriod = periodLabel(beforeIndex);
+  const beforeStats = { ...state.stats };
+  const energyBefore = state.energy;
+  const conditionBefore = state.condition;
+  const gains = {};
+  const addGains = (delta) => {
+    for (const [key, value] of Object.entries(delta || {})) {
+      if (value > 0) gains[key] = (gains[key] || 0) + value;
+    }
+  };
+  let monthsDone = 0;
+  let sessions = 0;
+  let rests = 0;
+  let hardSessions = 0;
+
+  for (let m = 0; m < requested; m++) {
+    if (!canPreDebutAutoTrain(state)) break;
+    const idx = stateMonthIndex(state);
+    let guard = 0;
+    let monthClosed = false;
+    while ((Number(state.trainingsThisMonth) || 0) < 2 && guard < 4) {
+      guard++;
+      const closeWithRest = () => {
+        const restRes = applyTraining(state, idx, 'rest', 'normal', { auto: true, facilities });
+        if (restRes) { addGains(restRes.gains); rests++; }
+        completeMonth(state);
+        monthClosed = true;
+      };
+      if (state.energy < 30 || state.condition < 28) {
+        closeWithRest();
+        break;
+      }
+      let trainingId = choosePreDebutTraining(state, policy.id);
+      let t = getTrainingById(trainingId);
+      let intensityId = choosePreDebutIntensity(state, trainingId);
+      const cost = t.energy * getIntensityById(intensityId).energy;
+      if (state.energy < Math.max(4, cost)) {
+        if (state.energy < 14) {
+          closeWithRest();
+          break;
+        }
+        trainingId = 'pool';
+        t = getTrainingById(trainingId);
+        intensityId = 'light';
+      }
+      const res = applyTraining(state, idx, trainingId, intensityId, { auto: true, facilities });
+      if (!res) {
+        closeWithRest();
+        break;
+      }
+      addGains(res.gains);
+      sessions++;
+      if (res.outcome === 'success') hardSessions++;
+    }
+    // Finish the month with rest (also recovers fatigue after two sessions).
+    if (!monthClosed && stateMonthIndex(state) === idx) {
+      const restRes = applyTraining(state, idx, 'rest', 'normal', { auto: true, facilities });
+      if (restRes) { addGains(restRes.gains); rests++; }
+      completeMonth(state);
+    }
+    monthsDone++;
+  }
+
+  const afterIndex = stateMonthIndex(state);
+  const afterStats = { ...state.stats };
+  const report = {
+    policyId: policy.id,
+    policyLabel: policy.label,
+    policyShort: policy.short,
+    months: monthsDone,
+    requestedMonths: requested,
+    fromPeriod: beforePeriod,
+    toPeriod: periodLabel(afterIndex),
+    fromIndex: beforeIndex,
+    toIndex: afterIndex,
+    gains,
+    beforeStats,
+    afterStats,
+    energyBefore,
+    energyAfter: state.energy,
+    conditionBefore,
+    conditionAfter: state.condition,
+    sessions,
+    rests,
+    hardSessions,
+    autoRetired: // pre-debut should never auto-retire, kept for safety
+      !!state.autoRetired,
+  };
+  if (Array.isArray(state.autoLog)) {
+    state.autoLog.push({
+      preDebutAuto: true,
+      monthIndex: beforeIndex,
+      period: beforePeriod,
+      policyId: policy.id,
+      months: monthsDone,
+      gains: { ...gains },
+    });
+  }
+  return report;
 }
 
 // ---------------------------------------------------------------------------

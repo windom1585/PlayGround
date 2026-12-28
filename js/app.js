@@ -1,11 +1,12 @@
 // 蒼穹のターフ — game application
 import {
   PLAYER_SILKS, DEFAULT_HORSE, STAT_META, ROUTE_INFO, getRouteInfo,
-  TRAININGS, INTENSITIES, GROWTH_TYPES, MAX_MONTH_INDEX, RETIRE_MIN_MONTH_INDEX,
+  TRAININGS, INTENSITIES, GROWTH_TYPES, MIN_MONTH_INDEX, MAX_MONTH_INDEX, RETIRE_MIN_MONTH_INDEX,
+  CAREER_START_AGE,
   getSiresForSurface, getDamsForSurface,
   getRaceById, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
   getRacesForPeriod, raceAgeLabel, periodFromIndex, periodIndexFromAgeMonth, periodLabel,
-  getGrowthType, growthProfileAt,
+  getGrowthType, getGrowthStartMonth, growthProfileAt, isPreDebutPeriod,
 } from './data.js';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
@@ -18,6 +19,8 @@ import {
   createArcLive, buildArcLiveResult,
   stateMonthIndex, syncStatePeriod, completeMonth, canRetire, retireState,
   rollGrowthType, growthFor, getScheduledRaces, raceEntryMonthIndex,
+  PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
+  canPreDebutAutoTrain, runPreDebutAutoTraining,
 } from './career.js';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
@@ -220,6 +223,13 @@ function normalizeState(s) {
   s.arcInvited = !!s.finalInvited;
   if (!s.finalResult && s.arcResult) s.finalResult = s.arcResult;
   if (typeof s.finished !== 'boolean') s.finished = false;
+  if (!s.growthType || !GROWTH_TYPES.some((g) => g.id === s.growthType)) {
+    s.growthType = 'normal';
+  }
+  // Existing saves predate growth-based boarding months. Indexes stay June-based,
+  // so current calendar positions are preserved; derive the display start month.
+  s.startMonth = getGrowthStartMonth(s.growthType);
+  s.startMonthIndex = periodIndexFromAgeMonth(CAREER_START_AGE, s.startMonth);
   const hadMonthIndex = Number.isFinite(Number(s.monthIndex));
   const legacyFinished = s.finished === true && typeof s.retired !== 'boolean' && typeof s.autoRetired !== 'boolean';
   // Migrate legacy fixed-week saves into the month calendar without losing data.
@@ -229,13 +239,10 @@ function normalizeState(s) {
       s.monthIndex = MAX_MONTH_INDEX;
     } else {
       const legacyWeek = Number.isFinite(Number(s.week)) ? Number(s.week) : 1;
-      s.monthIndex = Math.max(0, Math.min(MAX_MONTH_INDEX, Math.floor(legacyWeek) - 1));
+      s.monthIndex = Math.floor(legacyWeek) - 1;
     }
   }
-  s.monthIndex = Math.max(0, Math.min(MAX_MONTH_INDEX, Math.floor(Number(s.monthIndex))));
-  if (!s.growthType || !GROWTH_TYPES.some((g) => g.id === s.growthType)) {
-    s.growthType = 'normal';
-  }
+  s.monthIndex = Math.max(MIN_MONTH_INDEX, Math.min(MAX_MONTH_INDEX, Math.floor(Number(s.monthIndex))));
   s.trainingsThisMonth = Math.max(0, Math.min(2, Math.floor(Number(s.trainingsThisMonth) || 0)));
   if (typeof s.retired !== 'boolean') s.retired = false;
   if (typeof s.autoRetired !== 'boolean') s.autoRetired = false;
@@ -264,6 +271,8 @@ function loadSave() {
     if (!s || s.version !== SAVE_VERSION || !s.horse || !s.stats) return null;
     const needsMigration = !Number.isFinite(Number(s.monthIndex))
       || !s.growthType
+      || Number(s.startMonth) !== getGrowthStartMonth(s.growthType)
+      || !Number.isFinite(Number(s.startMonthIndex))
       || !Number.isFinite(Number(s.trainingsThisMonth))
       || typeof s.retired !== 'boolean'
       || typeof s.autoRetired !== 'boolean'
@@ -464,6 +473,7 @@ const ui = {
   trainingMode: 'auto',
   manualTrainingId: null,
   manualIntensityId: 'normal',
+  preDebutAuto: null,
   helpOpen: false,
   paddockHorseNum: 8,
 };
@@ -492,7 +502,9 @@ function createState(naming) {
   const route = selectedRoute();
   const seed = randomSeed() >>> 0;
   const growthType = rollGrowthType(`${seed}:${b.seed}`);
-  const period = periodFromIndex(0);
+  const startMonth = getGrowthStartMonth(growthType);
+  const startIndex = periodIndexFromAgeMonth(CAREER_START_AGE, startMonth);
+  const period = periodFromIndex(startIndex);
   return {
     version: SAVE_VERSION,
     seed,
@@ -512,10 +524,12 @@ function createState(naming) {
       silkId: naming.silkId,
       coat: foal.coat,
     },
-    monthIndex: 0,
+    monthIndex: startIndex,
+    startMonth,
+    startMonthIndex: startIndex,
     age: period.age,
     month: period.month,
-    week: 1,
+    week: startIndex + 1,
     growthType,
     trainingsThisMonth: 0,
     energy: 85,
@@ -623,13 +637,14 @@ function helpModalHTML() {
     <p class="eyebrow">HOW TO PLAY</p>
     <h3 class="modal-title">遊び方</h3>
     <div class="modal-body">
-      <p>あなたは実在の名馬から愛馬を<b>生産</b>し、<b>2歳6月</b>から<b>7歳12月</b>までの月進行キャリアを歩みます。最初に<b>芝</b>か<b>ダート</b>の路線を選びます。1ターンは1ヶ月。調教は1ヶ月に最大2回まで行え、<b>休養</b>または<b>レース</b>でその月のターンが完了します。</p>
+      <p>あなたは実在の名馬から愛馬を<b>生産</b>し、成長型に応じた入厩時期（早熟は2歳1月、普通は2歳3月、晩成は2歳6月）から<b>7歳12月</b>までの月進行キャリアを歩みます。最初に<b>芝</b>か<b>ダート</b>の路線を選びます。1ターンは1ヶ月。毎月<b>調教（最大2回）</b>・<b>休養</b>・<b>レース出走</b>を自由に選べ、レースを見送って翌月へ進むこともできます。</p>
       <ol>
         <li><b>路線選択：</b>キャリア開始時に<b>芝</b>か<b>ダート</b>を選択。芝なら<strong>凱旋門賞</strong>、ダートなら<strong>ドバイワールドカップ</strong>が最終目標です。</li>
         <li><b>生産：</b>選択した路線に適した実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。ダート路線ではダート適性の実在馬だけが候補に並びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。</li>
         <li><b>成長型：</b>早熟・普通・晩成・早熟持続・晩成持続の5タイプ。持続型は低確率で、成長曲線・調教の伸び・ピークアウトの時期が変わります。カレンダー横の成長グラフで現在の成長状態（成長／ピーク／維持／ピークアウト）を確認できます。</li>
-        <li><b>調教：</b>1ヶ月に最大2回まで調教できます。休養・レースでターン完了。追い切りは成功すれば大きな成長が狙えますが、失敗リスクと疲労も大きい高リスク・高ボーナス。併せ馬はスピード・パワー（スタミナ）・気合を同時に鍛えます。おまかせと手動選択を切り替えられます。</li>
-        <li><b>レース：</b>レースがある月は出走候補から選びます。出走しない場合は休養して翌月へ。通常レースは自動観戦で、<b>凱旋門賞・ドバイワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
+        <li><b>調教：</b>1ヶ月に最大2回まで調教できます。休養・レースでターン完了。追い切りは成功すれば大きな成長が狙えますが、失敗リスクと疲労も大きい高リスク・高ボーナス。併せ馬はスピード・パワー（スタミナ）・気合・切れ味を同時に鍛えます。おまかせと手動選択を切り替えられます。</li>
+        <li><b>デビュー前：</b>2歳6月の新馬戦解禁前はレースに出走できません。未出走のデビュー前期間に限り、<b>デビュー前おまかせ育成</b>で方針（バランス／スピード・短距離／スタミナ・中長距離）と期間を選んで一括育成できます。通常の調教・休養で1ヶ月ずつ進めることもできます。</li>
+        <li><b>レース：</b>2歳6月以降、レースがある月は出走候補から自由に選べます。出走しない場合は見送って翌月へ。通常レースは自動観戦で、<b>凱旋門賞・ドバイワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
         <li><b>海外決戦：</b>凱旋門賞は4〜7歳の10月、ドバイワールドカップは4〜7歳の3月に毎年挑戦できます。SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
         <li><b>古馬G1と引退：</b>4歳以上は春秋の古馬G1が毎年循環します。4歳1月以降はいつでも<b>任意引退</b>できます。7歳12月を終えると自動引退し、キャリアの幕が閉じます。</li>
       </ol>
@@ -733,7 +748,7 @@ function renderTitle() {
             <span class="title-logo-main">蒼穹のターフ</span>
             <span class="title-logo-sub">SKY TURF DERBY</span>
           </h1>
-          <p class="title-lead">実在の名馬から愛馬を生産し、2歳6月から7歳12月まで月ごとに育成。<br>最初に<b>芝</b>か<b>ダート</b>を選び、出るレースは自分で選択。<br>芝なら<em>凱旋門賞</em>、ダートなら<em>ドバイワールドカップ</em>の頂点へ。</p>
+          <p class="title-lead">実在の名馬から愛馬を生産し、成長型に応じた入厩時期から7歳12月まで月ごとに育成。<br>最初に<b>芝</b>か<b>ダート</b>を選び、出るレースは自分で選択。<br>芝なら<em>凱旋門賞</em>、ダートなら<em>ドバイワールドカップ</em>の頂点へ。</p>
           <div class="title-actions">
             ${cont}
             <button type="button" class="btn ${titleSave ? 'btn-ghost' : 'btn-gold'} btn-lg" data-action="new-career">${titleSave ? '新しいキャリアを始める' : 'キャリアを始める'}</button>
@@ -749,7 +764,7 @@ function renderTitle() {
       <div class="title-ladder">
         <div class="ladder-head">
           <h2>月進行の栄光ロード</h2>
-          <span>2歳6月〜7歳12月。芝は凱旋門賞、ダートはドバイワールドカップへ。古馬G1は毎年循環。</span>
+          <span>2歳6月の新馬戦解禁〜7歳12月。芝は凱旋門賞、ダートはドバイワールドカップへ。古馬G1は毎年循環。</span>
         </div>
         <div class="ladder-grid">${ladder}</div>
       </div>
@@ -1019,7 +1034,7 @@ function previewHorseHTML() {
     <div class="preview-lineage"><span>父</span><b>${esc(sire.name)}</b><i>×</i><span>母</span><b>${esc(dam.name)}</b></div>
     <p class="preview-desc" id="preview-desc">${esc(STYLE_DESC[foal.style])}</p>
     <div class="preview-stats" id="preview-stats">${foalStatsHTML(foal.stats)}</div>
-    <p class="preview-note">キャリアは2歳6月からスタート。1ヶ月に最大2回調教でき、休養・レースで月が進みます。出るレースは自分で選びましょう。<br>目標：${esc(route.goalText)}<br>騎手は藤原 翔が手綱を取ります。</p>`;
+    <p class="preview-note">キャリアは成長型に応じた入厩時期（2歳1月・3月・6月）からスタート。1ヶ月に最大2回調教でき、休養・レースで月が進みます。出るレースは自分で選びましょう。<br>目標：${esc(route.goalText)}<br>騎手は藤原 翔が手綱を取ります。</p>`;
 }
 
 function renderNaming() {
@@ -1047,7 +1062,7 @@ function renderNaming() {
       <div class="section-head">
         <p class="eyebrow">NEW CAREER ／ REGISTER ・ ${esc(route.en)} ROUTE</p>
         <h2>愛馬を登録する</h2>
-        <p>馬名と勝負服を決めて、2歳6月から始まる月進行キャリアをスタートしましょう。能力・脚質・毛色は生産した時点で決まっています。目標は<b>${esc(route.qualifierName)}</b>制覇、そして<b>${esc(route.finalName)}</b>です。</p>
+        <p>馬名と勝負服を決めて、成長型に応じた入厩時期から始まる月進行キャリアをスタートしましょう。能力・脚質・毛色は生産した時点で決まっています。目標は<b>${esc(route.qualifierName)}</b>制覇、そして<b>${esc(route.finalName)}</b>です。</p>
       </div>
       <div class="naming-grid">
         <div class="panel">
@@ -1094,14 +1109,18 @@ function calendarRailHTML() {
   const route = stateRoute();
   const currentIdx = stateMonthIndex(state);
   const currentPeriod = periodFromIndex(currentIdx);
+  const startMonth = [1, 3, 6].includes(Number(state?.startMonth))
+    ? Number(state.startMonth)
+    : getGrowthStartMonth(state?.growthType);
+  const startIdx = periodIndexFromAgeMonth(CAREER_START_AGE, startMonth);
   const rows = [2, 3, 4, 5, 6, 7].map((age) => {
     const cells = [];
     for (let month = 1; month <= 12; month++) {
-      if (age === 2 && month < 6) {
-        cells.push('<div class="week-cell cal-cell is-disabled" aria-hidden="true"><span class="week-num">—</span><span class="week-tag"></span></div>');
+      const idx = periodIndexFromAgeMonth(age, month);
+      if (idx < startIdx) {
+        cells.push(`<div class="week-cell cal-cell is-disabled" aria-hidden="true" title="${age}歳${month}月：入厩前"><span class="week-num">${month}</span><span class="week-tag">—</span></div>`);
         continue;
       }
-      const idx = periodIndexFromAgeMonth(age, month);
       const races = getRacesForPeriod(route.id, age, month);
       const race = races.find((r) => !r.optional) || races[0];
       const res = monthResult(idx);
@@ -1123,36 +1142,41 @@ function calendarRailHTML() {
       }
       const title = race
         ? `${age}歳${month}月：${race.name}（${race.grade}）${res ? ` → ${res.pos}着` : finalLocked ? '／招待制' : ''}`
-        : `${age}歳${month}月：調教・休養`;
+        : isPreDebutPeriod(age, month)
+          ? `${age}歳${month}月：デビュー前（調教・休養）`
+          : `${age}歳${month}月：調教・休養`;
       cells.push(`<div class="${classes.join(' ')}" title="${esc(title)}"><span class="week-num">${month}</span><span class="week-tag">${esc(tag)}</span></div>`);
     }
     const isCurrentAge = currentPeriod.age === age;
     return `<div class="calendar-year${isCurrentAge ? ' is-current-age' : ''}">
-      <div class="calendar-age-label"><b>${age}歳</b><span>${age === 2 ? '6月〜' : '1月〜12月'}</span></div>
+      <div class="calendar-age-label"><b>${age}歳</b><span>${age === 2 ? `${startMonth}月〜` : '1月〜12月'}</span></div>
       <div class="calendar-months">${cells.join('')}</div>
     </div>`;
   }).join('');
-  return `<div class="week-rail-wrap calendar-wrap" aria-label="2歳6月から7歳12月までの月進行カレンダー"><div class="calendar-grid">${rows}</div></div>`;
+  return `<div class="week-rail-wrap calendar-wrap" aria-label="2歳${startMonth}月から7歳12月までの月進行カレンダー"><div class="calendar-grid">${rows}</div></div>`;
 }
 
 function growthCurveSVG() {
   const typeId = state?.growthType || 'normal';
   const def = getGrowthType(typeId);
   const currentIdx = stateMonthIndex(state);
+  const graphStart = periodIndexFromAgeMonth(CAREER_START_AGE, 1);
+  const graphSpan = Math.max(1, MAX_MONTH_INDEX - graphStart);
+  const xFor = (idx) => 26 + ((idx - graphStart) / graphSpan) * 314;
   const pts = [];
-  for (let i = 0; i <= MAX_MONTH_INDEX; i++) {
+  for (let i = graphStart; i <= MAX_MONTH_INDEX; i++) {
     const prof = growthProfileAt(typeId, i);
-    const x = 26 + (i / MAX_MONTH_INDEX) * 314;
+    const x = xFor(i);
     const norm = Math.max(0, Math.min(1, (prof.rate - 0.38) / (1.34 - 0.38)));
     const y = 76 - norm * 60;
     pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
   }
   const markerProf = growthProfileAt(typeId, currentIdx);
-  const markerX = 26 + (currentIdx / MAX_MONTH_INDEX) * 314;
+  const markerX = xFor(currentIdx);
   const markerY = 76 - Math.max(0, Math.min(1, (markerProf.rate - 0.38) / (1.34 - 0.38))) * 60;
   const ageTicks = [2, 3, 4, 5, 6, 7].map((age) => {
-    const idx = age === 2 ? 0 : periodIndexFromAgeMonth(age, 1);
-    const x = 26 + (idx / MAX_MONTH_INDEX) * 314;
+    const idx = periodIndexFromAgeMonth(age, 1);
+    const x = xFor(idx);
     return `<line x1="${x.toFixed(1)}" y1="78" x2="${x.toFixed(1)}" y2="82" stroke="rgba(16,38,31,.25)" stroke-width="1"/>
       <text x="${x.toFixed(1)}" y="93" text-anchor="middle" font-size="8.5" fill="#7b8a84">${age}歳</text>`;
   }).join('');
@@ -1177,6 +1201,7 @@ function growthCurveSVG() {
 function growthPanelHTML() {
   const def = getGrowthType(state.growthType || 'normal');
   const prof = growthFor(state);
+  const startMonth = getGrowthStartMonth(def.id);
   return `
   <section class="panel growth-panel" aria-label="成長型と成長曲線">
     <div class="growth-head">
@@ -1191,7 +1216,7 @@ function growthPanelHTML() {
     </div>
     ${growthCurveSVG()}
     <p class="growth-desc">${esc(def.desc)}</p>
-    <p class="growth-note">現在の調教補正 <b>×${prof.rate.toFixed(2)}</b>。年齢と成長状態が調教の伸びに反映されます。</p>
+    <p class="growth-note">入厩時期 <b>2歳${startMonth}月</b> ／ 現在の調教補正 <b>×${prof.rate.toFixed(2)}</b>。年齢と成長状態が調教の伸びに反映されます。</p>
   </section>`;
 }
 
@@ -1488,6 +1513,176 @@ function raceSelectPanelHTML() {
   </section>`;
 }
 
+function raceLockedPanelHTML(period) {
+  const preDebut = isPreDebutPeriod(period.age, period.month);
+  const label = preDebut ? '2歳6月より新馬戦解禁' : '今月のレースはありません';
+  const note = preDebut
+    ? 'デビュー前の期間です。調教・休養で基礎体力とステータスを仕上げ、2歳6月の新馬戦解禁を待ちましょう。'
+    : '今月は出走できるレースがありません。調教・休養で翌月へ進めます。';
+  return `
+  <section class="panel race-select-panel race-locked-panel" aria-label="出走レース">
+    <div class="panel-head">
+      <div>
+        <p class="eyebrow">RACE MONTH ／ ${esc(stateRoute().en)} ROUTE</p>
+        <h2>今月のレース <span>${esc(periodLabel(period.index))}</span></h2>
+      </div>
+    </div>
+    <div class="race-skip-row">
+      <button type="button" class="btn btn-outline race-locked-btn" disabled>${ICON.lock}<span>${esc(label)}</span></button>
+      <span class="race-skip-note">${esc(note)}</span>
+    </div>
+  </section>`;
+}
+
+function preDebutPeriodOptions() {
+  const remaining = preDebutMonthsRemaining(state);
+  if (remaining <= 0) return [];
+  const monthsList = [];
+  const add = (months, label) => {
+    if (months < 1 || months > remaining || monthsList.some((o) => o.months === months)) return;
+    monthsList.push({ months, label });
+  };
+  add(remaining, `2歳6月の新馬戦解禁まで（${remaining}ヶ月）`);
+  add(1, '1ヶ月');
+  add(3, '3ヶ月');
+  return monthsList;
+}
+
+function ensurePreDebutDraft() {
+  if (!ui.preDebutAuto) ui.preDebutAuto = {};
+  const draft = ui.preDebutAuto;
+  if (!PRE_DEBUT_POLICIES.some((p) => p.id === draft.policyId)) draft.policyId = PRE_DEBUT_POLICIES[0].id;
+  const options = preDebutPeriodOptions();
+  const allowed = options.map((o) => o.months);
+  if (!allowed.includes(Number(draft.months))) draft.months = allowed[0] || 0;
+  return draft;
+}
+
+function preDebutPanelHTML() {
+  const remaining = preDebutMonthsRemaining(state);
+  return `
+  <section class="panel pre-debut-panel" aria-label="デビュー前おまかせ育成">
+    <div class="pd-copy">
+      <p class="eyebrow">PRE-DEBUT AUTO TRAINING</p>
+      <h2>デビュー前おまかせ育成 <span>${esc(periodLabel(stateMonthIndex(state)))}</span></h2>
+      <p class="panel-note">まだレースに出走していません。方針と期間を選んで、2歳6月の新馬戦解禁までをまとめて育成できます（残り${remaining}ヶ月）。</p>
+    </div>
+    <button type="button" class="btn btn-gold" data-action="open-pre-debut-auto">デビュー前おまかせ育成 ${ICON.arrow}</button>
+  </section>`;
+}
+
+function preDebutAutoModalHTML() {
+  const draft = ensurePreDebutDraft();
+  const idx = stateMonthIndex(state);
+  const period = periodFromIndex(idx);
+  const options = preDebutPeriodOptions();
+  const selectedPolicy = getPreDebutPolicy(draft.policyId);
+  const selectedMonths = options.find((o) => o.months === Number(draft.months)) || options[0];
+  const endIdx = selectedMonths ? Math.min(MAX_MONTH_INDEX, idx + selectedMonths.months) : idx;
+  const statsHTML = STAT_META.map((m) => {
+    const val = Math.round(Number(state.stats[m.key]) || 0);
+    return `<div class="pd-stat-row">
+      <span class="pd-stat-label">${esc(m.label)}</span>
+      <span class="pd-stat-bar"><i style="width:${clamp(val, 0, 100)}%"></i></span>
+      <b class="pd-stat-val">${val}</b>
+    </div>`;
+  }).join('');
+  const policyHTML = PRE_DEBUT_POLICIES.map((p) => {
+    const selected = p.id === selectedPolicy.id;
+    return `<button type="button" class="pd-policy-card${selected ? ' is-selected' : ''}" data-action="pre-debut-policy" data-policy="${esc(p.id)}" aria-pressed="${selected ? 'true' : 'false'}">
+      <strong>${esc(p.label)}</strong>
+      <span>${esc(p.desc)}</span>
+    </button>`;
+  }).join('');
+  const periodHTML = options.map((o) => {
+    const selected = selectedMonths && o.months === selectedMonths.months;
+    return `<button type="button" class="pd-period-btn${selected ? ' is-selected' : ''}" data-action="pre-debut-period" data-months="${o.months}" aria-pressed="${selected ? 'true' : 'false'}">${esc(o.label)}</button>`;
+  }).join('');
+  return `
+    <p class="eyebrow">PRE-DEBUT AUTO TRAINING</p>
+    <h3 class="modal-title">デビュー前おまかせ育成</h3>
+    <div class="modal-body pre-debut-modal">
+      <p class="pd-lead">現在 <b>${esc(periodLabel(idx))}</b>。デビュー前の期間だけ、育成方針と期間を選んで一括進行できます。体力が低下した場合は自動で休養し、成長型補正と育成場ボーナスも反映されます。</p>
+      <section class="pd-block" aria-label="現在のステータス">
+        <span class="pd-block-title">現在のステータス</span>
+        <div class="pd-stat-grid">${statsHTML}</div>
+      </section>
+      <section class="pd-block" aria-label="育成方針">
+        <span class="pd-block-title">育成方針</span>
+        <div class="pd-policy-grid">${policyHTML}</div>
+      </section>
+      <section class="pd-block" aria-label="期間">
+        <span class="pd-block-title">期間</span>
+        <div class="pd-period-row">${periodHTML}</div>
+        <p class="pd-hint">完了予定：${esc(periodLabel(endIdx))}（${selectedMonths ? selectedMonths.months : 0}ヶ月） ／ おまかせ育成を使わず、1ヶ月ずつ調教・休養で進めることもできます。</p>
+      </section>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-action="close-modal">キャンセル</button>
+      <button type="button" class="btn btn-gold" data-action="run-pre-debut-auto" ${options.length ? '' : 'disabled'}>おまかせ育成を開始 ${ICON.arrow}</button>
+    </div>`;
+}
+
+function preDebutReportModalHTML(report) {
+  if (!report) return '';
+  const rows = STAT_META.map((m) => {
+    const before = Number(report.beforeStats?.[m.key]);
+    const after = Number(report.afterStats?.[m.key]);
+    const gain = Number.isFinite(before) && Number.isFinite(after) ? after - before : (report.gains?.[m.key] || 0);
+    return `<div class="pd-report-row">
+      <span class="pd-stat-label">${esc(m.label)}</span>
+      <span class="pd-report-change"><b>${before}</b><i>→</i><b>${after}</b></span>
+      <span class="pd-report-gain${gain > 0 ? ' is-up' : ''}">${gain > 0 ? `+${gain}` : '±0'}</span>
+    </div>`;
+  }).join('');
+  const totalGain = STAT_META.reduce((sum, m) => {
+    const before = Number(report.beforeStats?.[m.key]);
+    const after = Number(report.afterStats?.[m.key]);
+    return sum + (Number.isFinite(before) && Number.isFinite(after) ? after - before : 0);
+  }, 0);
+  return `
+    <p class="eyebrow">PRE-DEBUT REPORT</p>
+    <h3 class="modal-title">おまかせ育成レポート</h3>
+    <div class="modal-body pre-debut-report">
+      <p class="pd-lead">育成方針：<b>${esc(report.policyLabel)}</b><br>経過月数：<b>${report.months}ヶ月</b>（${esc(report.fromPeriod)} → ${esc(report.toPeriod)}）</p>
+      <div class="pd-report-head"><span>ステータス</span><span>育成前 → 育成後</span><span>上昇</span></div>
+      <div class="pd-report-grid">${rows}</div>
+      <p class="pd-report-meta">調教 <b>${report.sessions}回</b> ／ 休養 <b>${report.rests}回</b> ／ 合計上昇 <b>+${Math.max(0, totalGain)}</b><br>体力 ${fmtNum(report.energyBefore)} → <b>${fmtNum(report.energyAfter)}</b> ／ 気合 ${fmtNum(report.conditionBefore)} → <b>${fmtNum(report.conditionAfter)}</b></p>
+      <p class="pd-hint">${state.finished ? '育成を終えました。' : `${esc(periodLabel(stateMonthIndex(state)))}から通常の調教・休養・レース選択に戻れます。`}</p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-gold" data-action="close-modal">閉じる ${ICON.arrow}</button>
+    </div>`;
+}
+
+function handlePreDebutAutoRun() {
+  if (!canPreDebutAutoTrain(state)) {
+    closeModal();
+    render();
+    return;
+  }
+  const draft = ensurePreDebutDraft();
+  const report = runPreDebutAutoTraining(state, {
+    policyId: draft.policyId,
+    months: draft.months,
+    facilities: ensurePersistent().facilities,
+  });
+  if (!report) {
+    toast('おまかせ育成を実行できませんでした');
+    return;
+  }
+  ui.lastTraining = null;
+  ui.manualTrainingId = null;
+  ui.manualIntensityId = 'normal';
+  ui.selectedRaceId = null;
+  ui.preDebutAuto = null;
+  saveState();
+  sound.training();
+  render();
+  openModal(preDebutReportModalHTML(report));
+  toast(`おまかせ育成完了（${report.months}ヶ月）`);
+}
+
 function finalBannerHTML(route) {
   const race = getRaceById(route.finalId);
   const isDirt = route.id === 'ダート';
@@ -1519,6 +1714,7 @@ function renderStable() {
   if (state.finished) { ui.screen = 'ending'; return renderEnding(); }
   const route = stateRoute();
   const idx = stateMonthIndex(state);
+  const period = periodFromIndex(idx);
   const races = getAvailableRaces(state, idx);
   const isRaceMonth = races.length > 0;
   const isLastMonth = idx >= MAX_MONTH_INDEX;
@@ -1526,17 +1722,15 @@ function renderStable() {
   const finalNextMonth = nextIdx <= MAX_MONTH_INDEX
     && isFinalInvited()
     && getScheduledRaces(state, nextIdx).some((r) => r.id === route.finalId);
-  let main;
-  if (isRaceMonth) main = raceSelectPanelHTML();
-  else main = autoTrainingPanelHTML(isLastMonth);
+  const autoPreDebut = canPreDebutAutoTrain(state) ? preDebutPanelHTML() : '';
+  const racePanel = isRaceMonth ? raceSelectPanelHTML() : raceLockedPanelHTML(period);
+  const main = `${autoPreDebut}${autoTrainingPanelHTML(isLastMonth)}${racePanel}`;
   let preview = null;
-  if (!isRaceMonth) {
-    const used = Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0));
-    if (ui.trainingMode === 'manual' && used < 2) {
-      preview = { trainingId: ui.manualTrainingId, intensityId: ui.manualIntensityId };
-    } else {
-      preview = computeAutoTraining(state, idx);
-    }
+  const used = Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0));
+  if (ui.trainingMode === 'manual' && used < 2) {
+    preview = { trainingId: ui.manualTrainingId, intensityId: ui.manualIntensityId };
+  } else {
+    preview = computeAutoTraining(state, idx);
   }
   return `
   <div class="screen screen--paper">
@@ -3275,7 +3469,6 @@ function render() {
 function handleAutoTraining() {
   if (!state || state.finished) return;
   const idx = stateMonthIndex(state);
-  if (getAvailableRaces(state, idx).length) return;
   const used = Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0));
   let plan;
   if (used >= 2) {
@@ -3620,6 +3813,33 @@ function handleAction(action, el, e) {
       render();
       break;
     }
+    case 'open-pre-debut-auto':
+      if (!state || !canPreDebutAutoTrain(state)) break;
+      ensurePreDebutDraft();
+      sound.select();
+      openModal(preDebutAutoModalHTML());
+      break;
+    case 'pre-debut-policy': {
+      if (!state || !canPreDebutAutoTrain(state)) break;
+      const policyId = el.dataset.policy;
+      if (!PRE_DEBUT_POLICIES.some((p) => p.id === policyId)) break;
+      ensurePreDebutDraft().policyId = policyId;
+      sound.select();
+      openModal(preDebutAutoModalHTML());
+      break;
+    }
+    case 'pre-debut-period': {
+      if (!state || !canPreDebutAutoTrain(state)) break;
+      const months = Number(el.dataset.months);
+      if (!preDebutPeriodOptions().some((o) => o.months === months)) break;
+      ensurePreDebutDraft().months = months;
+      sound.select();
+      openModal(preDebutAutoModalHTML());
+      break;
+    }
+    case 'run-pre-debut-auto':
+      handlePreDebutAutoRun();
+      break;
     case 'auto-training':
       handleAutoTraining();
       break;
