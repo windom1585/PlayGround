@@ -11,6 +11,7 @@ import {
   DISTANCE_APTITUDE_ORDER, APTITUDE_GRADES, getDistanceCategory, getDistanceCategoryById,
   generateDistanceAptitude, createRevealedAptitudeMap, isRaceEligibleForSex, statGrowthBrake,
   isNewHorseRace, isMaidenRace, isGradedRace,
+  PRIZE_PLACE_SHARES, getRacePrize,
 } from './data.js';
 import { clamp, mulberry32, hashString, progressAt } from './engine.js';
 
@@ -367,7 +368,7 @@ export function nextFinalInvitation(state) {
 }
 
 export function entryFeeShare(pos) {
-  return [0.55, 0.22, 0.12, 0.06, 0.03, 0.015, 0.005, 0][pos - 1] || 0;
+  return PRIZE_PLACE_SHARES[pos - 1] || 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -936,7 +937,7 @@ export function runPreDebutAutoTraining(state, opts = {}) {
 export function grantRaceRewards(state, race, pos) {
   const eb = state.energy;
   const cb = state.condition;
-  const prize = Math.round(race.purse * entryFeeShare(pos));
+  const prize = getRacePrize(race, pos);
   // Kept empty for schema compatibility; stat gains live in raceGrowth.gains.
   const gains = {};
 
