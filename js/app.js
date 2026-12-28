@@ -3348,6 +3348,130 @@ function aptitudeRevealHTML(reveal) {
             </div>`;
 }
 
+// Race-day jockey comment card. Deterministically picks one natural line from
+// several patterns based on grade, result, distance aptitude and horse state.
+const JOCKEY_RACE_COMMENTS = {
+  g1Win: [
+    '大舞台を制するなんて、本当に誇らしいです！この馬ならクラシックや世界の舞台でも戦えるはずです。',
+    'G1の歓喜は格別ですね。次はクラシック、そして世界の大舞台へ挑ませたいです。',
+    '最高の舞台でこの走り、感無量です。この馬の未来が本当に楽しみです。',
+  ],
+  lowAptWin: [
+    '距離は少し厳しかったですが、地力で押し切ってくれました。',
+    '正直この距離は不安でしたが、能力の高さでねじ伏せてくれました。',
+    '距離適性だけを見れば厳しかったのですが、力でカバーしてくれました。',
+  ],
+  excellentWin: [
+    'この距離は本当に合っていますね。抜群の手応えでした。',
+    '距離が合っている証拠ですね。道中から抜群の手応えでした。',
+    'この距離は本当に合っていますね。直線の伸びが違いました。',
+  ],
+  goodWin: [
+    'しっかり結果を出してくれました。次走もこの勢いでいきましょう。',
+    'いい勝ち方でした。この調子なら次も楽しみです。',
+    '勝利を掴んでくれました。さらに良くなる余地を感じます。',
+  ],
+  lowAptLossLong: [
+    '少し距離が長かったかもしれません。次はもう少し短い距離も試してみたいです。',
+    '今日は距離が長かったですね。もう少し短いところの方が合いそうです。',
+  ],
+  lowAptLossShort: [
+    '少し距離が短かったかもしれません。次はもう少し長い距離も試してみたいです。',
+    '今日は距離が短かったですね。ゆったり運べる距離の方が合いそうです。',
+  ],
+  lowAptLoss: [
+    '距離が合わなかったかもしれません。次は別の距離も試してみましょう。',
+    '今日は距離がかみ合いませんでした。条件を変えて挑戦したいですね。',
+  ],
+  lossTired: [
+    '疲れが残っているので、まずはしっかり休ませてあげましょう。次はもっとやれるはずです。',
+    '今日は状態面が整い切っていませんでした。休ませてあげればまだ成長の余地があります。',
+  ],
+  lossNarrow: [
+    'あと一歩の内容でした。次はもっとやれるはずです。',
+    '勝ちに近い走りはできています。まだ成長の余地がありますよ。',
+  ],
+  lossFine: [
+    '次はもっとやれるはずです。立て直して頑張りましょう。',
+    'まだ成長の余地があります。次走に期待しましょう。',
+    '今日は結果につながりませんでしたが、能力は感じます。次はもっとやれるはずです。',
+  ],
+};
+
+function jockeyRaceComment(res) {
+  const safe = res || {};
+  const race = safe.race || getRaceById(safe.raceId) || {};
+  const pos = Math.max(1, Number(safe.pos) || 8);
+  const isWin = pos === 1;
+  const distance = Number(safe.distance ?? race.distance) || 1600;
+  const category = getDistanceCategory(distance);
+  const aptMap = state?.distanceAptitude && typeof state.distanceAptitude === 'object' ? state.distanceAptitude : {};
+  const grade = aptMap[category.id] || '?';
+  const lowAptitude = grade === '×' || grade === '△';
+  const gradeKey = String(safe.gradeKey || race.gradeKey || '').toLowerCase();
+  const raceText = [race.name, race.nameEn, safe.raceName, safe.nameEn].filter(Boolean).join(' ');
+  const isG1 = ['g1', 'arc', 'dubai'].includes(gradeKey)
+    || race.id === 'arc' || race.id === 'dubai'
+    || /^(GI|G1)$/i.test(String(race.grade || '').trim())
+    || /凱旋門賞|ドバイワールドカップ|PRIX DE L'ARC|DUBAI WORLD CUP/i.test(raceText);
+  const rows = Array.isArray(safe.rows) ? safe.rows : [];
+  const playerRow = rows.find((row) => row && row.isPlayer) || {};
+  const jockeyName = String(playerRow.jockey || JOCKEY).trim().replace(/\s*騎手$/, '');
+  const rewards = safe.rewards && typeof safe.rewards === 'object' ? safe.rewards : {};
+  const energyAfter = Number.isFinite(Number(rewards.energyAfter)) ? Number(rewards.energyAfter) : Number(state?.energy ?? 100);
+  const conditionAfter = Number.isFinite(Number(rewards.conditionAfter)) ? Number(rewards.conditionAfter) : Number(state?.condition ?? 100);
+  const margin = Number(playerRow.margin);
+  const narrow = pos === 2 || !!safe.photoFinish || (pos === 3 && Number.isFinite(margin) && margin > 0 && margin < 0.4);
+
+  let kind = 'goodWin';
+  let tag = '勝利';
+  if (isWin) {
+    if (isG1) {
+      kind = 'g1Win';
+      tag = 'G1制覇 ／ 大舞台の歓喜';
+    } else if (lowAptitude) {
+      kind = 'lowAptWin';
+      tag = `距離適性 ${grade} ／ 地力で押し切り`;
+    } else if (grade === '◎') {
+      kind = 'excellentWin';
+      tag = '距離適性 ◎ ／ ベストの舞台';
+    } else if (grade === '○') {
+      tag = '距離適性 ○ ／ 好走';
+    }
+  } else if (lowAptitude) {
+    const best = DISTANCE_APTITUDES.find((d) => aptMap[d.id] === '◎')
+      || DISTANCE_APTITUDES.find((d) => aptMap[d.id] === '○');
+    const raceIndex = DISTANCE_APTITUDES.findIndex((d) => d.id === category.id);
+    const bestIndex = best ? DISTANCE_APTITUDES.findIndex((d) => d.id === best.id) : -1;
+    if (bestIndex >= 0 && raceIndex !== bestIndex) {
+      if (raceIndex > bestIndex) {
+        kind = 'lowAptLossLong';
+        tag = `距離適性 ${grade} ／ 距離が長め`;
+      } else {
+        kind = 'lowAptLossShort';
+        tag = `距離適性 ${grade} ／ 距離が短め`;
+      }
+    } else {
+      kind = 'lowAptLoss';
+      tag = `距離適性 ${grade} ／ 次走へのヒント`;
+    }
+  } else if (energyAfter <= 35 || conditionAfter <= 35) {
+    kind = 'lossTired';
+    tag = '状態面 ／ 次走へのヒント';
+  } else if (narrow) {
+    kind = 'lossNarrow';
+    tag = 'あと一歩 ／ 次走へのヒント';
+  } else {
+    kind = 'lossFine';
+    tag = '次走へのヒント';
+  }
+
+  const list = JOCKEY_RACE_COMMENTS[kind] || JOCKEY_RACE_COMMENTS.lossFine;
+  const seed = `${safe.raceId || race.id || ''}:${safe.period || safe.monthIndex || ''}:${pos}:${state?.seed || 0}:${kind}`;
+  const text = list[hashString(seed) % list.length];
+  return { tag, text, kind, jockeyName };
+}
+
 function renderResult() {
   const res = ui.result;
   if (!res) { ui.screen = 'stable'; return renderStable(); }
@@ -3409,30 +3533,36 @@ function renderResult() {
   const prizeMan = Number.isFinite(res.prizeMan) ? res.prizeMan : prizeFundsFor(race, pos);
   const fundsAfter = Number.isFinite(res.fundsAfter) ? res.fundsAfter : persistentData.funds;
   const prizeClass = GRADE_LABEL[race.gradeKey] || race.grade || '';
-  const gainChips = Object.entries(rewards.gains || {}).map(([k, v]) => {
-    const meta = STAT_META.find((m) => m.key === k) || { short: k.slice(0, 1) };
-    return `<span class="gain-chip is-gold"><i>${esc(meta.short)}</i>+${v}</span>`;
-  }).join('');
-  const totalXp = Object.values(rewards.gains || {}).reduce((a, b) => a + b, 0);
-  const raceGrowthChips = raceGrowth ? Object.entries(raceGrowth.gains || {})
+  // Unified growth display: new results record every stat gain in raceGrowth.
+  // Pre-raceGrowth saves only had rewards.gains, so show those once instead.
+  const legacyGains = rewards.gains || {};
+  const raceGrowthGains = raceGrowth?.gains || {};
+  const hasRaceGrowthGains = Object.values(raceGrowthGains).some((v) => Number(v) > 0);
+  const hasLegacyGains = Object.values(legacyGains).some((v) => Number(v) > 0);
+  const displayGrowth = raceGrowth
+    ? { ...raceGrowth, gains: hasRaceGrowthGains || !hasLegacyGains ? raceGrowthGains : legacyGains }
+    : {
+      gains: legacyGains, strongBonus: false, victoryBonus: false, conditionBonus: 0,
+      growthRate: 1, growthStatus: '', message: '',
+    };
+  const totalXp = Object.values(displayGrowth.gains || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+  const raceGrowthChips = Object.entries(displayGrowth.gains || {})
     .filter(([, v]) => Number(v) > 0)
     .map(([k, v]) => {
       const meta = STAT_META.find((m) => m.key === k) || { short: k.slice(0, 1) };
       return `<span class="gain-chip is-gold"><i>${esc(meta.short)}</i>+${v}</span>`;
-    }).join('') : '';
-  const raceGrowthBadges = raceGrowth
-    ? `${raceGrowth.victoryBonus ? '<span class="rg-badge is-win">勝利ボーナス</span>' : ''}${raceGrowth.strongBonus ? '<span class="rg-badge is-strong">強敵ボーナス</span>' : ''}`
-    : '';
-  const raceGrowthHTML = raceGrowth ? `
-            <div class="race-growth${raceGrowth.strongBonus ? ' is-strong' : ''}" aria-label="レース後の実戦成長">
+    }).join('');
+  const raceGrowthBadges = `${displayGrowth.victoryBonus ? '<span class="rg-badge is-win">勝利ボーナス</span>' : ''}${displayGrowth.strongBonus ? '<span class="rg-badge is-strong">強敵ボーナス</span>' : ''}`;
+  const raceGrowthHTML = `
+            <div class="race-growth${displayGrowth.strongBonus ? ' is-strong' : ''}" aria-label="レース後の実戦成長">
               <div class="rg-head"><span class="rg-label">実戦成長</span>${raceGrowthBadges}</div>
-              ${raceGrowth.message ? `<p class="rg-message${raceGrowth.strongBonus ? ' is-strong' : ''}">${esc(raceGrowth.message)}</p>` : ''}
+              ${displayGrowth.message ? `<p class="rg-message${displayGrowth.strongBonus ? ' is-strong' : ''}">${esc(displayGrowth.message)}</p>` : ''}
               <div class="gain-chips rg-chips">
                 ${raceGrowthChips || '<span class="gain-chip is-max"><i>経</i>実戦成長なし</span>'}
-                ${raceGrowth.conditionBonus > 0 ? `<span class="gain-chip is-rest"><i>気</i>+${raceGrowth.conditionBonus}</span>` : ''}
+                ${displayGrowth.conditionBonus > 0 ? `<span class="gain-chip is-rest"><i>気</i>+${displayGrowth.conditionBonus}</span>` : ''}
               </div>
-              <small class="rg-note">成長曲線 ×${raceGrowth.growthRate.toFixed(2)}${raceGrowth.growthStatus ? `（${raceGrowth.growthStatus}）` : ''} ／ 走った距離と勝敗に応じて成長</small>
-            </div>` : '';
+              <small class="rg-note">成長曲線 ×${displayGrowth.growthRate.toFixed(2)}${displayGrowth.growthStatus ? `（${displayGrowth.growthStatus}）` : ''} ／ 走った距離と勝敗に応じて成長</small>
+            </div>`;
   const aptitudeReveal = rawRewards.aptitudeReveal && typeof rawRewards.aptitudeReveal === 'object'
     ? rawRewards.aptitudeReveal
     : null;
@@ -3461,7 +3591,8 @@ function renderResult() {
     actions = `<button type="button" class="btn btn-gold btn-lg" data-action="go-stable">次月へ進む ${ICON.arrow}</button>`;
   }
 
-  const jockeyComment = isWin ? null : jockeyLossComment(res);
+  const jockeyComment = jockeyRaceComment(res);
+  const lossAnalysis = isWin ? null : jockeyLossComment(res);
   const live = res.final || res.arc;
   const arcExtra = live ? `
     <div class="pc-stat-grid" style="margin-top:8px">
@@ -3518,21 +3649,21 @@ function renderResult() {
               </div>
             </div>
             <div class="pc-stat-grid">
-              <div class="pc-stat"><span>獲得経験</span><b>+${totalXp}</b></div>
+              <div class="pc-stat"><span>成長合計</span><b>+${totalXp}</b></div>
               <div class="pc-stat"><span>体力</span><b>${Math.round(rewards.energyAfter)}</b></div>
               <div class="pc-stat"><span>気合</span><b>${Math.round(rewards.conditionAfter)}</b></div>
               <div class="pc-stat"><span>通算賞金</span><b>${esc(formatMoney(state.money))}</b></div>
             </div>
             ${arcExtra}
-            <div class="gain-chips">${gainChips || '<span class="gain-chip is-max"><i>経</i>経験なし</span>'}</div>
             ${raceGrowthHTML}
             ${aptitudeRevealBlock}
           </section>
           ${jockeyComment ? `
-          <section class="jockey-comment" aria-label="騎手からの敗戦コメント">
-            <div class="jc-head"><span class="jc-label">騎手からの敗戦コメント</span><span class="jc-name">${esc(JOCKEY)}</span></div>
-            <p class="jc-tag">敗因メモ：${esc(jockeyComment.tag)}</p>
+          <section class="jockey-comment${isWin ? ' is-win' : ' is-loss'}" aria-label="騎手コメント">
+            <div class="jc-head"><span class="jc-label">騎手コメント</span><span class="jc-name">${esc(jockeyComment.jockeyName)} 騎手</span></div>
+            <p class="jc-tag">${esc(jockeyComment.tag)}</p>
             <p class="jc-text">「${esc(jockeyComment.text)}」</p>
+            ${lossAnalysis ? `<details class="jc-analysis"><summary>詳しい敗因分析</summary><p class="jc-analysis-tag">敗因メモ：${esc(lossAnalysis.tag)}</p><p class="jc-analysis-text">${esc(lossAnalysis.text)}</p></details>` : ''}
           </section>` : ''}
           ${inviteCallout}
           <div class="next-actions">${actions}</div>
