@@ -10,6 +10,7 @@ import {
   DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, getDistanceCategory,
   isFillyOnlyRace, isGradedRace, isNewHorseRace,
   startingStatsForGrowthType,
+  PRIZE_MONEY_MULTIPLIER, PRIZE_PLACE_SHARES, getRaceFirstPrize, getRacePrize, hasExplicitFirstPrize,
 } from './data.js';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
@@ -47,8 +48,6 @@ const FUNDS_FIRST_PRIZE = {
   arc: 15000,
   dubai: 15000,
 };
-const FUNDS_PLACE_SHARE = [1, 0.4, 0.25, 0.15, 0.1];
-
 const ICON = {
   soundOn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/></svg>',
   soundOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
@@ -84,7 +83,6 @@ const COAT_META = [
   { name: '青毛', color: '#3a2f2a' },
   { name: '白毛', color: '#e2ddd2' },
 ];
-const PRIZE_SHARE = [0.55, 0.22, 0.12, 0.06, 0.03, 0.015, 0.005, 0];
 const GRADE_LABEL = { maiden: '新馬', one: '1勝クラス', two: '2勝クラス', three: '3勝クラス', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'GI', dubai: 'GI' };
 const GRADE_SHORT = { maiden: '新馬', one: '1勝', two: '2勝', three: '3勝', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'G1', dubai: 'ドバイ' };
 
@@ -115,9 +113,12 @@ function formatFunds(man) {
 
 function prizeFundsFor(race, pos) {
   if (!race || !Number.isInteger(pos) || pos < 1 || pos > 5) return 0;
+  if (hasExplicitFirstPrize(race)) {
+    return Math.round(getRacePrize(race, pos) / 10000);
+  }
   const key = String(race.gradeKey || '').toLowerCase();
   const firstPrize = FUNDS_FIRST_PRIZE[key] ?? FUNDS_FIRST_PRIZE.maiden;
-  return Math.round(firstPrize * (FUNDS_PLACE_SHARE[pos - 1] || 0));
+  return Math.round(firstPrize * (PRIZE_PLACE_SHARES[pos - 1] || 0) * PRIZE_MONEY_MULTIPLIER);
 }
 
 function formatLast3f(sec) {
@@ -855,7 +856,7 @@ function gradedRacesModalHTML() {
       const surface = raceSurface(race);
       const isDirt = surface === 'ダート';
       const gradeKey = gradedRaceGradeKey(race);
-      const firstPrize = Math.round((Number(race.purse) || 0) * PRIZE_SHARE[0]);
+      const firstPrize = getRaceFirstPrize(race);
       const canEnterNow = availableIds.has(race.id);
       const isRouteMonth = careerActive
         && currentPeriod.month === month
@@ -1775,7 +1776,7 @@ function racePaceHint(race) {
 }
 
 function raceProgramDetailHTML(race, route, period) {
-  const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
+  const firstPrize = getRaceFirstPrize(race);
   const isFinal = race.id === route.finalId;
   const isQualifier = race.id === route.qualifierId;
   const apt = raceAptitudeInfo(race);
@@ -1835,7 +1836,7 @@ function raceSelectPanelHTML() {
       || String(a.postTime || '').localeCompare(String(b.postTime || '')));
   const selectedId = ui.raceProgramSelectedId;
   const rows = filtered.map((race) => {
-    const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
+    const firstPrize = getRaceFirstPrize(race);
     const info = raceProgramGradeInfo(race);
     const apt = raceAptitudeInfo(race);
     const selected = selectedId === race.id;
@@ -2319,7 +2320,7 @@ function renderRaceDay() {
   const ctx = buildRaceContext(race, field);
   const pace = paceForecast(ctx);
   const playerIdx = field.findIndex((h) => h.isPlayer);
-  const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
+  const firstPrize = getRaceFirstPrize(race);
 
   if (!field.some((h) => h.num === ui.paddockHorseNum)) ui.paddockHorseNum = playerIdx >= 0 ? field[playerIdx].num : 8;
   const activeIdx = field.findIndex((h) => h.num === ui.paddockHorseNum);
@@ -3853,7 +3854,7 @@ function renderInvite() {
       <b>${esc(r.name)}</b>
       <small>${esc(r.style)} ／ ${esc(r.jockey)}</small>
     </div>`).join('');
-  const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
+  const firstPrize = getRaceFirstPrize(race);
   return `
   <div class="screen screen--dark">
     <div class="container invite-screen">
