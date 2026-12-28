@@ -235,6 +235,8 @@ function statWeightsFor(distance, style) {
 
 // Global tuning knob: keeps a six-session preparation block from maxing out stats.
 export const TRAINING_SCALE = 0.86;
+// Even a peak-growth, max-facility, successful hard session stays in the +6..7 band.
+export const MAX_SESSION_STAT_GAIN = 7;
 
 const AUTO_REASONS = {
   hill: 'スピードと根性を伸ばします。',
@@ -424,8 +426,8 @@ export function previewTrainingGain(state, t, inten, statKey, opts = {}) {
   const scale = inten.gain * eff * dim * potential * growthMod * TRAINING_SCALE * facilityBonus;
   const minRaw = lo * scale * (inten.risk ? inten.failFactor : 1);
   const maxRaw = hi * scale * (inten.risk ? inten.successBonus : 1.08);
-  const min = Math.min(100 - cur, Math.max(0, Math.round(minRaw)));
-  const max = Math.min(100 - cur, Math.max(0, Math.round(maxRaw)));
+  const min = Math.min(100 - cur, MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(minRaw)));
+  const max = Math.min(100 - cur, MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(maxRaw)));
   return { min, max };
 }
 
@@ -467,7 +469,8 @@ export function applyTraining(state, monthIndex, trainingId, intensityId, opts =
     let g = base * inten.gain * eff * dim * growth * TRAINING_SCALE * facilityBonus;
     if (inten.risk) g *= riskSuccess ? inten.successBonus : inten.failFactor;
     const before = state.stats[stat];
-    state.stats[stat] = Math.min(100, state.stats[stat] + Math.max(0, Math.round(g)));
+    const gain = Math.min(MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(g)));
+    state.stats[stat] = Math.min(100, state.stats[stat] + gain);
     if (state.stats[stat] > before) gains[stat] = state.stats[stat] - before;
   }
   if (isRest) {
@@ -523,12 +526,12 @@ export const PRE_DEBUT_POLICIES = [
   {
     id: 'speed', label: 'スピード・短距離重視', short: 'スピード・短距離',
     desc: 'スピード・スタート・切れ味を中心に、短距離向けの機動力を伸ばします。',
-    weights: { speed: 1.9, stamina: 0.4, kick: 1.8, start: 1.75, grit: 0.65 },
+    weights: { speed: 2.4, stamina: 0.12, kick: 2.0, start: 1.7, grit: 0.25 },
   },
   {
     id: 'stamina', label: 'スタミナ・中長距離重視', short: 'スタミナ・中長距離',
-    desc: 'スタミナ・根性を中心に、中長距離向けの持久力を伸ばします。',
-    weights: { speed: 0.55, stamina: 1.9, kick: 0.75, start: 0.5, grit: 1.65 },
+    desc: 'スタミナ・根性を中心に、中長距離向けの持久力とスタートの基礎を伸ばします。',
+    weights: { speed: 0.12, stamina: 2.6, kick: 0.3, start: 0.75, grit: 2.2 },
   },
 ];
 
@@ -549,20 +552,73 @@ export function canPreDebutAutoTrain(state) {
   return isPreDebutPeriod(p.age, p.month) && stateMonthIndex(state) < debutMonthIndex();
 }
 
-function choosePreDebutTraining(state, policyId) {
+const PRE_DEBUT_TUNING = {
+  deficitK: 0.3,
+  floorK: 0.02,
+  volume: 0.2,
+  menuDecay: 0.45,
+  statCover: 0.45,
+  useDecay: 0.25,
+  startBonus: 1.12,
+  mainBonus: 0.65,
+};
+
+function choosePreDebutTraining(state, policyId, context = {}) {
   const policy = getPreDebutPolicy(policyId);
+  const weights = policy.weights || {};
+  const isBalance = policy.id === 'balance';
+  const menuUses = context.menuUses || {};
+  const statUses = context.statUses || {};
+  const keys = STAT_META.map((m) => m.key);
+  const values = keys.map((key) => Number(state.stats?.[key]) || 40);
+  const avg = values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
+  const maxWeight = Math.max(0.0001, ...keys.map((key) => Number(weights[key]) || 0.5));
+  const focusOf = (key) => (isBalance ? 1 : Math.max(0.15, (Number(weights[key]) || 0.5) / maxWeight));
+
+  // Give lagging stats a stronger pull so "balance" really evens out all five
+  // abilities instead of repeatedly selecting the four-stat workout menu.
+  const need = {};
+  for (const key of keys) {
+    const cur = Number(state.stats?.[key]) || 40;
+    const deficit = Math.max(0, avg - cur);
+    const over = Math.max(0, cur - avg);
+    const belowFloor = Math.max(0, 50 - cur);
+    need[key] = (1 + deficit * PRE_DEBUT_TUNING.deficitK * focusOf(key)
+      + belowFloor * PRE_DEBUT_TUNING.floorK)
+      / (1 + over * 0.15 * focusOf(key));
+  }
+
   let best = null;
   for (const t of TRAININGS) {
     if (t.id === 'rest') continue;
-    let score = 0;
-    for (const [key, [lo, hi]] of Object.entries(t.gains || {})) {
-      const avg = (lo + hi) / 2;
-      const cur = state.stats[key] || 40;
-      const priority = 1 + ((100 - cur) / 100) * 1.5;
-      score += avg * (policy.weights[key] ?? 0.5) * priority;
-      if (t.main === key) score *= 1.04;
+    const entries = Object.entries(t.gains || {});
+    if (!entries.length) continue;
+    let weightedSum = 0;
+    let weightTotal = 0;
+    for (const [key, [lo, hi]] of entries) {
+      const avgGain = (lo + hi) / 2;
+      const weight = (Number(weights[key]) || 0.5) * need[key];
+      const uses = Number(statUses[key]) || 0;
+      const cover = uses === 0
+        ? 1 + PRE_DEBUT_TUNING.statCover * (isBalance ? 1 : Math.max(0.2, focusOf(key)))
+        : 1 / Math.sqrt(1 + uses * PRE_DEBUT_TUNING.useDecay);
+      weightedSum += avgGain * weight * cover;
+      weightTotal += weight;
     }
-    if (t.id === 'pool' && state.condition >= 55) score *= 0.35;
+    if (!(weightTotal > 0)) continue;
+    const statCount = entries.length;
+    let score = (weightedSum / Math.sqrt(statCount))
+      * (1 + PRE_DEBUT_TUNING.volume * (statCount - 1));
+    const mainWeight = Number(weights[t.main]) || 0.5;
+    score *= 1 + PRE_DEBUT_TUNING.mainBonus * Math.min(1, mainWeight / 2.6);
+    // Start is easy to neglect; make sure a lagging gate break gets attention
+    // in every policy.
+    const startCur = Number(state.stats?.start) || 40;
+    if (entries.some(([key]) => key === 'start') && startCur < avg - 1) {
+      score *= PRE_DEBUT_TUNING.startBonus;
+    }
+    score /= 1 + (Number(menuUses[t.id]) || 0) * PRE_DEBUT_TUNING.menuDecay;
+    if (t.id === 'pool' && state.condition >= 55) score *= 0.25;
     if (!best || score > best.score) best = { trainingId: t.id, score };
   }
   return best?.trainingId || 'hill';
@@ -603,6 +659,7 @@ export function runPreDebutAutoTraining(state, opts = {}) {
   let sessions = 0;
   let rests = 0;
   let hardSessions = 0;
+  const trainingContext = { menuUses: {}, statUses: {} };
 
   for (let m = 0; m < requested; m++) {
     if (!canPreDebutAutoTrain(state)) break;
@@ -621,7 +678,7 @@ export function runPreDebutAutoTraining(state, opts = {}) {
         closeWithRest();
         break;
       }
-      let trainingId = choosePreDebutTraining(state, policy.id);
+      let trainingId = choosePreDebutTraining(state, policy.id, trainingContext);
       let t = getTrainingById(trainingId);
       let intensityId = choosePreDebutIntensity(state, trainingId);
       const cost = t.energy * getIntensityById(intensityId).energy;
@@ -642,6 +699,10 @@ export function runPreDebutAutoTraining(state, opts = {}) {
       addGains(res.gains);
       sessions++;
       if (res.outcome === 'success') hardSessions++;
+      trainingContext.menuUses[t.id] = (trainingContext.menuUses[t.id] || 0) + 1;
+      for (const key of Object.keys(t.gains || {})) {
+        trainingContext.statUses[key] = (trainingContext.statUses[key] || 0) + 1;
+      }
     }
     // Finish the month with rest (also recovers fatigue after two sessions).
     if (!monthClosed && stateMonthIndex(state) === idx) {
@@ -695,7 +756,11 @@ export function runPreDebutAutoTraining(state, opts = {}) {
 // ---------------------------------------------------------------------------
 const RACE_XP_BASE = { maiden: 4, one: 5, two: 6, g2: 7, g1: 9, arc: 10, dubai: 10 };
 
-/** Apply prize money, stat experience and fatigue after a race. */
+/**
+ * Apply prize money, stat experience, race-day growth and fatigue after a race.
+ * Race-day growth ("実戦成長") is separate from the existing experience pool
+ * and scales with the horse's current growth-curve multiplier.
+ */
 export function grantRaceRewards(state, race, pos) {
   const eb = state.energy;
   const cb = state.condition;
@@ -720,13 +785,93 @@ export function grantRaceRewards(state, race, pos) {
     state.stats[bestKey] = Math.min(100, state.stats[bestKey] + 1);
     gains[bestKey] = (gains[bestKey] || 0) + 1;
   }
+
+  // ---- 実戦成長 (race-day growth) ----
+  const growthProfile = growthProfileAt(state.growthType || 'normal', stateMonthIndex(state));
+  const growthRate = Number.isFinite(Number(growthProfile?.rate)) ? Number(growthProfile.rate) : 1;
+  const raceDistance = Number(race?.distance) || 1600;
+  const gradeKey = String(race?.gradeKey || '').toLowerCase();
+  const gradeText = String(race?.grade || '');
+  const raceNameText = `${race?.name || ''} ${race?.nameEn || ''}`;
+  const isOverseas = gradeKey === 'arc' || gradeKey === 'dubai'
+    || race?.id === 'arc' || race?.id === 'dubai'
+    || !!race?.invitationOnly
+    || /凱旋門賞|ARC DE TRIOMPHE|ドバイワールドカップ|DUBAI WORLD CUP/i.test(raceNameText);
+  const isHighGrade = isOverseas
+    || ['g1', 'g2'].includes(gradeKey)
+    || /(?:^|\s)(?:GI|GII|G1|G2|重賞)(?:\s|$)/.test(gradeText);
+  const raceRng = mulberry32(hashString(
+    `${state.seed || 0}:${race?.id || ''}:${stateMonthIndex(state)}:${pos}:race-growth`,
+  ));
+  const raceGrowthGains = {};
+  const growRaceStat = (key, minAmount, maxAmount) => {
+    const cur = Number(state.stats?.[key]);
+    if (!Number.isFinite(cur) || cur >= 100) return 0;
+    const roll = minAmount + Math.floor(raceRng() * (maxAmount - minAmount + 1));
+    // Linked to the growth curve: peak seasons amplify, decline softens.
+    const scaled = Math.max(1, Math.round(roll * growthRate));
+    const after = Math.min(100, cur + scaled);
+    const actual = after - cur;
+    if (actual > 0) {
+      state.stats[key] = after;
+      raceGrowthGains[key] = (raceGrowthGains[key] || 0) + actual;
+    }
+    return actual;
+  };
+
+  // Basic experience: grit + start, plus distance-appropriate abilities.
+  growRaceStat('grit', 1, 2);
+  growRaceStat('start', 1, 2);
+  if (raceDistance <= 1800) {
+    growRaceStat('speed', 1, 2);
+    growRaceStat('kick', 1, 2);
+  } else {
+    growRaceStat('stamina', 1, 2);
+  }
+
+  // Victory bonus: extra speed/kick growth and an easier condition lift.
+  let victoryBonus = false;
+  let conditionBonus = 0;
+  if (pos === 1) {
+    victoryBonus = true;
+    growRaceStat('speed', 1, 2);
+    growRaceStat('kick', 1, 2);
+    conditionBonus = 1 + Math.floor(raceRng() * 2);
+  }
+
+  // Strong-rival bonus: in graded/G1/overseas races the horse can mature even
+  // in defeat after mixing it with stronger company.
+  let strongBonus = false;
+  if (isHighGrade) {
+    const strongChance = isOverseas ? 0.65 : gradeKey === 'g1' ? 0.55 : 0.4;
+    if (raceRng() < strongChance) {
+      strongBonus = true;
+      growRaceStat('grit', 1, 3);
+      growRaceStat('stamina', 1, 3);
+    }
+  }
+  const growthMessage = strongBonus
+    ? '強敵と競り合って一皮むけた！'
+    : victoryBonus ? '勝利の実戦経験で自信を掴んだ。' : '';
+  const raceGrowth = {
+    gains: raceGrowthGains,
+    growthRate,
+    growthStatus: growthProfile?.statusLabel || '',
+    victoryBonus,
+    strongBonus,
+    conditionBonus,
+    highGrade: isHighGrade,
+    message: growthMessage,
+  };
+
   const fatigue = Math.round(15 + race.distance / 300);
   state.money += prize;
   state.energy = Math.max(0, Math.min(100, state.energy - fatigue));
   const condDelta = pos === 1 ? 3 : pos <= 3 ? 1 : pos <= 5 ? -1 : -3;
-  state.condition = Math.max(0, Math.min(100, state.condition + condDelta));
+  state.condition = Math.max(0, Math.min(100, state.condition + condDelta + conditionBonus));
   return {
     prize, gains, fatigue,
+    raceGrowth,
     energyBefore: eb, energyAfter: state.energy,
     conditionBefore: cb, conditionAfter: state.condition,
   };

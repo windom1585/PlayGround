@@ -217,6 +217,28 @@ function normalizeState(s) {
     s.titles = [...new Set(s.titles.filter((id) => typeof id === 'string' && !!getRaceById(id)))];
   }
   if (!Array.isArray(s.autoLog)) s.autoLog = [];
+  // Fill additive defaults for race entries saved before 実戦成長 existed.
+  for (const entry of s.races) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (!entry.rewards || typeof entry.rewards !== 'object') entry.rewards = { prize: 0, gains: {} };
+    if (!entry.rewards.gains || typeof entry.rewards.gains !== 'object') entry.rewards.gains = {};
+    const rg = entry.rewards.raceGrowth;
+    if (!rg || typeof rg !== 'object') {
+      entry.rewards.raceGrowth = {
+        gains: {}, growthRate: 1, growthStatus: '', victoryBonus: false,
+        strongBonus: false, conditionBonus: 0, highGrade: false, message: '',
+      };
+    } else {
+      if (!rg.gains || typeof rg.gains !== 'object') rg.gains = {};
+      if (!Number.isFinite(Number(rg.growthRate))) rg.growthRate = 1;
+      if (typeof rg.growthStatus !== 'string') rg.growthStatus = '';
+      if (typeof rg.victoryBonus !== 'boolean') rg.victoryBonus = false;
+      if (typeof rg.strongBonus !== 'boolean') rg.strongBonus = false;
+      if (!Number.isFinite(Number(rg.conditionBonus))) rg.conditionBonus = 0;
+      if (typeof rg.highGrade !== 'boolean') rg.highGrade = false;
+      if (typeof rg.message !== 'string') rg.message = '';
+    }
+  }
   if (s.route !== '芝' && s.route !== 'ダート') s.route = '芝';
   if (typeof s.finalInvited !== 'boolean') s.finalInvited = !!s.arcInvited;
   // Keep the legacy flag in sync so older v4 saves keep loading cleanly.
@@ -278,7 +300,9 @@ function loadSave() {
       || typeof s.autoRetired !== 'boolean'
       || typeof s.finalInvited !== 'boolean'
       || typeof s.arcInvited !== 'boolean'
-      || Number(s.week) !== Number(s.monthIndex) + 1;
+      || Number(s.week) !== Number(s.monthIndex) + 1
+      || (Array.isArray(s.races)
+        && s.races.some((r) => r && (!r.rewards || !r.rewards.gains || !r.rewards.raceGrowth || !r.rewards.raceGrowth.gains)));
     const normalized = normalizeState(s);
     if (needsMigration) {
       // Persist normalized fields additively so legacy saves keep all prior data.
@@ -2991,11 +3015,12 @@ function jockeyLossComment(res) {
   const style = String(playerRow.style || state?.horse?.style || '先行');
   const rewards = safe.rewards || {};
   const gains = rewards.gains || {};
+  const raceGrowthGains = rewards.raceGrowth?.gains || {};
   const stateStats = state?.stats || {};
   const stats = {};
   for (const m of STAT_META) {
     const cur = Number(stateStats[m.key]);
-    const gain = Number(gains[m.key]) || 0;
+    const gain = (Number(gains[m.key]) || 0) + (Number(raceGrowthGains[m.key]) || 0);
     stats[m.key] = Number.isFinite(cur) ? Math.max(0, cur - gain) : 50;
   }
   const pickNumber = (value, fallback) => (
@@ -3139,16 +3164,53 @@ function renderResult() {
       <span class="rr-last">${formatLast3f(row.last3f)}</span>
       <span class="rr-odds">${row.odds.toFixed(1)}</span>
     </div>`).join('');
-  const rewards = res.rewards || { prize: 0, gains: {}, energyAfter: state.energy, conditionAfter: state.condition };
+  const rawRewards = res.rewards && typeof res.rewards === 'object' ? res.rewards : {};
+  const rewards = {
+    ...rawRewards,
+    prize: Number.isFinite(Number(rawRewards.prize)) ? Number(rawRewards.prize) : 0,
+    gains: rawRewards.gains && typeof rawRewards.gains === 'object' ? rawRewards.gains : {},
+    energyAfter: Number.isFinite(Number(rawRewards.energyAfter)) ? Number(rawRewards.energyAfter) : state.energy,
+    conditionAfter: Number.isFinite(Number(rawRewards.conditionAfter)) ? Number(rawRewards.conditionAfter) : state.condition,
+  };
+  const rawRaceGrowth = rawRewards.raceGrowth && typeof rawRewards.raceGrowth === 'object' ? rawRewards.raceGrowth : null;
+  const raceGrowth = rawRaceGrowth ? {
+    ...rawRaceGrowth,
+    gains: rawRaceGrowth.gains && typeof rawRaceGrowth.gains === 'object' ? rawRaceGrowth.gains : {},
+    strongBonus: !!rawRaceGrowth.strongBonus,
+    victoryBonus: !!rawRaceGrowth.victoryBonus,
+    conditionBonus: Number.isFinite(Number(rawRaceGrowth.conditionBonus)) ? Number(rawRaceGrowth.conditionBonus) : 0,
+    growthRate: Number.isFinite(Number(rawRaceGrowth.growthRate)) ? Number(rawRaceGrowth.growthRate) : 1,
+    growthStatus: typeof rawRaceGrowth.growthStatus === 'string' ? rawRaceGrowth.growthStatus : '',
+    message: typeof rawRaceGrowth.message === 'string' ? rawRaceGrowth.message : '',
+  } : null;
   const persistentData = ensurePersistent();
   const prizeMan = Number.isFinite(res.prizeMan) ? res.prizeMan : prizeFundsFor(race, pos);
   const fundsAfter = Number.isFinite(res.fundsAfter) ? res.fundsAfter : persistentData.funds;
   const prizeClass = GRADE_LABEL[race.gradeKey] || race.grade || '';
   const gainChips = Object.entries(rewards.gains || {}).map(([k, v]) => {
-    const meta = STAT_META.find((m) => m.key === k);
+    const meta = STAT_META.find((m) => m.key === k) || { short: k.slice(0, 1) };
     return `<span class="gain-chip is-gold"><i>${esc(meta.short)}</i>+${v}</span>`;
   }).join('');
   const totalXp = Object.values(rewards.gains || {}).reduce((a, b) => a + b, 0);
+  const raceGrowthChips = raceGrowth ? Object.entries(raceGrowth.gains || {})
+    .filter(([, v]) => Number(v) > 0)
+    .map(([k, v]) => {
+      const meta = STAT_META.find((m) => m.key === k) || { short: k.slice(0, 1) };
+      return `<span class="gain-chip is-gold"><i>${esc(meta.short)}</i>+${v}</span>`;
+    }).join('') : '';
+  const raceGrowthBadges = raceGrowth
+    ? `${raceGrowth.victoryBonus ? '<span class="rg-badge is-win">勝利ボーナス</span>' : ''}${raceGrowth.strongBonus ? '<span class="rg-badge is-strong">強敵ボーナス</span>' : ''}`
+    : '';
+  const raceGrowthHTML = raceGrowth ? `
+            <div class="race-growth${raceGrowth.strongBonus ? ' is-strong' : ''}" aria-label="レース後の実戦成長">
+              <div class="rg-head"><span class="rg-label">実戦成長</span>${raceGrowthBadges}</div>
+              ${raceGrowth.message ? `<p class="rg-message${raceGrowth.strongBonus ? ' is-strong' : ''}">${esc(raceGrowth.message)}</p>` : ''}
+              <div class="gain-chips rg-chips">
+                ${raceGrowthChips || '<span class="gain-chip is-max"><i>経</i>実戦成長なし</span>'}
+                ${raceGrowth.conditionBonus > 0 ? `<span class="gain-chip is-rest"><i>気</i>+${raceGrowth.conditionBonus}</span>` : ''}
+              </div>
+              <small class="rg-note">成長曲線 ×${raceGrowth.growthRate.toFixed(2)}${raceGrowth.growthStatus ? `（${raceGrowth.growthStatus}）` : ''} ／ 走った距離と勝敗に応じて成長</small>
+            </div>` : '';
 
   let actions = '';
   let inviteCallout = '';
@@ -3237,6 +3299,7 @@ function renderResult() {
             </div>
             ${arcExtra}
             <div class="gain-chips">${gainChips || '<span class="gain-chip is-max"><i>経</i>経験なし</span>'}</div>
+            ${raceGrowthHTML}
           </section>
           ${jockeyComment ? `
           <section class="jockey-comment" aria-label="騎手からの敗戦コメント">
