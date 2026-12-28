@@ -3302,12 +3302,30 @@ em { font-style: normal; }
 .jo-badge.is-current { background: #173d31; color: #fff5d6; }
 
 /* Result: jockey / instruction memo */
-.jc-tactic-log { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, .45); border-left: 3px solid var(--gold); }
-.jc-tactic-log span { display: block; font-size: 9.5px; letter-spacing: .08em; color: #7a5413; font-weight: 800; }
-.jc-tactic-log b { display: block; font-size: 11.5px; margin-top: 1px; }
-.jc-tactic-log p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.55; color: #3f5149; }
-.jc-tactic-log .jc-actual-style { margin: 5px 0 0; padding: 5px 8px; border-radius: 6px; background: rgba(231, 184, 75, .16); color: #5a451c; font-size: 11px; line-height: 1.55; }
-.jc-tactic-log .jc-actual-style strong { display: inline; font-size: 11px; color: #7a5413; margin-right: 3px; }
+.jc-tactic-log {
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: rgba(10, 28, 20, .78);
+  border: 1px solid rgba(240, 201, 110, .38);
+  border-left: 3px solid #e7b84b;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+.jc-tactic-log > span { display: block; font-size: 9.5px; letter-spacing: .08em; color: #f0c96e; font-weight: 800; }
+.jc-tactic-log b { display: block; font-size: 11.5px; margin-top: 2px; line-height: 1.5; color: #f5f7f2; }
+.jc-tactic-log p { margin: 4px 0 0; font-size: 11.5px; line-height: 1.6; color: #dce4dd; }
+.jc-tactic-log .jc-actual-style {
+  margin: 6px 0 0;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: rgba(92, 58, 18, .72);
+  border: 1px solid rgba(240, 201, 110, .34);
+  border-left: 3px solid #f0c96e;
+  color: #f7f2e6;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.jc-tactic-log .jc-actual-style strong { display: inline; font-size: 11px; color: #f0c96e; margin-right: 4px; }
 
 @media (max-width: 900px) {
   .paddock-info { grid-template-rows: auto auto auto auto; }
