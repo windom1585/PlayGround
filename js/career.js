@@ -928,37 +928,17 @@ export function runPreDebutAutoTraining(state, opts = {}) {
 // ---------------------------------------------------------------------------
 // Race rewards (money, experience, fatigue)
 // ---------------------------------------------------------------------------
-const RACE_XP_BASE = { maiden: 4, one: 5, two: 6, three: 7, open: 8, g3: 7, g2: 8, g1: 10, arc: 10, dubai: 10 };
-
 /**
- * Apply prize money, stat experience, race-day growth and fatigue after a race.
- * Race-day growth ("実戦成長") is separate from the existing experience pool
- * and scales with the horse's current growth-curve multiplier.
+ * Apply prize money, race-day growth ("実戦成長") and fatigue after a race.
+ * All stat increases are consolidated into 実戦成長 (the legacy additive
+ * experience pool is no longer applied a second time).
  */
 export function grantRaceRewards(state, race, pos) {
   const eb = state.energy;
   const cb = state.condition;
   const prize = Math.round(race.purse * entryFeeShare(pos));
-  const placeFactor = pos === 1 ? 1 : pos === 2 ? 0.8 : pos === 3 ? 0.62 : pos <= 5 ? 0.42 : 0.27;
-  const basePool = RACE_XP_BASE[race.gradeKey] || 4;
-  const total = Math.max(1, Math.round(basePool * placeFactor));
-  const weights = statWeightsFor(race.distance, state.horse.style);
-  const assigned = {};
+  // Kept empty for schema compatibility; stat gains live in raceGrowth.gains.
   const gains = {};
-  for (let i = 0; i < total; i++) {
-    let bestKey = null;
-    let bestScore = -Infinity;
-    for (const m of STAT_META) {
-      if (state.stats[m.key] >= 100) continue;
-      const dim = 1 - Math.max(0, state.stats[m.key] - 82) * 0.02;
-      const score = (weights[m.key] * dim) / (1 + (assigned[m.key] || 0) * 0.55);
-      if (score > bestScore) { bestScore = score; bestKey = m.key; }
-    }
-    if (!bestKey) break;
-    assigned[bestKey] = (assigned[bestKey] || 0) + 1;
-    state.stats[bestKey] = Math.min(100, state.stats[bestKey] + 1);
-    gains[bestKey] = (gains[bestKey] || 0) + 1;
-  }
 
   // ---- 実戦成長 (race-day growth) ----
   const growthProfile = growthProfileAt(state.growthType || 'normal', stateMonthIndex(state));
@@ -978,40 +958,43 @@ export function grantRaceRewards(state, race, pos) {
     `${state.seed || 0}:${race?.id || ''}:${stateMonthIndex(state)}:${pos}:race-growth`,
   ));
   const raceGrowthGains = {};
-  const growRaceStat = (key, minAmount, maxAmount) => {
+  const growRaceStat = (key, minAmount, maxAmount, totalCap = 2) => {
     const cur = Number(state.stats?.[key]);
     if (!Number.isFinite(cur) || cur >= 100) return 0;
+    const alreadyGained = raceGrowthGains[key] || 0;
+    const remainingCap = Math.max(0, totalCap - alreadyGained);
+    if (remainingCap <= 0) return 0;
     const roll = minAmount + Math.floor(raceRng() * (maxAmount - minAmount + 1));
-    // Linked to the growth curve and the staged high-stat brake.
+    // Linked to the growth curve and the staged high-stat brake. Fractional
+    // gains use stochastic rounding so 92+ stats can still inch upward at ~15%.
     const brake = statGrowthBrake(cur);
-    const scaled = Math.round(roll * growthRate * brake);
+    const rawScaled = roll * growthRate * brake;
+    const whole = Math.floor(rawScaled);
+    const rounded = whole + (raceRng() < rawScaled - whole ? 1 : 0);
+    const scaled = Math.min(maxAmount, remainingCap, rounded);
     if (scaled <= 0) return 0;
     const after = Math.min(100, cur + scaled);
     const actual = after - cur;
     if (actual > 0) {
       state.stats[key] = after;
-      raceGrowthGains[key] = (raceGrowthGains[key] || 0) + actual;
+      raceGrowthGains[key] = alreadyGained + actual;
     }
     return actual;
   };
 
-  // Basic experience: grit + start, plus distance-appropriate abilities.
+  // Basic race experience: up to 3 related stats, each +1-2 at most.
   growRaceStat('grit', 1, 2);
   growRaceStat('start', 1, 2);
-  if (raceDistance <= 1800) {
-    growRaceStat('speed', 1, 2);
-    growRaceStat('kick', 1, 2);
-  } else {
-    growRaceStat('stamina', 1, 2);
-  }
+  if (raceDistance <= 1800) growRaceStat('speed', 1, 2);
+  else growRaceStat('stamina', 1, 2);
 
-  // Victory bonus: extra speed/kick growth and an easier condition lift.
+  // Victory bonus: a modest extra point in the distance-related stat (capped
+  // at +2 total per stat) plus a small condition lift.
   let victoryBonus = false;
   let conditionBonus = 0;
   if (pos === 1) {
     victoryBonus = true;
-    growRaceStat('speed', 1, 2);
-    growRaceStat('kick', 1, 2);
+    growRaceStat(raceDistance <= 1800 ? 'speed' : 'stamina', 1, 1);
     conditionBonus = 1 + Math.floor(raceRng() * 2);
   }
 
@@ -1022,8 +1005,7 @@ export function grantRaceRewards(state, race, pos) {
     const strongChance = isOverseas ? 0.65 : gradeKey === 'g1' ? 0.55 : 0.4;
     if (raceRng() < strongChance) {
       strongBonus = true;
-      growRaceStat('grit', 1, 3);
-      growRaceStat('stamina', 1, 3);
+      growRaceStat('grit', 1, 1);
     }
   }
   const growthMessage = strongBonus

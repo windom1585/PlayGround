@@ -182,7 +182,12 @@ function aptitudeHash(text) {
   return h >>> 0;
 }
 
-/** Deterministically derive 4 distance aptitudes from a horse's current stats. */
+/**
+ * Deterministically derive 4 distance aptitudes from a horse's current stats.
+ * Neighboring categories are lightly smoothed together and the best distance
+ * always keeps at least one adjacent ○/△, avoiding an unnatural single ◎ with
+ * three × aptitudes.
+ */
 export function generateDistanceAptitude(stats, seed = 0) {
   const s = stats || {};
   const get = (key) => (Number.isFinite(Number(s[key])) ? Number(s[key]) : 50);
@@ -197,25 +202,42 @@ export function generateDistanceAptitude(stats, seed = 0) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return state / 4294967296;
   };
-  const scores = {};
+  const raw = {};
   for (const key of DISTANCE_APTITUDE_ORDER) {
-    scores[key] = base[key] + (rng() * 2 - 1) * 9;
+    raw[key] = base[key] + (rng() * 2 - 1) * 7.5;
   }
-  const max = Math.max(...Object.values(scores));
-  const min = Math.min(...Object.values(scores));
-  const span = Math.max(1, max - min);
+  // Blend a little of the adjacent categories so closely related distances
+  // do not swing to opposite extremes from a single roll.
+  const scores = {};
+  DISTANCE_APTITUDE_ORDER.forEach((key, index, order) => {
+    const neighbors = [order[index - 1], order[index + 1]].filter(Boolean);
+    const neighborAvg = neighbors.reduce((sum, k) => sum + raw[k], 0) / neighbors.length;
+    scores[key] = raw[key] * 0.82 + neighborAvg * 0.18;
+  });
+  const bestKey = DISTANCE_APTITUDE_ORDER.reduce((a, b) => (scores[b] > scores[a] ? b : a));
+  const bestIndex = DISTANCE_APTITUDE_ORDER.indexOf(bestKey);
+  const max = scores[bestKey];
   const out = {};
   for (const key of DISTANCE_APTITUDE_ORDER) {
+    const index = DISTANCE_APTITUDE_ORDER.indexOf(key);
+    if (key === bestKey) {
+      out[key] = '◎';
+      continue;
+    }
     const diff = max - scores[key];
-    if (diff <= Math.max(1.5, span * 0.12)) out[key] = '◎';
-    else if (diff <= Math.max(5, span * 0.42)) out[key] = '○';
-    else if (diff <= Math.max(10, span * 0.68)) out[key] = '△';
+    const adjacent = Math.abs(index - bestIndex) === 1;
+    if (diff <= (adjacent ? 8.5 : 6)) out[key] = '○';
+    else if (diff <= (adjacent ? 13.5 : 12)) out[key] = '△';
     else out[key] = '×';
   }
-  // Guarantee a clear top aptitude so the entry reveal always has a hint.
-  if (!DISTANCE_APTITUDE_ORDER.some((key) => out[key] === '◎')) {
-    const best = DISTANCE_APTITUDE_ORDER.reduce((a, b) => (scores[a] >= scores[b] ? a : b));
-    out[best] = '◎';
+  // Natural distribution guard: at least one neighbor of the best distance
+  // should remain a viable ○ or △ option.
+  const neighborKeys = [bestIndex - 1, bestIndex + 1]
+    .filter((index) => index >= 0 && index < DISTANCE_APTITUDE_ORDER.length)
+    .map((index) => DISTANCE_APTITUDE_ORDER[index]);
+  if (!neighborKeys.some((key) => out[key] === '○' || out[key] === '△')) {
+    const closest = neighborKeys.reduce((a, b) => (scores[b] > scores[a] ? b : a));
+    out[closest] = max - scores[closest] <= 10 ? '○' : '△';
   }
   return out;
 }
@@ -269,13 +291,14 @@ export function isGradedRace(race) {
   return /^(GI|GII|GIII|G1|G2|G3)$/i.test(String(race.grade || '').trim());
 }
 
-// Stage-based brake: low stats grow normally, high stats slow down stepwise.
+// Stage-based soft cap: low stats grow normally, high stats slow down stepwise.
+// 75+ ≈60%, 85+ ≈35%, 92+ ≈15% so prime seasons gradually approach 99-100.
 export function statGrowthBrake(value) {
   const v = Number(value) || 0;
-  if (v < 65) return 1;
-  if (v < 80) return 0.86;
-  if (v < 90) return 0.62;
-  return Math.max(0.22, 0.42 - Math.max(0, v - 90) * 0.012);
+  if (v < 75) return 1;
+  if (v < 85) return 0.6;
+  if (v < 92) return 0.35;
+  return 0.15;
 }
 
 // Growth-type starting ability differences (early high / normal standard / late modest).
