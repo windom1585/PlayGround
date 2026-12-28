@@ -1304,7 +1304,7 @@ em { font-style: normal; }
   .paddock-race-meta { grid-column: 2; grid-row: 1; }
   .paddock-main { grid-template-columns: 1fr; height: auto; min-height: 0; }
   .paddock-stage { min-height: clamp(300px, 48vh, 430px); }
-  .paddock-info { grid-template-rows: auto auto auto; }
+  .paddock-info { grid-template-rows: auto auto auto auto; }
   .paddock-runner-list { max-height: 168px; }
 }
 
@@ -3245,4 +3245,77 @@ em { font-style: normal; }
   .topbar-meta { gap: 4px; }
   .facility-open-btn { padding: 4px 7px; font-size: 11px; }
   .topbar-actions { gap: 3px; }
+}
+
+/* Jockey & race instructions (compact pre-race panel) */
+.paddock-info { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.jockey-setup { padding: 8px 10px 9px; display: grid; gap: 6px; }
+.js-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.js-open { border: 0; background: transparent; color: #7a5413; font-size: 10.5px; font-weight: 800; text-decoration: underline; cursor: pointer; padding: 2px 0; }
+.js-jockey { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; align-items: center; width: 100%; border: 1px solid #dde2dc; border-radius: 8px; background: #fbfaf4; padding: 6px 8px; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.js-jockey:hover { border-color: #c9a14a; }
+.js-rank { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; font-family: var(--cond); font-size: 15px; font-weight: 900; color: #fff; background: #6b7c72; }
+.js-rank.is-S { background: linear-gradient(135deg, #c9972c, #f0c45c); color: #3b2800; }
+.js-rank.is-A { background: #b34a35; }
+.js-rank.is-B { background: #2e7d6b; }
+.js-rank.is-C { background: #5c6b78; }
+.js-jockey-main { min-width: 0; display: block; }
+.js-jockey-main strong { display: flex; align-items: baseline; gap: 6px; font-family: var(--serif); font-size: 13px; line-height: 1.2; flex-wrap: wrap; }
+.js-jockey-main strong small { font-family: var(--cond); font-size: 9.5px; font-weight: 700; color: #7a5413; letter-spacing: .03em; }
+.js-fit-text { display: block; font-size: 9.5px; color: #5e6d66; margin-top: 2px; line-height: 1.35; }
+.js-fit { color: #7a877f; font-weight: 700; }
+.js-fit.is-match { color: #1f5d3e; }
+.js-axis { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 6px; }
+.js-axis-label { font-size: 10px; font-weight: 800; color: #52665f; line-height: 1.25; }
+.js-axis-label small { display: block; font-weight: 500; font-size: 9px; color: #7a877f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.js-pills { display: flex; flex-wrap: wrap; gap: 3px; }
+.js-pill { border: 1px solid #cfd7d0; border-radius: 999px; background: #fbfaf4; color: #33463d; font-size: 10px; font-weight: 700; padding: 3px 6px; cursor: pointer; line-height: 1.2; }
+.js-pill:hover { border-color: #b08b3d; }
+.js-pill.is-active { background: #173d31; border-color: #173d31; color: #fff5d6; }
+.js-note { margin: 0; font-size: 9.5px; line-height: 1.45; color: #6a7870; }
+.js-allow { display: inline-block; margin-left: 2px; padding: 0 5px; border-radius: 999px; background: #e3f1e7; color: #1f5d3e; font-weight: 800; }
+.js-allow.is-off { background: #f1e7e0; color: #8a4a2a; }
+
+/* Jockey picker modal */
+.modal-card.jockey-picker-modal { width: min(860px, 100%); max-height: 88vh; padding: 24px 24px 18px; }
+.jockey-modal-body { max-height: 62vh; overflow-y: auto; }
+.jp-lead { margin: 6px 0 0; color: #4c5e57; font-size: 12.5px; line-height: 1.6; }
+.jockey-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.jockey-option { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 9px; align-items: start; text-align: left; border: 1px solid #d7ded8; border-radius: 10px; background: #fbfaf4; color: #1b3027; padding: 9px 10px; cursor: pointer; font: inherit; }
+.jockey-option:hover { border-color: #b08b3d; background: #fffdf5; }
+.jockey-option.is-selected { border-color: #c9972c; box-shadow: inset 3px 0 #c9972c; background: #fff8e4; }
+.jo-rank { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; font-family: var(--cond); font-size: 18px; font-weight: 900; color: #fff; background: #6b7c72; }
+.jo-rank.is-S { background: linear-gradient(135deg, #c9972c, #f0c45c); color: #3b2800; }
+.jo-rank.is-A { background: #b34a35; }
+.jo-rank.is-B { background: #2e7d6b; }
+.jo-rank.is-C { background: #5c6b78; }
+.jo-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.jo-name { font-family: var(--serif); font-size: 14px; font-weight: 700; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.jo-name small { font-family: var(--cond); font-size: 10px; color: #7a5413; letter-spacing: .03em; }
+.jo-fit { font-size: 11px; line-height: 1.4; color: #4c5e57; }
+.jo-short { font-size: 10px; color: #7a877f; line-height: 1.35; }
+.jo-badges { display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
+.jo-badge { font-size: 9px; font-weight: 800; border-radius: 999px; padding: 2px 6px; white-space: nowrap; background: #e8ebe7; color: #52665f; }
+.jo-badge.is-match { background: #dcefdd; color: #1f5d3e; }
+.jo-badge.is-allow { background: #e3eef9; color: #2d5f8f; }
+.jo-badge.is-allow.is-off { background: #f1e7e0; color: #8a4a2a; }
+.jo-badge.is-current { background: #173d31; color: #fff5d6; }
+
+/* Result: jockey / instruction memo */
+.jc-tactic-log { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, .45); border-left: 3px solid var(--gold); }
+.jc-tactic-log span { display: block; font-size: 9.5px; letter-spacing: .08em; color: #7a5413; font-weight: 800; }
+.jc-tactic-log b { display: block; font-size: 11.5px; margin-top: 1px; }
+.jc-tactic-log p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.55; color: #3f5149; }
+
+@media (max-width: 900px) {
+  .paddock-info { grid-template-rows: auto auto auto auto; }
+  .jockey-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .jockey-setup { padding: 7px 8px 8px; gap: 5px; }
+  .js-axis { grid-template-columns: 50px minmax(0, 1fr); }
+  .js-pill { padding: 2.5px 5px; font-size: 9.5px; }
+  .modal-card.jockey-picker-modal { padding: 18px 14px 14px; }
+  .jockey-option { grid-template-columns: 30px minmax(0, 1fr); }
+  .jo-badges { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: center; }
 }
