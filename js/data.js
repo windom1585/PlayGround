@@ -21,10 +21,11 @@ export const CAREER_WEEKS = 18;
 // Prize money configuration. Change this single multiplier to scale all race
 // prize payouts together for future economy adjustments.
 export const PRIZE_MONEY_MULTIPLIER = 1.0;
-// Shares of the first-place prize paid to positions 1-5.
+// Shares of the first-place prize paid to positions 1-5 (6th and below receive 0).
 export const PRIZE_PLACE_SHARES = [1, 0.4, 0.25, 0.15, 0.1];
-// Legacy payout shares of the total purse for races without explicit firstPrize data.
-const LEGACY_PURSE_SHARES = [0.55, 0.22, 0.12, 0.06, 0.03, 0.015, 0.005, 0];
+// Races without an explicit firstPrize use 55% of the defined total purse as
+// their first-place prize. Every race then uses the same placement shares.
+const LEGACY_FIRST_PRIZE_SHARE = 0.55;
 
 export function hasExplicitFirstPrize(race) {
   return Number.isFinite(Number(race?.firstPrize)) && Number(race.firstPrize) > 0;
@@ -34,16 +35,13 @@ export function getRaceFirstPrize(race) {
   if (!race) return 0;
   const base = hasExplicitFirstPrize(race)
     ? Number(race.firstPrize)
-    : Math.round((Number(race.purse) || 0) * LEGACY_PURSE_SHARES[0]);
+    : (Number(race.purse) || 0) * LEGACY_FIRST_PRIZE_SHARE;
   return Math.round(base * PRIZE_MONEY_MULTIPLIER);
 }
 
 export function getRacePrize(race, pos) {
-  if (!race || !Number.isInteger(pos) || pos < 1) return 0;
-  if (hasExplicitFirstPrize(race)) {
-    return Math.round(getRaceFirstPrize(race) * (PRIZE_PLACE_SHARES[pos - 1] || 0));
-  }
-  return Math.round((Number(race.purse) || 0) * (LEGACY_PURSE_SHARES[pos - 1] || 0) * PRIZE_MONEY_MULTIPLIER);
+  if (!race || !Number.isInteger(pos) || pos < 1 || pos > PRIZE_PLACE_SHARES.length) return 0;
+  return Math.round(getRaceFirstPrize(race) * PRIZE_PLACE_SHARES[pos - 1]);
 }
 
 export function periodFromIndex(index) {
