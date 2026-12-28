@@ -8,6 +8,8 @@ import {
   getTrainingById, getIntensityById, getRacesForPeriod, getRaceById,
   periodFromIndex, periodIndexFromAgeMonth, periodLabel, growthProfileAt,
   isPreDebutPeriod, debutMonthIndex,
+  DISTANCE_APTITUDE_ORDER, APTITUDE_GRADES, getDistanceCategory, getDistanceCategoryById,
+  generateDistanceAptitude, createRevealedAptitudeMap, isRaceEligibleForSex, statGrowthBrake,
 } from './data.js';
 import { clamp, mulberry32, hashString, progressAt } from './engine.js';
 
@@ -148,6 +150,89 @@ export function growthFor(state, monthIndex = stateMonthIndex(state)) {
 }
 
 // ---------------------------------------------------------------------------
+// Distance aptitude state (safe migration for existing saves)
+// ---------------------------------------------------------------------------
+export function normalizeDistanceAptitudeState(state) {
+  if (!state || typeof state !== 'object') return null;
+  const generated = generateDistanceAptitude(state.stats || {}, state.seed ?? 0);
+  const apt = state.distanceAptitude && typeof state.distanceAptitude === 'object'
+    ? state.distanceAptitude
+    : {};
+  const nextApt = {};
+  for (const key of DISTANCE_APTITUDE_ORDER) {
+    nextApt[key] = APTITUDE_GRADES.includes(apt[key]) ? apt[key] : generated[key];
+  }
+  // A saved horse must always have at least one clear hint revealed.
+  if (!Object.values(nextApt).some((g) => g === '◎' || g === '○')) {
+    nextApt[DISTANCE_APTITUDE_ORDER[0]] = '◎';
+  }
+  state.distanceAptitude = nextApt;
+
+  const rawRevealed = state.distanceRevealed && typeof state.distanceRevealed === 'object'
+    ? state.distanceRevealed
+    : null;
+  if (!rawRevealed) {
+    state.distanceRevealed = createRevealedAptitudeMap(nextApt);
+  } else {
+    const nextRevealed = {};
+    for (const key of DISTANCE_APTITUDE_ORDER) {
+      nextRevealed[key] = rawRevealed[key] === true;
+    }
+    if (!DISTANCE_APTITUDE_ORDER.some((key) => nextRevealed[key])) {
+      state.distanceRevealed = createRevealedAptitudeMap(nextApt);
+    } else {
+      state.distanceRevealed = nextRevealed;
+    }
+  }
+  return state;
+}
+
+export function distanceAptitudeGrade(state, distance) {
+  if (!state) return '?';
+  const cat = getDistanceCategory(distance);
+  return state.distanceAptitude?.[cat.id] || '?';
+}
+
+export function revealDistanceAptitudeAfterRace(state, race) {
+  if (!state || !race) return null;
+  normalizeDistanceAptitudeState(state);
+  const apt = state.distanceAptitude || {};
+  const revealed = state.distanceRevealed || {};
+  const ranCategory = getDistanceCategory(race.distance);
+  const ranGrade = apt[ranCategory.id] || '?';
+  let key = null;
+  let reason = '';
+  if (!revealed[ranCategory.id]) {
+    key = ranCategory.id;
+    reason = 'ran';
+  } else {
+    key = DISTANCE_APTITUDE_ORDER.find((id) => !revealed[id]) || null;
+    reason = key ? 'observation' : '';
+  }
+  if (!key) {
+    return {
+      newlyRevealed: [],
+      ranCategory: ranCategory.id,
+      ranCategoryLabel: ranCategory.label,
+      ranGrade,
+      reason: '',
+      revealedAll: true,
+    };
+  }
+  revealed[key] = true;
+  state.distanceRevealed = revealed;
+  const cat = getDistanceCategoryById(key);
+  return {
+    newlyRevealed: [{ key, short: cat.short, label: cat.label, grade: apt[key] || '?' }],
+    ranCategory: ranCategory.id,
+    ranCategoryLabel: ranCategory.label,
+    ranGrade,
+    reason,
+    revealedAll: DISTANCE_APTITUDE_ORDER.every((id) => revealed[id]),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Schedule helpers
 // ---------------------------------------------------------------------------
 export function getScheduledRaces(state, monthIndex = stateMonthIndex(state)) {
@@ -157,7 +242,9 @@ export function getScheduledRaces(state, monthIndex = stateMonthIndex(state)) {
   // New-horse races open from June of the 2-year-old season.
   if (isPreDebutPeriod(p.age, p.month)) return [];
   const surface = state.route === 'ダート' ? 'ダート' : '芝';
-  return getRacesForPeriod(surface, p.age, p.month);
+  const sex = state.horse?.sex;
+  return getRacesForPeriod(surface, p.age, p.month)
+    .filter((race) => isRaceEligibleForSex(race, sex));
 }
 
 export function getAvailableRaces(state, monthIndex = stateMonthIndex(state)) {
@@ -422,7 +509,7 @@ export function previewTrainingGain(state, t, inten, statKey, opts = {}) {
   if (t.id === 'pool') facilityBonus *= 1 + 0.12 * (poolLevel - 1);
   const potential = state.breeding?.potential ?? 1;
   const growthMod = growthProfileAt(state.growthType || 'normal', stateMonthIndex(state)).rate;
-  const dim = 1 - Math.max(0, cur - 75) * 0.012;
+  const dim = statGrowthBrake(cur);
   const scale = inten.gain * eff * dim * potential * growthMod * TRAINING_SCALE * facilityBonus;
   const minRaw = lo * scale * (inten.risk ? inten.failFactor : 1);
   const maxRaw = hi * scale * (inten.risk ? inten.successBonus : 1.08);
@@ -461,7 +548,7 @@ export function applyTraining(state, monthIndex, trainingId, intensityId, opts =
   const poolLevel = facilityLevel(facilities, 'pool');
   for (const [stat, [lo, hi]] of Object.entries(t.gains)) {
     const base = lo + Math.floor(rng() * (hi - lo + 1));
-    const dim = 1 - Math.max(0, state.stats[stat] - 75) * 0.012;
+    const dim = statGrowthBrake(state.stats[stat]);
     let facilityBonus = 1;
     if (t.id === 'hill' && ['speed', 'grit'].includes(stat)) facilityBonus *= 1 + 0.12 * (hillLevel - 1);
     if (['canter', 'workout', 'gate'].includes(t.id) && ['stamina', 'kick', 'speed', 'grit', 'start'].includes(stat)) facilityBonus *= 1 + 0.12 * (trackLevel - 1);
@@ -515,7 +602,7 @@ export function applyTraining(state, monthIndex, trainingId, intensityId, opts =
 }
 
 // ---------------------------------------------------------------------------
-// Pre-debut auto training (available before the first race, until 2y June)
+// Pre-debut auto training (available while the horse has 通算0戦)
 // ---------------------------------------------------------------------------
 export const PRE_DEBUT_POLICIES = [
   {
@@ -541,15 +628,18 @@ export function getPreDebutPolicy(id) {
 
 export function preDebutMonthsRemaining(state) {
   if (!state) return 0;
-  return Math.max(0, debutMonthIndex() - stateMonthIndex(state));
+  const remaining = MAX_MONTH_INDEX - stateMonthIndex(state) + 1;
+  return Math.max(0, Math.min(12, remaining));
 }
 
-/** True only before the first start, during the 2-year-old January-May window. */
+/**
+ * True while the horse has no career starts (未デビュー), regardless of age.
+ * Late / lateLong horses boarding at 2y June can still use pre-debut auto training.
+ */
 export function canPreDebutAutoTrain(state) {
   if (!state || state.finished) return false;
   if (Array.isArray(state.races) && state.races.length > 0) return false;
-  const p = periodFromIndex(stateMonthIndex(state));
-  return isPreDebutPeriod(p.age, p.month) && stateMonthIndex(state) < debutMonthIndex();
+  return !state.retired && !state.autoRetired;
 }
 
 const PRE_DEBUT_TUNING = {
@@ -634,8 +724,8 @@ function choosePreDebutIntensity(state, trainingId) {
 /**
  * Run pre-debut auto training for the chosen policy and number of months.
  * Uses the normal training/growth/facility rules, rests automatically when
- * tired, and advances the calendar one month at a time. Never crosses into
- * debut month June of the 2-year-old season.
+ * tired, and advances the calendar one month at a time while the horse is
+ * still unraced (通算0戦). Stops at retirement if the career reaches its end.
  */
 export function runPreDebutAutoTraining(state, opts = {}) {
   if (!canPreDebutAutoTrain(state)) return null;
@@ -754,7 +844,7 @@ export function runPreDebutAutoTraining(state, opts = {}) {
 // ---------------------------------------------------------------------------
 // Race rewards (money, experience, fatigue)
 // ---------------------------------------------------------------------------
-const RACE_XP_BASE = { maiden: 4, one: 5, two: 6, g2: 7, g1: 9, arc: 10, dubai: 10 };
+const RACE_XP_BASE = { maiden: 4, one: 5, two: 6, three: 7, open: 8, g3: 7, g2: 8, g1: 10, arc: 10, dubai: 10 };
 
 /**
  * Apply prize money, stat experience, race-day growth and fatigue after a race.
@@ -808,8 +898,10 @@ export function grantRaceRewards(state, race, pos) {
     const cur = Number(state.stats?.[key]);
     if (!Number.isFinite(cur) || cur >= 100) return 0;
     const roll = minAmount + Math.floor(raceRng() * (maxAmount - minAmount + 1));
-    // Linked to the growth curve: peak seasons amplify, decline softens.
-    const scaled = Math.max(1, Math.round(roll * growthRate));
+    // Linked to the growth curve and the staged high-stat brake.
+    const brake = statGrowthBrake(cur);
+    const scaled = Math.round(roll * growthRate * brake);
+    if (scaled <= 0) return 0;
     const after = Math.min(100, cur + scaled);
     const actual = after - cur;
     if (actual > 0) {
@@ -864,6 +956,7 @@ export function grantRaceRewards(state, race, pos) {
     message: growthMessage,
   };
 
+  const aptitudeReveal = revealDistanceAptitudeAfterRace(state, race);
   const fatigue = Math.round(15 + race.distance / 300);
   state.money += prize;
   state.energy = Math.max(0, Math.min(100, state.energy - fatigue));
@@ -872,6 +965,7 @@ export function grantRaceRewards(state, race, pos) {
   return {
     prize, gains, fatigue,
     raceGrowth,
+    aptitudeReveal,
     energyBefore: eb, energyAfter: state.energy,
     conditionBefore: cb, conditionAfter: state.condition,
   };

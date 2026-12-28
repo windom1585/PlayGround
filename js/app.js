@@ -7,6 +7,8 @@ import {
   getRaceById, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
   getRacesForPeriod, raceAgeLabel, periodFromIndex, periodIndexFromAgeMonth, periodLabel,
   getGrowthType, getGrowthStartMonth, growthProfileAt, isPreDebutPeriod,
+  DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, getDistanceCategory, isRaceEligibleForSex,
+  startingStatsForGrowthType,
 } from './data.js';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
@@ -20,7 +22,7 @@ import {
   stateMonthIndex, syncStatePeriod, completeMonth, canRetire, retireState,
   rollGrowthType, growthFor, getScheduledRaces, raceEntryMonthIndex,
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
-  canPreDebutAutoTrain, runPreDebutAutoTraining,
+  canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
 } from './career.js';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
@@ -82,8 +84,8 @@ const COAT_META = [
   { name: '白毛', color: '#e2ddd2' },
 ];
 const PRIZE_SHARE = [0.55, 0.22, 0.12, 0.06, 0.03, 0.015, 0.005, 0];
-const GRADE_LABEL = { maiden: '新馬', one: '1勝クラス', two: '2勝クラス', g2: 'GII', g1: 'GI', arc: 'GI', dubai: 'GI' };
-const GRADE_SHORT = { maiden: '新馬', one: '1勝', two: '2勝', g2: 'GII', g1: 'GI', arc: 'G1', dubai: 'ドバイ' };
+const GRADE_LABEL = { maiden: '新馬', one: '1勝クラス', two: '2勝クラス', three: '3勝クラス', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'GI', dubai: 'GI' };
+const GRADE_SHORT = { maiden: '新馬', one: '1勝', two: '2勝', three: '3勝', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'G1', dubai: 'ドバイ' };
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -158,16 +160,53 @@ function statePeriod() {
   return periodFromIndex(state ? stateMonthIndex(state) : 0);
 }
 
+function horseSex() {
+  return state?.horse?.sex === '牝' ? '牝' : '牡';
+}
+
 function horseAgeLabel() {
   const p = statePeriod();
-  return `${p.age}歳${p.month}月・牡馬`;
+  return `${p.age}歳${p.month}月・${horseSex() === '牝' ? '牝馬' : '牡馬'}`;
 }
 
 function playerProfileFor(race) {
   const age = state ? statePeriod().age : (race?.age || 3);
+  const sex = horseSex();
+  if (sex === '牝') {
+    if (age <= 2) return '牝2 53.0kg';
+    if (age === 3) return '牝3 55.0kg';
+    return `牝${age} ${age >= 4 ? '56.0kg' : '55.0kg'}`;
+  }
   if (age <= 2) return '牡2 55.0kg';
   if (age === 3) return '牡3 57.0kg';
   return `牡${age} ${age >= 4 ? '58.0kg' : '57.0kg'}`;
+}
+
+function aptitudeGradeClass(grade) {
+  if (grade === '◎') return 'is-excellent';
+  if (grade === '○') return 'is-good';
+  if (grade === '△') return 'is-fair';
+  if (grade === '×') return 'is-poor';
+  return 'is-hidden';
+}
+
+function shownAptitude(categoryId) {
+  if (!state?.distanceRevealed?.[categoryId]) return '?';
+  return state?.distanceAptitude?.[categoryId] || '?';
+}
+
+function distanceAptitudeHTML(extraClass = '') {
+  const items = DISTANCE_APTITUDES.map((cat) => {
+    const grade = shownAptitude(cat.id);
+    return `<span class="apt-item ${aptitudeGradeClass(grade)}" title="${esc(cat.label)}：${grade === '?' ? '未開示' : `適性 ${grade}`}"><span class="apt-cat">${esc(cat.short)}</span> <b class="apt-grade">${esc(grade)}</b></span>`;
+  }).join('<span class="apt-sep" aria-hidden="true">/</span>');
+  return `<div class="aptitude-summary${extraClass ? ` ${extraClass}` : ''}" aria-label="距離適性">${items}</div>`;
+}
+
+function raceAptitudeInfo(race) {
+  const cat = getDistanceCategory(race?.distance);
+  const grade = shownAptitude(cat.id);
+  return { cat, grade, revealed: grade !== '?' };
 }
 
 function styleTag(style) {
@@ -239,6 +278,9 @@ function normalizeState(s) {
       if (typeof rg.message !== 'string') rg.message = '';
     }
   }
+  if (!s.horse || typeof s.horse !== 'object') s.horse = {};
+  if (s.horse.sex !== '牝' && s.horse.sex !== '牡') s.horse.sex = '牡';
+  normalizeDistanceAptitudeState(s);
   if (s.route !== '芝' && s.route !== 'ダート') s.route = '芝';
   if (typeof s.finalInvited !== 'boolean') s.finalInvited = !!s.arcInvited;
   // Keep the legacy flag in sync so older v4 saves keep loading cleanly.
@@ -300,6 +342,9 @@ function loadSave() {
       || typeof s.autoRetired !== 'boolean'
       || typeof s.finalInvited !== 'boolean'
       || typeof s.arcInvited !== 'boolean'
+      || !s.horse?.sex
+      || !s.distanceAptitude
+      || !s.distanceRevealed
       || Number(s.week) !== Number(s.monthIndex) + 1
       || (Array.isArray(s.races)
         && s.races.some((r) => r && (!r.rewards || !r.rewards.gains || !r.rewards.raceGrowth || !r.rewards.raceGrowth.gains)));
@@ -529,7 +574,7 @@ function createState(naming) {
   const startMonth = getGrowthStartMonth(growthType);
   const startIndex = periodIndexFromAgeMonth(CAREER_START_AGE, startMonth);
   const period = periodFromIndex(startIndex);
-  return {
+  const newState = {
     version: SAVE_VERSION,
     seed,
     route: route.id,
@@ -544,6 +589,7 @@ function createState(naming) {
     },
     horse: {
       name: naming.name.trim() || DEFAULT_HORSE.name,
+      sex: naming.sex === '牝' ? '牝' : '牡',
       style: foal.style,
       silkId: naming.silkId,
       coat: foal.coat,
@@ -558,7 +604,7 @@ function createState(naming) {
     trainingsThisMonth: 0,
     energy: 85,
     condition: 70,
-    stats: { ...foal.stats },
+    stats: startingStatsForGrowthType(foal.stats, growthType),
     money: 0,
     races: [],
     titles: [],
@@ -576,6 +622,8 @@ function createState(naming) {
     autoLog: [],
     createdAt: Date.now(),
   };
+  normalizeDistanceAptitudeState(newState);
+  return newState;
 }
 
 // Build the 8-runner field: rivals 1-7 plus the player's horse as #8.
@@ -594,6 +642,7 @@ function buildField(race) {
     profile: playerProfileFor(race),
     isPlayer: true,
     formBoost: formBoostFrom(state.energy, state.condition),
+    aptitudeMod: APTITUDE_PERFORMANCE[state.distanceAptitude?.[getDistanceCategory(race?.distance).id]] || 0,
   };
   return [...race.rivals, player];
 }
@@ -667,12 +716,12 @@ function helpModalHTML() {
         <li><b>生産：</b>選択した路線に適した実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。ダート路線ではダート適性の実在馬だけが候補に並びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。</li>
         <li><b>成長型：</b>早熟・普通・晩成・早熟持続・晩成持続の5タイプ。持続型は低確率で、成長曲線・調教の伸び・ピークアウトの時期が変わります。カレンダー横の成長グラフで現在の成長状態（成長／ピーク／維持／ピークアウト）を確認できます。</li>
         <li><b>調教：</b>1ヶ月に最大2回まで調教できます。休養・レースでターン完了。追い切りは成功すれば大きな成長が狙えますが、失敗リスクと疲労も大きい高リスク・高ボーナス。併せ馬はスピード・パワー（スタミナ）・気合・切れ味を同時に鍛えます。おまかせと手動選択を切り替えられます。</li>
-        <li><b>デビュー前：</b>2歳6月の新馬戦解禁前はレースに出走できません。未出走のデビュー前期間に限り、<b>デビュー前おまかせ育成</b>で方針（バランス／スピード・短距離／スタミナ・中長距離）と期間を選んで一括育成できます。通常の調教・休養で1ヶ月ずつ進めることもできます。</li>
-        <li><b>レース：</b>2歳6月以降、レースがある月は出走候補から自由に選べます。出走しない場合は見送って翌月へ。通常レースは自動観戦で、<b>凱旋門賞・ドバイワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
+        <li><b>デビュー前：</b>2歳6月の新馬戦解禁前はレースに出走できません。通算0戦の間は入厩時期や年齢に関わらず、<b>デビュー前おまかせ育成</b>で方針（バランス／スピード・短距離／スタミナ・中長距離）と期間を選んで一括育成できます。通常の調教・休養で1ヶ月ずつ進めることもできます。</li>
+        <li><b>レース：</b>2歳6月以降、国内芝の条件戦・重賞・G1から出走レースを自由に選べます（牝馬は牝馬限定重賞にも出走可能）。距離適性は短距離・マイル・中距離・長距離の4区分で、入厩時に得意な1区分だけが開示され、出走や厩舎の見立てで残りが判明します。未開示の適性もレース性能にわずかに反映されます。出走しない場合は見送って翌月へ。通常レースは自動観戦で、<b>凱旋門賞・ドバイワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
         <li><b>海外決戦：</b>凱旋門賞は4〜7歳の10月、ドバイワールドカップは4〜7歳の3月に毎年挑戦できます。SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
         <li><b>古馬G1と引退：</b>4歳以上は春秋の古馬G1が毎年循環します。4歳1月以降はいつでも<b>任意引退</b>できます。7歳12月を終えると自動引退し、キャリアの幕が閉じます。</li>
       </ol>
-      <div class="help-tip"><b>攻略のヒント：</b>2400mの凱旋門賞・2000mのドバイワールドカップではスタミナの重要度が高くなります。芝路線の3歳クラシック（皐月賞・東京優駿・菊花賞）や古馬G1、ダート路線の各重賞にも挑戦できます。生産で路線に合う両親を選び、月ごとの調教回数を有効に使い、レース経験を積んで愛馬を成長させましょう。進行状況は自動保存されます。</div>
+      <div class="help-tip"><b>攻略のヒント：</b>2400mの凱旋門賞・2000mのドバイワールドカップではスタミナの重要度が高くなります。芝路線の3歳クラシック（春嵐賞・碧波大賞・秋嶺賞）や牝馬三冠（花霞賞・白百合大賞・秋沙賞）、古馬G1、ダート路線の各重賞にも挑戦できます。生産で路線に合う両親を選び、月ごとの調教回数を有効に使い、レース経験を積んで愛馬を成長させましょう。進行状況は自動保存されます。</div>
     </div>
     <div class="modal-actions"><button type="button" class="btn btn-dark" data-action="close-modal">とじる</button></div>`;
 }
@@ -1027,7 +1076,8 @@ function renderBreeding() {
 // Naming screen (name and silks for the produced foal)
 // ---------------------------------------------------------------------------
 function ensureNaming() {
-  if (!ui.naming) ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId };
+  if (!ui.naming) ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId, sex: '牡' };
+  if (ui.naming.sex !== '牝' && ui.naming.sex !== '牡') ui.naming.sex = '牡';
   return ui.naming;
 }
 
@@ -1046,7 +1096,7 @@ function previewHorseHTML() {
       <div>
         <div class="preview-name" id="preview-name">${esc(n.name.trim() || '（馬名未入力）')}</div>
         <div class="preview-meta">
-          <span class="preview-chip">2歳 牡馬</span>
+          <span class="preview-chip">2歳 ${n.sex === '牝' ? '牝馬' : '牡馬'}</span>
           <span class="preview-chip preview-chip--route${route.id === 'ダート' ? ' is-dirt' : ''}">${esc(route.label)}路線</span>
           <span class="preview-chip">${esc(foal.style)}</span>
           <span class="preview-chip">${esc(silks.name)}</span>
@@ -1094,6 +1144,13 @@ function renderNaming() {
           <div class="name-input-wrap">
             <input id="horse-name" class="name-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" value="${esc(n.name)}" placeholder="ソウキュウノツバサ">
             <span class="name-count" id="name-count">${[...n.name].length} / 12</span>
+          </div>
+
+          <div class="option-block">
+            <span class="field-label">性別 <small>牝馬は牝馬限定重賞にも出走できます</small></span>
+            <div class="sex-options" role="group" aria-label="愛馬の性別">
+              ${['牡', '牝'].map((sex) => `<button type="button" class="sex-option${n.sex === sex ? ' is-selected' : ''}" data-action="select-sex" data-value="${sex}" aria-pressed="${n.sex === sex ? 'true' : 'false'}"><b>${sex}馬</b><small>${sex === '牡' ? '牡馬クラシック／全レース' : '牝馬三冠／牝馬限定戦'}</small></button>`).join('')}
+            </div>
           </div>
 
           <div class="option-block">
@@ -1288,6 +1345,10 @@ function horseCardHTML(preview) {
       <div class="record-cell"><b>${races}</b><span>出走</span></div>
       <div class="record-cell"><b>${wins}</b><span>勝利</span></div>
       <div class="record-cell"><b>${races ? Math.round((wins / races) * 100) : 0}%</b><span>勝率</span></div>
+    </div>
+    <div class="apt-profile" aria-label="距離適性">
+      <div class="apt-head"><span>距離適性</span><small>未開示は「?」／ 出走と厩舎見立てで判明</small></div>
+      ${distanceAptitudeHTML('is-profile')}
     </div>
     <div class="title-history" aria-label="主な勝鞍">
       <span class="title-history-label">主な勝鞍</span>
@@ -1491,6 +1552,17 @@ function autoTrainingPanelHTML(final = false) {
   </section>`;
 }
 
+function raceTagsHTML(race) {
+  const items = [];
+  if (race.sexRestriction === '牝') items.push('牝馬限定');
+  if (race.condition) items.push(race.condition);
+  for (const tag of race.tags || []) {
+    if (!items.includes(tag)) items.push(tag);
+  }
+  if (!items.length) return '';
+  return `<div class="ro-tags">${items.map((tag) => `<span class="ro-tag-chip${/クラシック|三冠|牝馬限定|古馬王道/.test(tag) ? ' is-major' : ''}">${esc(tag)}</span>`).join('')}</div>`;
+}
+
 function raceSelectPanelHTML() {
   const route = stateRoute();
   const idx = stateMonthIndex(state);
@@ -1500,6 +1572,10 @@ function raceSelectPanelHTML() {
   const cards = races.map((race) => {
     const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
     const isFinal = race.id === route.finalId;
+    const apt = raceAptitudeInfo(race);
+    const aptDesc = apt.revealed
+      ? `${apt.grade}（${apt.grade === '◎' ? '最適' : apt.grade === '○' ? '適性' : apt.grade === '△' ? 'やや課題' : '不向き'}）`
+      : '未開示（出走で判明）';
     let note = '';
     if (race.id === route.qualifierId) note = `優勝すれば${route.finalName}（${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月）へ招待`;
     if (isFinal) note = '招待制 ／ あなたが手綱を取り、SPACE・PUSHで仕掛ける';
@@ -1508,8 +1584,14 @@ function raceSelectPanelHTML() {
       <h3 class="ro-name">${esc(race.name)}</h3>
       <p class="ro-en">${esc(race.nameEn)}</p>
       <p class="ro-tag">${esc(race.tagline)}</p>
+      ${raceTagsHTML(race)}
       <div class="ro-meta">
         <span>${raceSurface(race)} ${race.distance}m</span><span>${esc(raceAgeLabel(race))}</span><span>${esc(race.course)}</span><span>${esc(race.weather)}・${esc(race.going)}</span><span>1着 ${esc(formatMoney(firstPrize))}</span>
+      </div>
+      <div class="ro-aptitude ${aptitudeGradeClass(apt.grade)}" aria-label="このレースの距離適性">
+        <span class="ra-label">距離適性 <b>${esc(apt.cat.label)}</b></span>
+        <strong class="ra-grade">${esc(apt.grade)}</strong>
+        <span class="ra-desc">${esc(aptDesc)}</span>
       </div>
       <p class="ro-desc">${esc(race.description)}</p>
       ${note ? `<div class="ro-note">${isFinal ? ICON.invite : ICON.trophy}<span>${esc(note)}</span></div>` : ''}
@@ -1526,6 +1608,10 @@ function raceSelectPanelHTML() {
       <div>
         <p class="eyebrow">RACE MONTH ／ ${esc(route.en)} ROUTE</p>
         <h2>出走レースを選ぶ <span>${esc(periodLabel(idx))}</span></h2>
+        <div class="race-apt-summary">
+          ${distanceAptitudeHTML('is-select')}
+          <small>未開示の適性もレース性能へわずかに反映されます。</small>
+        </div>
       </div>
       <p class="panel-note">出るレースは自分で選択。${isLastMonth ? '最終月です。' : '見送って休養することもできます。'}</p>
     </div>
@@ -1566,9 +1652,10 @@ function preDebutPeriodOptions() {
     if (months < 1 || months > remaining || monthsList.some((o) => o.months === months)) return;
     monthsList.push({ months, label });
   };
-  add(remaining, `2歳6月の新馬戦解禁まで（${remaining}ヶ月）`);
+  add(remaining, `通算0戦の間まとめて育成（${remaining}ヶ月）`);
   add(1, '1ヶ月');
   add(3, '3ヶ月');
+  add(6, '6ヶ月');
   return monthsList;
 }
 
@@ -1589,7 +1676,7 @@ function preDebutPanelHTML() {
     <div class="pd-copy">
       <p class="eyebrow">PRE-DEBUT AUTO TRAINING</p>
       <h2>デビュー前おまかせ育成 <span>${esc(periodLabel(stateMonthIndex(state)))}</span></h2>
-      <p class="panel-note">まだレースに出走していません。方針と期間を選んで、2歳6月の新馬戦解禁までをまとめて育成できます（残り${remaining}ヶ月）。</p>
+      <p class="panel-note">通算0戦の間は、入厩時期や年齢に関わらず方針と期間を選んでまとめて育成できます（最大${remaining}ヶ月まで一括対応）。</p>
     </div>
     <button type="button" class="btn btn-gold" data-action="open-pre-debut-auto">デビュー前おまかせ育成 ${ICON.arrow}</button>
   </section>`;
@@ -1626,7 +1713,7 @@ function preDebutAutoModalHTML() {
     <p class="eyebrow">PRE-DEBUT AUTO TRAINING</p>
     <h3 class="modal-title">デビュー前おまかせ育成</h3>
     <div class="modal-body pre-debut-modal">
-      <p class="pd-lead">現在 <b>${esc(periodLabel(idx))}</b>。デビュー前の期間だけ、育成方針と期間を選んで一括進行できます。体力が低下した場合は自動で休養し、成長型補正と育成場ボーナスも反映されます。</p>
+      <p class="pd-lead">現在 <b>${esc(periodLabel(idx))}</b>。通算0戦の間はいつでも、育成方針と期間を選んで一括進行できます。体力が低下した場合は自動で休養し、成長型補正と育成場ボーナスも反映されます。</p>
       <section class="pd-block" aria-label="現在のステータス">
         <span class="pd-block-title">現在のステータス</span>
         <div class="pd-stat-grid">${statsHTML}</div>
@@ -1938,6 +2025,7 @@ function raceIsScheduledNow(race) {
   if (race.surface !== state.route) return false;
   if (race.month !== p.month) return false;
   if (p.age < (race.minAge ?? race.age) || p.age > (race.maxAge ?? race.minAge ?? race.age)) return false;
+  if (!isRaceEligibleForSex(race, horseSex())) return false;
   if (race.invitationOnly && !isFinalInvited()) return false;
   return true;
 }
@@ -1988,6 +2076,7 @@ function renderRaceDay() {
 
   const isFinal = race.id === route.finalId;
   const isQualifier = race.id === route.qualifierId;
+  const raceApt = raceAptitudeInfo(race);
   const note = isQualifier
     ? `<div class="rh-note">${ICON.trophy}<span>優勝すれば、${esc(route.finalName)}（${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月・GI）への招待状が届きます。</span></div>`
     : isFinal
@@ -2003,7 +2092,7 @@ function renderRaceDay() {
           <span>${esc(race.no)} / ${esc(GRADE_LABEL[race.gradeKey] || race.grade)}</span>
           <strong>${esc(race.name)}</strong>
         </div>
-        <div class="paddock-race-meta">${raceSurface(race)} ${race.distance}m　${esc(race.weather)}・${esc(race.going)}　発走 ${esc(race.postTime)}</div>
+        <div class="paddock-race-meta">${raceSurface(race)} ${race.distance}m　${esc(race.weather)}・${esc(race.going)}　発走 ${esc(race.postTime)}　距離適性 ${esc(raceApt.cat.label)} <b>${esc(raceApt.grade)}</b></div>
       </header>
 
       <main class="paddock-main">
@@ -3126,6 +3215,28 @@ function jockeyLossComment(res) {
   return { tag: parts.tag, text };
 }
 
+function aptitudeRevealHTML(reveal) {
+  if (!reveal || typeof reveal !== 'object') return '';
+  const newly = Array.isArray(reveal.newlyRevealed) ? reveal.newlyRevealed : [];
+  const ranGrade = reveal.ranGrade || '?';
+  const ranLabel = reveal.ranCategoryLabel || '今回の距離';
+  const reasonText = reveal.reason === 'ran'
+    ? '今回走った距離区分の適性が判明しました。'
+    : reveal.reason === 'observation'
+      ? '既に判明していた距離を走り、厩舎の見立てで未開示の1区分が判明しました。'
+      : '全ての距離適性が判明済みです。';
+  const remainingHidden = DISTANCE_APTITUDES.filter((cat) => !state?.distanceRevealed?.[cat.id]).length;
+  const rows = newly.map((item) => `<span class="arv-item ${aptitudeGradeClass(item.grade)}"><span class="arv-cat">${esc(item.label)}</span><b class="arv-grade">${esc(item.grade)}</b></span>`).join('');
+  const ranRow = `<span class="arv-ran ${aptitudeGradeClass(ranGrade)}">今回の距離 <b>${esc(ranLabel)}</b><strong>${esc(ranGrade)}</strong></span>`;
+  return `
+            <div class="apt-reveal${newly.length ? '' : ' is-complete'}" aria-label="距離適性の開示">
+              <div class="arv-head"><span class="arv-label">今回新しく判明した距離適性</span>${newly.length ? '<span class="arv-badge">NEW</span>' : ''}</div>
+              <div class="arv-list">${rows || ranRow}</div>
+              ${newly.length ? `<div class="arv-ran-wrap">${ranRow}</div>` : ''}
+              <p class="arv-note">${esc(reasonText)}${remainingHidden > 0 ? ` 未開示は残り${remainingHidden}区分。` : ' 全4区分が開示されました。'}</p>
+            </div>`;
+}
+
 function renderResult() {
   const res = ui.result;
   if (!res) { ui.screen = 'stable'; return renderStable(); }
@@ -3211,6 +3322,10 @@ function renderResult() {
               </div>
               <small class="rg-note">成長曲線 ×${raceGrowth.growthRate.toFixed(2)}${raceGrowth.growthStatus ? `（${raceGrowth.growthStatus}）` : ''} ／ 走った距離と勝敗に応じて成長</small>
             </div>` : '';
+  const aptitudeReveal = rawRewards.aptitudeReveal && typeof rawRewards.aptitudeReveal === 'object'
+    ? rawRewards.aptitudeReveal
+    : null;
+  const aptitudeRevealBlock = aptitudeRevealHTML(aptitudeReveal);
 
   let actions = '';
   let inviteCallout = '';
@@ -3300,6 +3415,7 @@ function renderResult() {
             ${arcExtra}
             <div class="gain-chips">${gainChips || '<span class="gain-chip is-max"><i>経</i>経験なし</span>'}</div>
             ${raceGrowthHTML}
+            ${aptitudeRevealBlock}
           </section>
           ${jockeyComment ? `
           <section class="jockey-comment" aria-label="騎手からの敗戦コメント">
@@ -3425,11 +3541,17 @@ function renderEnding() {
     ? sorted.map((r) => {
       const mp = raceEntryMonthIndex(r);
       const whenLabel = r.period || (r.month ? `${r.age}歳${r.month}月` : periodLabel(mp));
+      const newlyApt = Array.isArray(r.rewards?.aptitudeReveal?.newlyRevealed)
+        ? r.rewards.aptitudeReveal.newlyRevealed
+        : [];
+      const aptHistory = newlyApt.length
+        ? `<small class="hr-apt">距離適性判明: ${newlyApt.map((item) => `${esc(item.label)}${esc(item.grade)}`).join('・')}</small>`
+        : '';
       return `
       <div class="history-row${r.pos === 1 ? ' is-won' : ''}">
         <span class="hr-week">${esc(whenLabel)}</span>
         <span class="hr-grade">${gradeBadge({ gradeKey: r.gradeKey, grade: r.grade })}</span>
-        <span class="hr-race"><b>${esc(r.raceName)}</b><small>${esc(r.course)} ${esc(r.surface || '芝')}${r.distance}m</small></span>
+        <span class="hr-race"><b>${esc(r.raceName)}</b><small>${esc(r.course)} ${esc(r.surface || '芝')}${r.distance}m</small>${aptHistory}</span>
         <span class="hr-pos">${r.pos}着</span>
         <span class="rr-margin">${r.pos === 1 ? '—' : marginLabel(r.margin)}</span>
         <span class="hr-time">${formatTime(r.time)}</span>
@@ -3817,13 +3939,19 @@ function handleAction(action, el, e) {
     }
     case 'breed-confirm':
       if (!currentFoal().foal) break;
-      ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId };
+      ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId, sex: '牡' };
       ui.screen = 'naming';
       sound.select();
       render();
       break;
     case 'go-breeding':
       ui.screen = 'breeding';
+      render();
+      break;
+    case 'select-sex':
+      if (el.dataset.value !== '牡' && el.dataset.value !== '牝') break;
+      ensureNaming().sex = el.dataset.value;
+      sound.select();
       render();
       break;
     case 'select-silk':

@@ -144,6 +144,8 @@ export function buildRaceContext(race, horses) {
     const st = STYLE_INFO[h.style] || STYLE_INFO['先行'];
     const s = simStats[i];
     const formBoost = h.formBoost || 0;
+    // Hidden and revealed distance aptitudes both lightly shape race performance.
+    const aptitudeTerm = (Number.isFinite(Number(h.aptitudeMod)) ? Number(h.aptitudeMod) : 0) * 0.45;
     const kickAmp = (0.0165 + (s.kick - 70) * 0.00042) * st.kickMul;
     return {
       horse: h,
@@ -151,7 +153,7 @@ export function buildRaceContext(race, horses) {
       num: h.num,
       style: st,
       styleName: h.style,
-      abilityTerm: (raw[i] - meanRaw) * ABILITY_COEF + formBoost,
+      abilityTerm: (raw[i] - meanRaw) * ABILITY_COEF + formBoost + aptitudeTerm,
       startTerm: ((s.start - 70) / 100) * START_COEF,
       gritTerm: ((s.grit - 80) / 100) * GRIT_COEF,
       kickAmp,
