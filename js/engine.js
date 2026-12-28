@@ -7,6 +7,7 @@ import {
   RACE_STYLES, getJockeyById, getHorseJockeySetup, evaluateJockeyFit,
   weightAllowanceApplies, JOCKEY_RANK_EXECUTION, jockeyCallText,
 } from './jockeys.js';
+import { buildGearMods, formatGearName } from './gear.js';
 
 export const STYLES = ['逃げ', '先行', '差し', '追込'];
 
@@ -248,9 +249,12 @@ export function buildRaceContext(race, horses) {
     const s = simStats[i];
     const formBoost = h.formBoost || 0;
     const jockeyMods = buildJockeyMods(race, h);
+    // Gear applies to both the player's horse and auto-geared rivals.
+    const gearMods = buildGearMods(race, h);
     // Hidden and revealed distance aptitudes both lightly shape race performance.
     const aptitudeTerm = (Number.isFinite(Number(h.aptitudeMod)) ? Number(h.aptitudeMod) : 0) * 0.45;
-    const kickAmp = (0.0165 + (s.kick - 70) * 0.00042) * st.kickMul * (jockeyMods ? jockeyMods.kickMul : 1);
+    const kickAmp = (0.0165 + (s.kick - 70) * 0.00042) * st.kickMul
+      * (jockeyMods ? jockeyMods.kickMul : 1) * (gearMods?.kickMul || 1);
     return {
       horse: h,
       index: i,
@@ -258,11 +262,14 @@ export function buildRaceContext(race, horses) {
       style: st,
       styleName: h.style,
       jockeyMods,
-      abilityTerm: (raw[i] - meanRaw) * ABILITY_COEF + formBoost + aptitudeTerm + (jockeyMods?.abilityBonus || 0),
-      startTerm: ((s.start - 70) / 100) * START_COEF + (jockeyMods?.startBonus || 0),
-      gritTerm: ((s.grit - 80) / 100) * GRIT_COEF + (jockeyMods?.gritBonus || 0),
+      gearMods,
+      abilityTerm: (raw[i] - meanRaw) * ABILITY_COEF + formBoost + aptitudeTerm
+        + (jockeyMods?.abilityBonus || 0) + (gearMods?.abilityBonus || 0),
+      startTerm: ((s.start - 70) / 100) * START_COEF + (jockeyMods?.startBonus || 0) + (gearMods?.startBonus || 0),
+      gritTerm: ((s.grit - 80) / 100) * GRIT_COEF + (jockeyMods?.gritBonus || 0) + (gearMods?.gritBonus || 0),
       kickAmp,
-      staminaPool: 0.50 + clamp(s.stamina, 0, 120) / 100 * 0.62 + (jockeyMods?.staminaBonus || 0),
+      staminaPool: 0.50 + clamp(s.stamina, 0, 120) / 100 * 0.62
+        + (jockeyMods?.staminaBonus || 0) + (gearMods?.staminaBonus || 0),
       staminaStat: s.stamina,
       kickStat: s.kick,
       speedStat: s.speed,
@@ -311,6 +318,7 @@ function makeNoise(rng, runner, pace) {
   const moveTiming = rng();
 
   const mods = runner.jockeyMods;
+  const gear = runner.gearMods;
   let goTau = st.goTau + goJitter;
   if (pace === 'high' && st.frontness >= 0.6) goTau -= 0.012;
   if (pace === 'slow' && st.frontness >= 0.6) goTau += 0.014;
@@ -319,6 +327,7 @@ function makeNoise(rng, runner, pace) {
   let blocked = false;
   let hang = false;
   let upset = false;
+  const baseHang = st.frontness >= 0.6 ? 0.10 : 0.05;
   if (mods) {
     const execRoll = rng();
     executed = execRoll >= (1 - mods.executionProb);
@@ -326,12 +335,11 @@ function makeNoise(rng, runner, pace) {
       const blockRoll = rng();
       blocked = blockRoll < mods.blockedChance * (executed ? 1 : 1.25);
     }
-    const baseHang = st.frontness >= 0.6 ? 0.10 : 0.05;
     const hangMul = mods.tempoId === 'relax'
       ? (mods.special === 'relaxHang' ? 0 : 0.25)
       : 1;
     const hangRoll = rng();
-    hang = hangRoll < baseHang * hangMul;
+    hang = hangRoll < baseHang * hangMul * (gear?.hangChanceMul ?? 1);
     if (mods.upsetFlag) {
       const upsetRoll = rng();
       upset = upsetRoll < 0.35;
@@ -339,6 +347,10 @@ function makeNoise(rng, runner, pace) {
     goTau += mods.goTauOffset * (executed ? 1 : 0.25);
     if (blocked) goTau += 0.02;
     if (!executed) goTau += 0.012;
+  } else if (gear && gear.rivalHangRisk > 0) {
+    // Rivals only ever hang from a gear side effect (blinkers / cheekpieces).
+    const hangRoll = rng();
+    hang = hangRoll < baseHang * gear.rivalHangRisk * 10;
   }
 
   const isCloser = st.key === 'sashi' || st.key === 'oikomi';
@@ -425,12 +437,16 @@ function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
       const energyMul = clamp(0.22 + energyRatio * 1.55, 0.08, 1.16);
 
       const jm = r.jockeyMods;
+      const gm = r.gearMods;
       let v = 1 + r.abilityTerm + d.form;
       v += startW * (r.startTerm + d.gate);
       const follow = 0.55 + 0.25 * st.frontness;
       v += earlyW * (st.early + temp.speed * follow);
       v += midW * (st.mid + temp.speed * 0.45 * follow);
       v += lateW * (st.late + temp.sign * st.paceSens * PACE_COEF);
+      if (gm) {
+        v += earlyW * gm.earlyOffset + lateW * gm.lateOffset;
+      }
       if (jm) {
         const reliability = d.executed ? 1 : 0.35;
         v += earlyW * jm.earlyOffset * reliability + lateW * jm.lateOffset * reliability;
@@ -450,7 +466,7 @@ function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
       if (kickRamp > 0) {
         let kickFactor = jm ? (d.executed ? 1 : 0.95) : 1;
         if (jm && d.blocked) kickFactor *= 0.86;
-        if (jm && d.hang) kickFactor *= 0.92;
+        if ((jm || gm) && d.hang) kickFactor *= 0.92;
         if (jm && d.upset) kickFactor *= 1.04;
         v += kickRamp * r.kickAmp * (d.makuri ? 0.76 : 1) * energyMul * (1 + d.kick) * kickFactor;
       }
@@ -468,10 +484,14 @@ function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
       let drain = BASE_DRAIN * temp.intensity * st.drain * ctx.drainScale;
       if (kickRamp > 0) drain += KICK_DRAIN * kickRamp * (d.makuri ? 0.8 : 1);
       if (macRamp > 0) drain += MAKURI_DRAIN * macRamp;
-      if (jm) {
-        let drainMul = jm.drainMul;
-        if (!d.executed) drainMul *= 1.03;
+      if (jm || gm) {
+        let drainMul = 1;
+        if (jm) {
+          drainMul *= jm.drainMul;
+          if (!d.executed) drainMul *= 1.03;
+        }
         if (d.hang) drainMul *= 1.08;
+        if (gm) drainMul *= gm.drainMul;
         drain *= drainMul;
       }
       stamina[i] -= drain * dt;
@@ -630,7 +650,10 @@ export function buildCallEvents(sim, opts = {}) {
   const { ctx } = sim;
   const n = ctx.runners.length;
   const playerIdx = ctx.runners.findIndex((r) => r.horse.isPlayer);
-  const name = (idx) => ctx.runners[idx].horse.name;
+  const name = (idx) => {
+    const horse = ctx.runners[idx].horse;
+    return formatGearName(horse.name, horse.gearId, horse.gearFirstBlinker);
+  };
   const progressOf = opts.progressAt || ((idx, tau) => progressAt(sim, idx, tau));
   const finishOf = opts.finishAt || ((idx) => sim.finish[idx]);
   const orderAt = (tau) => {
@@ -813,7 +836,7 @@ export function buildCallEvents(sim, opts = {}) {
 const oddsCache = new Map();
 
 export function oddsCacheKey(race, horses) {
-  return race.id + '|' + horses.map((h) => `${h.num}:${h.name}:${h.style}:${h.jockeyId || ''}:${h.raceStyle || ''}:${h.tempoInstruction || ''}:${h.stats.speed},${h.stats.stamina},${h.stats.kick},${h.stats.start},${h.stats.grit}:${(h.formBoost || 0).toFixed(4)}`).join('|');
+  return race.id + '|' + horses.map((h) => `${h.num}:${h.name}:${h.style}:${h.jockeyId || ''}:${h.raceStyle || ''}:${h.tempoInstruction || ''}:${h.stats.speed},${h.stats.stamina},${h.stats.kick},${h.stats.start},${h.stats.grit}:${(h.formBoost || 0).toFixed(4)}:${h.gearId || 'none'}:${h.gearFirstBlinker ? '1' : '0'}:${h.highTension ? 'H' : 'n'}`).join('|');
 }
 
 export function computeOdds(ctx, nSims = 1600) {

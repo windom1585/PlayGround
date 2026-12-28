@@ -35,6 +35,11 @@ import {
   isValidRaceStyleChoice, isValidTempoInstruction,
   weightAllowanceApplies, evaluateJockeyFit, jockeyResultMemo, jockeyResultComment,
 } from './jockeys.js';
+import {
+  GEAR_CHOICES, DEFAULT_GEAR_ID, getGear, isValidGearId, normalizeHorseGear,
+  getHorseGearState, gearBadgeHTML, formatGearName, gearEffectSummary, gearMemoLine,
+  assignRivalGear,
+} from './gear.js';
 
 const SAVE_KEY = 'sky-turf-career-v4';
 const PERSIST_KEY = 'sky-turf-persistent-v1';
@@ -275,6 +280,7 @@ function normalizeState(s) {
   if (!s.horse || typeof s.horse !== 'object') s.horse = {};
   if (s.horse.sex !== '牝' && s.horse.sex !== '牡') s.horse.sex = '牡';
   normalizeHorseJockeySetup(s.horse);
+  normalizeHorseGear(s.horse);
   normalizeDistanceAptitudeState(s);
   if (s.route !== '芝' && s.route !== 'ダート') s.route = '芝';
   if (typeof s.finalInvited !== 'boolean') s.finalInvited = !!s.arcInvited;
@@ -341,6 +347,8 @@ function loadSave() {
       || !hasJockeyId(s.horse?.jockeyId)
       || !isValidRaceStyleChoice(s.horse?.raceStyle)
       || !isValidTempoInstruction(s.horse?.tempoInstruction)
+      || !isValidGearId(s.horse?.gearId)
+      || typeof s.horse?.usedBlinkers !== 'boolean'
       || !s.distanceAptitude
       || !s.distanceRevealed
       || Number(s.week) !== Number(s.monthIndex) + 1
@@ -596,6 +604,8 @@ function createState(naming) {
       jockeyId: DEFAULT_JOCKEY_ID,
       raceStyle: 'auto',
       tempoInstruction: DEFAULT_TEMPO_INSTRUCTION,
+      gearId: DEFAULT_GEAR_ID,
+      usedBlinkers: false,
       silkId: naming.silkId,
       coat: foal.coat,
     },
@@ -635,6 +645,8 @@ function createState(naming) {
 function buildField(race) {
   const silks = activeSilks();
   const setup = getHorseJockeySetup(state.horse);
+  const playerGear = getHorseGearState(state.horse);
+  const monthIdx = stateMonthIndex(state);
   const player = {
     num: 8,
     name: state.horse.name,
@@ -644,6 +656,8 @@ function buildField(race) {
     tempoInstruction: setup.tempoId,
     naturalStyle: setup.naturalStyle,
     style: setup.effectiveStyle,
+    gearId: playerGear.gearId,
+    gearFirstBlinker: playerGear.isFirstBlinkers,
     stats: { ...state.stats },
     form: [],
     comment: '',
@@ -654,7 +668,16 @@ function buildField(race) {
     formBoost: formBoostFrom(state.energy, state.condition),
     aptitudeMod: APTITUDE_PERFORMANCE[state.distanceAptitude?.[getDistanceCategory(race?.distance).id]] || 0,
   };
-  return [...race.rivals, player];
+  const rivals = race.rivals.map((h) => {
+    const assigned = assignRivalGear(race, h, `${state.seed}:${monthIdx}:${race.id}:${h.num}:${h.name}`);
+    return {
+      ...h,
+      gearId: assigned.gearId,
+      gearFirstBlinker: assigned.firstBlinker,
+      highTension: assigned.highTension,
+    };
+  });
+  return [...rivals, player];
 }
 
 function monthResult(monthIndex) {
@@ -2314,6 +2337,7 @@ function raceIsScheduledNow(race) {
 
 function paddockJockeyPanelHTML(race) {
   const setup = getHorseJockeySetup(state.horse);
+  const gearState = getHorseGearState(state.horse);
   const jockey = setup.jockey;
   const fit = evaluateJockeyFit(jockey, {
     style: setup.effectiveStyle,
@@ -2334,6 +2358,12 @@ function paddockJockeyPanelHTML(race) {
     const active = setup.tempoId === tempo.id;
     return `<button type="button" class="js-pill${active ? ' is-active' : ''}" data-action="set-tempo-instruction" data-id="${esc(tempo.id)}" aria-pressed="${active}" title="${esc(tempo.desc)}">${esc(tempo.short)}</button>`;
   }).join('');
+  const gearButtons = GEAR_CHOICES.map((gear) => {
+    const active = gearState.gearId === gear.id;
+    return `<button type="button" class="js-pill${active ? ' is-active' : ''}" data-action="set-gear" data-id="${esc(gear.id)}" aria-pressed="${active}" title="${esc(gear.desc)}">${esc(gear.label)}</button>`;
+  }).join('');
+  const gearSummary = `${gearState.gear.name}${gearState.isFirstBlinkers ? '・初' : ''}`;
+  const gearNote = gearEffectSummary(gearState.gearId, gearState.isFirstBlinkers, race);
   const styleSummary = setup.raceStyle === 'auto' ? `おまかせ（${setup.naturalStyle}）` : setup.effectiveStyle;
   const fitBadge = fit.matched ? '<span class="js-fit is-match">相性○</span>' : '<span class="js-fit">相性—</span>';
   const allowBadge = jockey.allowanceKg > 0
@@ -2362,6 +2392,11 @@ function paddockJockeyPanelHTML(race) {
       <span class="js-axis-label">仕掛け<small>${esc(setup.tempo.label)}</small></span>
       <div class="js-pills" role="group" aria-label="仕掛け">${tempoButtons}</div>
     </div>
+    <div class="js-axis js-axis--gear">
+      <span class="js-axis-label">馬具<small>${esc(gearSummary)}</small></span>
+      <div class="js-pills" role="group" aria-label="馬具">${gearButtons}</div>
+    </div>
+    <p class="js-note js-gear-note${gearState.isFirstBlinkers ? ' is-first' : ''}">${esc(gearNote)}</p>
     <p class="js-note">${esc(setup.tempo.desc)}${allowBadge ? ` ${allowBadge}` : ''}</p>
   </div>`;
 }
@@ -2446,7 +2481,7 @@ function renderRaceDay() {
     return `<button type="button" class="paddock-runner${selected ? ' is-selected' : ''}${isPlayer ? ' is-my-horse' : ''}" data-action="paddock-select-horse" data-num="${h.num}" aria-label="${esc(h.name)}（${esc(stateInfo.short)}：${esc(stateInfo.label)}）を表示">
       <span class="pr-num">${h.num}</span>
       <span class="pr-silk">${silkSVG(h.silks)}</span>
-      <span class="pr-name">${esc(h.name)}${isPlayer ? '<small>MY HORSE</small>' : ''}</span>
+      <span class="pr-name">${gearBadgeHTML(h.gearId, h.gearFirstBlinker)}${esc(h.name)}${isPlayer ? '<small>MY HORSE</small>' : ''}</span>
       <span class="pr-state is-${stateInfo.tone}" title="${esc(stateInfo.short)}：${esc(stateInfo.label)}">${stateInfo.arrow}</span>
       <span class="pr-pop">${pop}人気</span>
     </button>`;
@@ -2485,7 +2520,7 @@ function renderRaceDay() {
           <div class="paddock-nameplate">
             ${isActivePlayer ? '<span class="my-horse-tag">MY HORSE</span>' : ''}
             <span class="pn-num">${active.num}</span>
-            <strong>${esc(active.name)}</strong>
+            <strong>${gearBadgeHTML(active.gearId, active.gearFirstBlinker)}${esc(active.name)}</strong>
             <span>${esc(active.style)} / ${esc(active.profile)}</span>
           </div>
           <span class="paddock-silk-badge" title="騎手服色">${silkSVG(active.silks)}</span>
@@ -2502,12 +2537,14 @@ function renderRaceDay() {
             </div>
             <div class="paddock-badges">
               ${styleTag(active.style)}
+              ${gearBadgeHTML(active.gearId, active.gearFirstBlinker)}
               ${isActivePlayer ? '<span class="my-horse-tag">MY HORSE</span>' : ''}
               <span class="paddock-state is-${activeState.tone}" title="${esc(activeState.short)}"><b>${activeState.icon}</b>${esc(activeState.label)}</span>
             </div>
             <dl class="paddock-specs">
               <div><dt>馬番</dt><dd>${active.num}番</dd></div>
               <div><dt>脚質</dt><dd>${esc(active.style)}</dd></div>
+              <div><dt>馬具</dt><dd>${esc(getGear(active.gearId).name)}${active.gearFirstBlinker ? '（初）' : ''}</dd></div>
               <div><dt>騎手</dt><dd>${esc(active.jockey)}</dd></div>
               <div><dt>馬体重</dt><dd>${activeWeightInfo.weight}kg</dd></div>
               <div><dt>前走比</dt><dd class="paddock-weight-delta is-${activeWeightInfo.isDebut ? 'debut' : activeWeightInfo.delta > 0 ? 'up' : activeWeightInfo.delta < 0 ? 'down' : 'flat'}">${esc(activeWeightInfo.deltaText)}</dd></div>
@@ -2885,6 +2922,8 @@ function computeRaceResult(run) {
       name: h.name,
       jockey: h.jockey,
       style: h.style,
+      gearId: h.gearId || DEFAULT_GEAR_ID,
+      gearFirstBlinker: !!h.gearFirstBlinker,
       silks: h.silks,
       coat: h.coat,
       isPlayer: !!h.isPlayer,
@@ -3028,7 +3067,7 @@ function updateBoard(run, order, gaps, finished) {
       <div class="rv-board-row${row.isPlayer ? ' is-player' : ''}">
         <span class="rv-pos">${row.rank}</span>
         <span class="rv-silk">${silkSVG(row.silks)}</span>
-        <span class="rv-name">${styleMiniTag(row.style)}${esc(row.name)}</span>
+        <span class="rv-name">${styleMiniTag(row.style)}${gearBadgeHTML(row.gearId, row.gearFirstBlinker)}${esc(row.name)}</span>
         <span class="rv-gap">${row.rank === 1 ? '1着' : marginLabel(row.margin)}</span>
       </div>`).join('');
   } else {
@@ -3039,7 +3078,7 @@ function updateBoard(run, order, gaps, finished) {
       <div class="rv-board-row${h.isPlayer ? ' is-player' : ''}">
         <span class="rv-pos">${rank + 1}</span>
         <span class="rv-silk">${silkSVG(h.silks)}</span>
-        <span class="rv-name">${styleMiniTag(h.style)}${esc(h.name)}</span>
+        <span class="rv-name">${styleMiniTag(h.style)}${gearBadgeHTML(h.gearId, h.gearFirstBlinker)}${esc(h.name)}</span>
         <span class="rv-gap">${rank === 0 ? '先頭' : `+${gap.toFixed(1)}`}</span>
       </div>`;
     }).join('');
@@ -3072,10 +3111,13 @@ function updateCall(run) {
     if (run.lastCallKey !== 'finish') {
       run.lastCallKey = 'finish';
       const pos = run.result.pos;
-      const winner = run.result.rows[0].name;
+      const winnerRow = run.result.rows[0];
+      const myRow = run.result.rows.find((row) => row.isPlayer) || {};
+      const winner = formatGearName(winnerRow.name, winnerRow.gearId, winnerRow.gearFirstBlinker);
+      const myName = formatGearName(state.horse.name, myRow.gearId, myRow.gearFirstBlinker);
       const text = pos === 1
-        ? `ゴールイン！${state.horse.name}が1着！`
-        : `ゴールイン！${winner}が1着。${state.horse.name}は${pos}着。`;
+        ? `ゴールイン！${myName}が1着！`
+        : `ゴールイン！${winner}が1着。${myName}は${pos}着。`;
       setCallText(run, text);
     }
     return;
@@ -3219,6 +3261,17 @@ function finishRace(run) {
   const jockeyNote = jockeyMods
     ? jockeyResultMemo({ jockeyMods, tactic, pos, horseName: state.horse.name })
     : '';
+  const playerGearId = isValidGearId(playerRunner?.horse?.gearId)
+    ? String(playerRunner.horse.gearId)
+    : getHorseGearState(state.horse).gearId;
+  const playerFirstBlinker = !!playerRunner?.horse?.gearFirstBlinker;
+  const gearMemo = gearMemoLine({
+    gearId: playerGearId,
+    firstBlinker: playerFirstBlinker,
+    race,
+    tactic,
+    pos,
+  });
   const actualStyle = deriveActualRaceStyle(run.sim, run.playerIdx);
   const styleNote = raceStyleDeviationNote(setup, actualStyle);
   const stylePart = setup.raceStyle === 'auto'
@@ -3232,6 +3285,8 @@ function finishRace(run) {
     playerRow.requestedStyle = setup.effectiveStyle;
     playerRow.actualStyle = actualStyle?.id || setup.effectiveStyle;
     playerRow.raceStyleChoice = setup.raceStyle;
+    playerRow.gearId = playerGearId;
+    playerRow.gearFirstBlinker = playerFirstBlinker;
   }
   const idx = stateMonthIndex(state);
   const period = periodFromIndex(idx);
@@ -3268,6 +3323,9 @@ function finishRace(run) {
     styleNote,
     jockeyTacticLabel,
     jockeyNote,
+    gearId: playerGearId,
+    gearFirstBlinker: playerFirstBlinker,
+    gearMemo,
     tactic: {
       executed: !!tactic.executed,
       blocked: !!tactic.blocked,
@@ -3286,6 +3344,7 @@ function finishRace(run) {
       staminaMax: run.live.staminaMax,
     } : null,
   };
+  if (playerGearId === 'blinkers') state.horse.usedBlinkers = true;
   state.races.push(entry);
   const gradeKeyLower = String(race.gradeKey || '').toLowerCase();
   if (pos === 1) {
@@ -3848,7 +3907,7 @@ function renderResult() {
       <span class="pc-pos">${row.rank}</span>
       <span class="pc-silk">${silkSVG(row.silks)}</span>
       <div class="pc-info">
-        <div class="pc-name">${esc(row.name)}</div>
+        <div class="pc-name">${gearBadgeHTML(row.gearId, row.gearFirstBlinker)}${esc(row.name)}</div>
         <div class="pc-sub">${esc(row.jockey)} ／ ${esc(resultRaceStyleLabel(row))}</div>
       </div>
     </div>`).join('');
@@ -3858,7 +3917,7 @@ function renderResult() {
       <span class="num-badge" style="width:26px;height:26px;font-size:15px">${row.num}</span>
       <span class="rr-silk">${silkSVG(row.silks)}</span>
       <div class="rr-main">
-        <div class="rr-name">${esc(row.name)}${row.isPlayer ? '<span class="you-tag">あなた</span>' : ''}</div>
+        <div class="rr-name">${gearBadgeHTML(row.gearId, row.gearFirstBlinker)}${esc(row.name)}${row.isPlayer ? '<span class="you-tag">あなた</span>' : ''}</div>
         <div class="rr-sub">${esc(row.jockey)} ／ ${esc(resultRaceStyleLabel(row))} ／ ${row.popularity}番人気</div>
       </div>
       <span class="rr-time">${formatTime(row.time)}</span>
@@ -3949,6 +4008,16 @@ function renderResult() {
 
   const jockeyComment = jockeyRaceComment(res);
   const lossAnalysis = isWin ? null : jockeyLossComment(res);
+  const resultGearId = isValidGearId(res.gearId) ? String(res.gearId) : DEFAULT_GEAR_ID;
+  const resultGear = getGear(resultGearId);
+  const resultFirstBlinker = !!res.gearFirstBlinker;
+  const resultGearMemo = res.gearMemo || gearMemoLine({
+    gearId: resultGearId,
+    firstBlinker: resultFirstBlinker,
+    race,
+    tactic: res.tactic,
+    pos,
+  });
   const live = res.final || res.arc;
   const arcExtra = live ? `
     <div class="pc-stat-grid" style="margin-top:8px">
@@ -4019,11 +4088,12 @@ function renderResult() {
             <div class="jc-head"><span class="jc-label">騎手コメント</span><span class="jc-name">${esc(jockeyComment.jockeyName)} 騎手</span></div>
             <p class="jc-tag">${esc(jockeyComment.tag)}</p>
             <p class="jc-text">「${esc(jockeyComment.text)}」</p>
-            ${(res.jockeyNote || res.styleNote) ? `<div class="jc-tactic-log">
+            ${(res.jockeyNote || res.styleNote || res.gearId || res.gearMemo) ? `<div class="jc-tactic-log">
               <span>作戦メモ</span>
               <b>${esc(res.jockeyTacticLabel || '')}</b>
               ${res.styleNote ? `<p class="jc-actual-style"><strong>実走：${esc(res.actualStyle || '')}</strong> ${esc(res.styleNote)}</p>` : ''}
               ${res.jockeyNote ? `<p>${esc(res.jockeyNote)}</p>` : ''}
+              <p class="jc-gear-log"><strong>馬具：${esc(resultGear.name)}</strong>${gearBadgeHTML(resultGearId, resultFirstBlinker)} ${esc(resultGearMemo)}</p>
             </div>` : ''}
             ${lossAnalysis ? `<details class="jc-analysis"><summary>詳しい敗因分析</summary><p class="jc-analysis-tag">敗因メモ：${esc(lossAnalysis.tag)}</p><p class="jc-analysis-text">${esc(lossAnalysis.text)}</p></details>` : ''}
           </section>` : ''}
@@ -4730,6 +4800,14 @@ function handleAction(action, el, e) {
     case 'set-tempo-instruction':
       if (!state || !isValidTempoInstruction(el.dataset.id)) break;
       state.horse.tempoInstruction = el.dataset.id;
+      saveState();
+      sound.select();
+      render();
+      break;
+    case 'set-gear':
+      if (!state || !isValidGearId(el.dataset.id)) break;
+      state.horse.gearId = el.dataset.id;
+      normalizeHorseGear(state.horse);
       saveState();
       sound.select();
       render();
