@@ -2597,3 +2597,176 @@ em { font-style: normal; }
   .pd-stat-grid { grid-template-columns: minmax(0, 1fr); }
   .pd-stat-row { grid-template-columns: 62px minmax(0, 1fr) 28px; }
 }
+
+/* ---------------------------------------------------------------------------
+   Distance aptitude & race program additions
+   --------------------------------------------------------------------------- */
+.aptitude-summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.apt-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 38, 31, .1);
+  background: rgba(16, 38, 31, .045);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.apt-cat { font-size: 9.5px; color: var(--muted); font-weight: 700; letter-spacing: .04em; }
+.apt-grade { font-size: 13px; font-weight: 800; color: #5d6f67; }
+.apt-sep { color: rgba(16, 38, 31, .22); font-size: 10px; }
+.apt-item.is-excellent { border-color: rgba(186, 132, 43, .5); background: linear-gradient(180deg, #fff8e4, #f8ecd0); }
+.apt-item.is-excellent .apt-grade { color: #9c6d22; }
+.apt-item.is-good { border-color: rgba(46, 125, 107, .34); background: rgba(46, 125, 107, .1); }
+.apt-item.is-good .apt-grade { color: #1f6b59; }
+.apt-item.is-fair .apt-grade { color: #8b6a2f; }
+.apt-item.is-poor .apt-grade { color: #9a4e45; }
+.apt-item.is-hidden { border-style: dashed; background: rgba(16, 38, 31, .025); }
+.apt-item.is-hidden .apt-grade { color: #8b9892; }
+
+.apt-profile {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(231, 184, 75, .1), rgba(16, 38, 31, .03));
+  border: 1px solid rgba(16, 38, 31, .08);
+}
+.apt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.apt-head > span { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--forest); }
+.apt-head > small { font-size: 9.5px; color: var(--muted); line-height: 1.45; }
+
+.race-apt-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.race-apt-summary > small { font-size: 10.5px; color: var(--muted); line-height: 1.5; }
+
+.ro-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.ro-tag-chip {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(16, 38, 31, .055);
+  border: 1px solid rgba(16, 38, 31, .09);
+  color: #4a5d55;
+  white-space: nowrap;
+}
+.ro-tag-chip.is-major {
+  background: linear-gradient(180deg, rgba(231, 184, 75, .26), rgba(231, 184, 75, .12));
+  border-color: rgba(186, 132, 43, .42);
+  color: #765010;
+}
+.ro-aptitude {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(16, 38, 31, .04);
+  border: 1px solid rgba(16, 38, 31, .08);
+}
+.ra-label { font-size: 11px; color: var(--muted); letter-spacing: .03em; }
+.ra-label b { color: var(--forest); font-weight: 800; margin-left: 2px; }
+.ra-grade { font-size: 18px; line-height: 1; font-weight: 800; color: #5d6f67; }
+.ra-desc { font-size: 11px; color: #52665f; line-height: 1.45; }
+.ro-aptitude.is-excellent { background: linear-gradient(120deg, rgba(231, 184, 75, .2), rgba(255, 250, 236, .6)); border-color: rgba(186, 132, 43, .38); }
+.ro-aptitude.is-excellent .ra-grade { color: #9c6d22; }
+.ro-aptitude.is-excellent .ra-desc { color: #765010; font-weight: 700; }
+.ro-aptitude.is-good { background: rgba(46, 125, 107, .09); border-color: rgba(46, 125, 107, .25); }
+.ro-aptitude.is-good .ra-grade { color: #1f6b59; }
+.ro-aptitude.is-fair .ra-grade { color: #8b6a2f; }
+.ro-aptitude.is-poor { background: rgba(154, 78, 69, .07); border-color: rgba(154, 78, 69, .2); }
+.ro-aptitude.is-poor .ra-grade { color: #9a4e45; }
+.ro-aptitude.is-hidden { border-style: dashed; }
+.ro-aptitude.is-hidden .ra-grade { color: #8b9892; }
+
+.sex-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.sex-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line-strong);
+  background: #fffdf8;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .14s ease, background .14s ease, box-shadow .14s ease, transform .14s ease;
+}
+.sex-option:hover { transform: translateY(-1px); border-color: rgba(156, 109, 34, .55); }
+.sex-option.is-selected {
+  border-color: var(--gold-deep);
+  background: linear-gradient(180deg, #fffaf0, #fcf2da);
+  box-shadow: 0 0 0 3px rgba(217, 164, 65, .2);
+}
+.sex-option b { font-family: var(--serif); font-size: 14px; color: var(--forest); letter-spacing: .04em; }
+.sex-option small { font-size: 10px; color: var(--muted); line-height: 1.45; }
+
+.apt-reveal {
+  margin-top: 12px;
+  padding: 11px 12px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(186, 132, 43, .42);
+  background: linear-gradient(135deg, rgba(231, 184, 75, .22), rgba(255, 250, 236, .68));
+}
+.apt-reveal.is-complete {
+  border-color: rgba(31, 94, 80, .22);
+  background: linear-gradient(135deg, rgba(46, 125, 107, .09), rgba(255, 255, 255, .45));
+}
+.arv-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.arv-label { font-family: var(--serif); font-size: 13px; font-weight: 700; letter-spacing: .05em; color: var(--forest); }
+.arv-badge {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--gold-deep);
+  color: #fff8e7;
+}
+.arv-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.arv-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fffdf8;
+  border: 1px solid rgba(186, 132, 43, .4);
+}
+.arv-cat { font-size: 11.5px; font-weight: 700; color: #46594f; }
+.arv-grade { font-size: 16px; line-height: 1; font-weight: 800; color: #9c6d22; }
+.arv-item.is-good .arv-grade, .arv-ran.is-good strong { color: #1f6b59; }
+.arv-item.is-fair .arv-grade, .arv-ran.is-fair strong { color: #8b6a2f; }
+.arv-item.is-poor .arv-grade, .arv-ran.is-poor strong { color: #9a4e45; }
+.arv-ran-wrap { margin-top: 7px; }
+.arv-ran {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.arv-ran b { color: #46594f; }
+.arv-ran strong { font-size: 14px; line-height: 1; color: var(--forest); }
+.arv-ran.is-excellent strong { color: #9c6d22; }
+.arv-note { margin: 7px 0 0; font-size: 10.5px; line-height: 1.55; color: #5d6f67; }
+@media (max-width: 640px) {
+  .sex-options { grid-template-columns: minmax(0, 1fr); }
+}
+.hr-apt { display: block; color: #7a5413; font-weight: 700; }
