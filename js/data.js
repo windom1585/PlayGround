@@ -232,10 +232,41 @@ export function createRevealedAptitudeMap(aptitudes) {
   return out;
 }
 
+export function isFillyOnlyRace(race) {
+  if (!race) return false;
+  if (race.sexRestriction === '牝') return true;
+  if (race.series === 'fillyTriple') return true;
+  const texts = [race.condition, ...(Array.isArray(race.tags) ? race.tags : [])]
+    .filter((text) => typeof text === 'string')
+    .join(' ');
+  return /牝馬限定|牝馬三冠/.test(texts);
+}
+
 export function isRaceEligibleForSex(race, sex) {
-  if (!race || !race.sexRestriction) return true;
+  if (!race) return false;
   const horseSex = sex === '牝' ? '牝' : '牡';
-  return race.sexRestriction === horseSex || race.sexRestriction === 'both';
+  if (isFillyOnlyRace(race)) return horseSex === '牝';
+  if (race.sexRestriction === '牡') return horseSex === '牡';
+  return true;
+}
+
+export function isNewHorseRace(race) {
+  if (!race) return false;
+  if (String(race.gradeKey || '').toLowerCase() === 'new') return true;
+  return String(race.grade || '').startsWith('新馬');
+}
+
+export function isMaidenRace(race) {
+  if (!race || isNewHorseRace(race)) return false;
+  if (String(race.gradeKey || '').toLowerCase() === 'maiden') return true;
+  return String(race.grade || '').includes('未勝利');
+}
+
+export function isGradedRace(race) {
+  if (!race) return false;
+  const key = String(race.gradeKey || '').toLowerCase();
+  if (['g1', 'g2', 'g3', 'arc', 'dubai'].includes(key)) return true;
+  return /^(GI|GII|GIII|G1|G2|G3)$/i.test(String(race.grade || '').trim());
 }
 
 // Stage-based brake: low stats grow normally, high stats slow down stepwise.
@@ -1210,8 +1241,6 @@ const PROGRAM_CLASSES = {
     { key: 'new', grade: '新馬', gradeKey: 'maiden', base: 54, purse: 7000000 },
     { key: 'maiden', grade: '未勝利', gradeKey: 'maiden', base: 55, purse: 7000000 },
     { key: 'one', grade: '1勝クラス', gradeKey: 'one', base: 63, purse: 11000000 },
-    { key: 'two', grade: '2勝クラス', gradeKey: 'two', base: 71, purse: 22000000 },
-    { key: 'three', grade: '3勝クラス', gradeKey: 'three', base: 77, purse: 36000000 },
     { key: 'open', grade: 'OP', gradeKey: 'open', base: 82, purse: 50000000 },
   ],
   '3p': [
@@ -1302,9 +1331,12 @@ for (let i = 0; i < PROGRAM_STAKES.length; i++) {
 
 const PROGRAM_DIST_CATEGORIES_2Y = ['sprint', 'mile', 'middle'];
 const PROGRAM_DIST_CATEGORIES_3P = ['sprint', 'mile', 'middle', 'long'];
+const PROGRAM_DIST_CATEGORIES_DIRT = ['sprint', 'mile', 'middle'];
 
-function addProgramConditionRaces(ageGroup, months, categories) {
+function addProgramConditionRaces(ageGroup, months, categories, surface = '芝') {
   const classes = PROGRAM_CLASSES[ageGroup];
+  const isDirt = surface === 'ダート';
+  const prefix = isDirt ? 'dirt' : 'turf';
   for (const month of months) {
     const monthName = PROGRAM_MONTH_NAMES[month - 1];
     const monthEn = PROGRAM_MONTH_EN[month - 1];
@@ -1314,33 +1346,34 @@ function addProgramConditionRaces(ageGroup, months, categories) {
         const cat = categories[di];
         const variants = PROGRAM_DIST_VARIANTS[cat];
         const distance = variants[(month + ci + di) % variants.length];
-        const id = `prog-turf-${month}-${ageGroup}-${cls.key}-${cat}`;
+        const id = `prog-${prefix}-${month}-${ageGroup}-${cls.key}-${cat}`;
         const ageLabel = ageGroup === '2y' ? '2歳' : '3歳以上';
-        const condition = `${ageLabel}・${cls.grade}`;
+        const condition = `${ageLabel}${isDirt ? '・ダート' : ''}・${cls.grade}`;
+        const course = (month + ci + di) % 2 ? '左' : '右';
         RACES.push(makeCalendarRace({
           id,
           month,
           minAge: ageGroup === '2y' ? 2 : 3,
           maxAge: ageGroup === '2y' ? 2 : 7,
-          surface: '芝',
-          name: `${monthName}${PROGRAM_DIST_WORD[cat]}${cls.grade}`,
-          nameEn: `${monthEn} ${PROGRAM_DIST_EN[cat]} ${cls.key.toUpperCase()}`,
+          surface,
+          name: `${monthName}${isDirt ? 'ダート' : ''}${PROGRAM_DIST_WORD[cat]}${cls.grade}`,
+          nameEn: `${monthEn}${isDirt ? ' DIRT' : ''} ${PROGRAM_DIST_EN[cat]} ${cls.key.toUpperCase()}`,
           grade: cls.grade,
           gradeKey: cls.gradeKey,
           distance,
           base: cls.base,
           purse: cls.purse,
-          course: (month + ci + di) % 2 ? '左' : '右',
+          course,
           theme: cls.gradeKey === 'open' ? 'golden' : 'day',
           postTime: `1${(ci + di) % 5}:${String(((month * 7 + ci * 11 + di * 13) % 6) * 10).padStart(2, '0')}`,
-          salt: 200 + month * 31 + ci * 7 + di,
+          salt: (isDirt ? 500 : 200) + month * 31 + ci * 7 + di,
           optional: true,
           program: true,
           condition,
           tags: [cat === 'sprint' ? '短距離' : cat === 'mile' ? 'マイル' : cat === 'middle' ? '中距離' : '長距離'],
           rivals: fictionalRivalNames(id),
-          tagline: `${condition}の芝${distance}m。条件と距離適性を見て出走を選ぼう。`,
-          description: `芝${distance}mで行われる${condition}の条件戦。${ageGroup === '2y' ? '若駒' : '古馬'}の力試しの一戦。`,
+          tagline: `${condition}の${surface}${distance}m。条件と距離適性を見て出走を選ぼう。`,
+          description: `${surface}${distance}mで行われる${condition}の条件戦。${ageGroup === '2y' ? '若駒' : '古馬'}の力試しの一戦。`,
         }));
       }
     }
@@ -1349,6 +1382,41 @@ function addProgramConditionRaces(ageGroup, months, categories) {
 
 addProgramConditionRaces('2y', [6, 7, 8, 9, 10, 11, 12], PROGRAM_DIST_CATEGORIES_2Y);
 addProgramConditionRaces('3p', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], PROGRAM_DIST_CATEGORIES_3P);
+addProgramConditionRaces('2y', [6, 7, 8, 9, 10, 11, 12], PROGRAM_DIST_CATEGORIES_DIRT, 'ダート');
+addProgramConditionRaces('3p', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], PROGRAM_DIST_CATEGORIES_DIRT, 'ダート');
+
+// Assign natural, non-overlapping race numbers across each surface/month
+// program. The old generated races all fell back to the same "5R" (and even
+// age-group numbering could collide for older horses eligible for both
+// 3歳以上 and 4歳以上 races), so number the whole race day chronologically.
+function racePostMinutes(race) {
+  const match = String(race?.postTime || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return 0;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+const raceNumberGroups = new Map();
+const raceNumberOrder = [...RACES].sort((a, b) => {
+  const monthDiff = Number(a.month || 0) - Number(b.month || 0);
+  if (monthDiff) return monthDiff;
+  const surfaceDiff = String(a.surface || '').localeCompare(String(b.surface || ''), 'ja');
+  if (surfaceDiff) return surfaceDiff;
+  const timeDiff = racePostMinutes(a) - racePostMinutes(b);
+  if (timeDiff) return timeDiff;
+  const ageDiff = Number(a.minAge ?? a.age ?? 0) - Number(b.minAge ?? b.age ?? 0);
+  if (ageDiff) return ageDiff;
+  return String(a.id || '').localeCompare(String(b.id || ''));
+});
+for (const race of raceNumberOrder) {
+  // 2-year-old races and 3-year-old-and-up races never share a runner, so
+  // each surface/month keeps two compact race-day sequences. This keeps the
+  // numbers small and unique in every horse's eligible program.
+  const isJuvenile = Number(race.minAge ?? race.age ?? 3) <= 2;
+  const pool = isJuvenile ? '2y' : 'older';
+  const key = `${race.surface || '芝'}|${race.month || 1}|${pool}`;
+  const next = (raceNumberGroups.get(key) || 0) + 1;
+  raceNumberGroups.set(key, next);
+  race.no = `${next}R`;
+}
 
 export const FEATURE_RACES = RACES.filter((race) => !race.optional);
 

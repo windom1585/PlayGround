@@ -7,7 +7,8 @@ import {
   getRaceById, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
   getRacesForPeriod, raceAgeLabel, periodFromIndex, periodIndexFromAgeMonth, periodLabel,
   getGrowthType, getGrowthStartMonth, growthProfileAt, isPreDebutPeriod,
-  DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, getDistanceCategory, isRaceEligibleForSex,
+  DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, getDistanceCategory,
+  isFillyOnlyRace, isGradedRace, isNewHorseRace,
   startingStatsForGrowthType,
 } from './data.js';
 import {
@@ -539,6 +540,8 @@ const ui = {
   breeding: null,
   naming: null,
   selectedRaceId: null,
+  raceProgramFilter: 'all',
+  raceProgramSelectedId: null,
   trainingMode: 'auto',
   manualTrainingId: null,
   manualIntensityId: 'normal',
@@ -717,7 +720,7 @@ function helpModalHTML() {
         <li><b>成長型：</b>早熟・普通・晩成・早熟持続・晩成持続の5タイプ。持続型は低確率で、成長曲線・調教の伸び・ピークアウトの時期が変わります。カレンダー横の成長グラフで現在の成長状態（成長／ピーク／維持／ピークアウト）を確認できます。</li>
         <li><b>調教：</b>1ヶ月に最大2回まで調教できます。休養・レースでターン完了。追い切りは成功すれば大きな成長が狙えますが、失敗リスクと疲労も大きい高リスク・高ボーナス。併せ馬はスピード・パワー（スタミナ）・気合・切れ味を同時に鍛えます。おまかせと手動選択を切り替えられます。</li>
         <li><b>デビュー前：</b>2歳6月の新馬戦解禁前はレースに出走できません。通算0戦の間は入厩時期や年齢に関わらず、<b>デビュー前おまかせ育成</b>で方針（バランス／スピード・短距離／スタミナ・中長距離）と期間を選んで一括育成できます。通常の調教・休養で1ヶ月ずつ進めることもできます。</li>
-        <li><b>レース：</b>2歳6月以降、国内芝の条件戦・重賞・G1から出走レースを自由に選べます（牝馬は牝馬限定重賞にも出走可能）。距離適性は短距離・マイル・中距離・長距離の4区分で、入厩時に得意な1区分だけが開示され、出走や厩舎の見立てで残りが判明します。未開示の適性もレース性能にわずかに反映されます。出走しない場合は見送って翌月へ。通常レースは自動観戦で、<b>凱旋門賞・ドバイワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
+        <li><b>レース：</b>2歳6月以降、国内芝の条件戦・重賞・G1から、勝利数・年齢・性別の出走資格を満たすレースだけが番組表に表示され、自由に選べます。牝馬は牝馬三冠・牝馬限定戦に加えてクラシック・一般・混合戦にも出走でき、牡馬は牝馬限定レースを除くクラシック・一般・混合戦に出走できます。距離適性は短距離・マイル・中距離・長距離の4区分で、入厩時に得意な1区分だけが開示され、出走や厩舎の見立てで残りが判明します。未開示の適性もレース性能にわずかに反映されます。出走しない場合は見送って翌月へ。通常レースは自動観戦で、<b>凱旋門賞・ドバイワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
         <li><b>海外決戦：</b>凱旋門賞は4〜7歳の10月、ドバイワールドカップは4〜7歳の3月に毎年挑戦できます。SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
         <li><b>古馬G1と引退：</b>4歳以上は春秋の古馬G1が毎年循環します。4歳1月以降はいつでも<b>任意引退</b>できます。7歳12月を終えると自動引退し、キャリアの幕が閉じます。</li>
       </ol>
@@ -1147,9 +1150,9 @@ function renderNaming() {
           </div>
 
           <div class="option-block">
-            <span class="field-label">性別 <small>牝馬は牝馬限定重賞にも出走できます</small></span>
+            <span class="field-label">性別 <small>牝馬限定レースは牝馬のみ出走できます</small></span>
             <div class="sex-options" role="group" aria-label="愛馬の性別">
-              ${['牡', '牝'].map((sex) => `<button type="button" class="sex-option${n.sex === sex ? ' is-selected' : ''}" data-action="select-sex" data-value="${sex}" aria-pressed="${n.sex === sex ? 'true' : 'false'}"><b>${sex}馬</b><small>${sex === '牡' ? '牡馬クラシック／全レース' : '牝馬三冠／牝馬限定戦'}</small></button>`).join('')}
+              ${['牡', '牝'].map((sex) => `<button type="button" class="sex-option${n.sex === sex ? ' is-selected' : ''}" data-action="select-sex" data-value="${sex}" aria-pressed="${n.sex === sex ? 'true' : 'false'}"><b>${sex}馬</b><small>${sex === '牡' ? 'クラシック・一般／混合戦（牝馬限定を除く）' : '牝馬三冠・牝馬限定戦＋クラシック・混合戦'}</small></button>`).join('')}
             </div>
           </div>
 
@@ -1563,49 +1566,145 @@ function raceTagsHTML(race) {
   return `<div class="ro-tags">${items.map((tag) => `<span class="ro-tag-chip${/クラシック|三冠|牝馬限定|古馬王道/.test(tag) ? ' is-major' : ''}">${esc(tag)}</span>`).join('')}</div>`;
 }
 
+const RACE_PROGRAM_FILTERS = [
+  { id: 'all', label: 'すべて' },
+  { id: 'stakes', label: '重賞' },
+  { id: 'conditions', label: '条件・OP' },
+];
+
+function raceProgramGradeInfo(race) {
+  const key = String(race?.gradeKey || '').toLowerCase();
+  const grade = String(race?.grade || '');
+  if (isNewHorseRace(race)) return { key: 'new', label: '新馬' };
+  if (key === 'maiden' || grade.includes('未勝利')) return { key: 'maiden', label: '未勝利' };
+  if (key === 'one' || grade.includes('1勝')) return { key: 'one', label: '1勝' };
+  if (key === 'two' || grade.includes('2勝')) return { key: 'two', label: '2勝' };
+  if (key === 'three' || grade.includes('3勝')) return { key: 'three', label: '3勝' };
+  if (key === 'open' || grade === 'OP') return { key: 'open', label: 'OP' };
+  if (isGradedRace(race)) {
+    if (key === 'g3' || /^(GIII|G3)$/i.test(grade)) return { key: 'g3', label: 'G3' };
+    if (key === 'g2' || /^(GII|G2)$/i.test(grade)) return { key: 'g2', label: 'G2' };
+    return { key: 'g1', label: 'G1' };
+  }
+  return { key: 'maiden', label: grade || '—' };
+}
+
+function raceProgramFilterMatches(race, filter) {
+  if (filter === 'stakes') return isGradedRace(race);
+  if (filter === 'conditions') return !isGradedRace(race);
+  return true;
+}
+
+function racePaceHint(race) {
+  const surface = raceSurface(race);
+  const distance = Number(race.distance) || 1600;
+  if (surface === 'ダート') {
+    if (distance <= 1400) return 'ダート短距離。ゲートの速さと前半から押していく持久力が鍵。';
+    if (distance <= 1800) return 'ダートマイル〜中距離。砂を被らず運ぶ立ち回りとパワーが問われる。';
+    return 'ダート中長距離。道中のペース配分と終盤まで続くスタミナが勝負を分ける。';
+  }
+  if (distance <= 1400) return '芝短距離。スタートを決めて前々で運びたい。直線の押し切りと終いの脚比べ。';
+  if (distance <= 1800) return '芝マイル。好位からの立ち回りと直線での切れ味が鍵。';
+  if (distance <= 2400) return '芝中距離。道中の折り合いを保ち、長くいい脚を使えるかがポイント。';
+  return '芝長距離。序盤から続くスタミナ勝負。ペース配分と折り合いが重要。';
+}
+
+function raceProgramDetailHTML(race, route, period) {
+  const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
+  const isFinal = race.id === route.finalId;
+  const isQualifier = race.id === route.qualifierId;
+  const apt = raceAptitudeInfo(race);
+  const aptDesc = apt.revealed
+    ? `${apt.grade}（${apt.grade === '◎' ? '最適' : apt.grade === '○' ? '適性' : apt.grade === '△' ? 'やや課題' : '不向き'}）`
+    : '未開示（出走で判明）';
+  let note = '';
+  if (isQualifier) note = `優勝すれば${route.finalName}（${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月）へ招待`;
+  if (isFinal) note = '招待制 ／ あなたが手綱を取り、SPACE・PUSHで仕掛ける';
+  const condition = race.condition || raceAgeLabel(race);
+  return `<div class="race-detail" id="race-detail-${esc(race.id)}">
+    <div class="rd-top">
+      <div class="rd-headline">
+        <p class="rd-en">${esc(race.nameEn)}</p>
+        <p class="rd-tagline">${esc(race.tagline)}</p>
+      </div>
+      <div class="rd-apt ${aptitudeGradeClass(apt.grade)}" aria-label="このレースの距離適性">
+        <span class="rd-apt-label">距離適性 <b>${esc(apt.cat.label)}</b></span>
+        <strong class="rd-apt-grade">${esc(apt.grade)}</strong>
+        <small>${esc(aptDesc)}</small>
+      </div>
+    </div>
+    ${raceTagsHTML(race)}
+    <div class="rd-meta-grid">
+      <span><i>条件</i>${esc(condition)}</span>
+      <span><i>馬場</i>${esc(raceSurface(race))} ${esc(String(race.distance))}m（${esc(race.course)}）</span>
+      <span><i>馬場状態</i>${esc(race.weather)}・${esc(race.going)}</span>
+      <span><i>発走</i>${esc(race.postTime)} ／ ${period.age}歳${period.month}月</span>
+      <span><i>1着賞金</i>${esc(formatMoney(firstPrize))}</span>
+      <span><i>グレード</i>${esc(raceProgramGradeInfo(race).label)}</span>
+    </div>
+    <div class="rd-hint"><b>展開ヒント</b>${esc(racePaceHint(race))}</div>
+    <p class="rd-desc">${esc(race.description)}</p>
+    ${note ? `<div class="ro-note">${isFinal ? ICON.invite : ICON.trophy}<span>${esc(note)}</span></div>` : ''}
+    <button type="button" class="btn btn-gold" data-action="select-race" data-id="${esc(race.id)}">このレースに出走する ${ICON.arrow}</button>
+  </div>`;
+}
+
 function raceSelectPanelHTML() {
   const route = stateRoute();
   const idx = stateMonthIndex(state);
   const period = periodFromIndex(idx);
   const races = getAvailableRaces(state, idx);
   const isLastMonth = idx >= MAX_MONTH_INDEX;
-  const cards = races.map((race) => {
+  const activeFilter = RACE_PROGRAM_FILTERS.some((item) => item.id === ui.raceProgramFilter)
+    ? ui.raceProgramFilter
+    : 'all';
+  ui.raceProgramFilter = activeFilter;
+  const counts = {
+    all: races.length,
+    stakes: races.filter((race) => isGradedRace(race)).length,
+    conditions: races.filter((race) => !isGradedRace(race)).length,
+  };
+  const filtered = races
+    .filter((race) => raceProgramFilterMatches(race, activeFilter))
+    .sort((a, b) => (parseInt(a.no, 10) || 999) - (parseInt(b.no, 10) || 999)
+      || String(a.postTime || '').localeCompare(String(b.postTime || '')));
+  const selectedId = ui.raceProgramSelectedId;
+  const rows = filtered.map((race) => {
     const firstPrize = Math.round(race.purse * PRIZE_SHARE[0]);
-    const isFinal = race.id === route.finalId;
+    const info = raceProgramGradeInfo(race);
     const apt = raceAptitudeInfo(race);
-    const aptDesc = apt.revealed
-      ? `${apt.grade}（${apt.grade === '◎' ? '最適' : apt.grade === '○' ? '適性' : apt.grade === '△' ? 'やや課題' : '不向き'}）`
-      : '未開示（出走で判明）';
-    let note = '';
-    if (race.id === route.qualifierId) note = `優勝すれば${route.finalName}（${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月）へ招待`;
-    if (isFinal) note = '招待制 ／ あなたが手綱を取り、SPACE・PUSHで仕掛ける';
-    return `<article class="race-option grade-${race.gradeKey}${isDirtRace(race) ? ' is-dirt' : ''}">
-      <div class="ro-top">${gradeBadge(race)}<span class="ro-no">${esc(race.no)}</span><span class="ro-week">${period.age}歳${period.month}月</span></div>
-      <h3 class="ro-name">${esc(race.name)}</h3>
-      <p class="ro-en">${esc(race.nameEn)}</p>
-      <p class="ro-tag">${esc(race.tagline)}</p>
-      ${raceTagsHTML(race)}
-      <div class="ro-meta">
-        <span>${raceSurface(race)} ${race.distance}m</span><span>${esc(raceAgeLabel(race))}</span><span>${esc(race.course)}</span><span>${esc(race.weather)}・${esc(race.going)}</span><span>1着 ${esc(formatMoney(firstPrize))}</span>
-      </div>
-      <div class="ro-aptitude ${aptitudeGradeClass(apt.grade)}" aria-label="このレースの距離適性">
-        <span class="ra-label">距離適性 <b>${esc(apt.cat.label)}</b></span>
-        <strong class="ra-grade">${esc(apt.grade)}</strong>
-        <span class="ra-desc">${esc(aptDesc)}</span>
-      </div>
-      <p class="ro-desc">${esc(race.description)}</p>
-      ${note ? `<div class="ro-note">${isFinal ? ICON.invite : ICON.trophy}<span>${esc(note)}</span></div>` : ''}
-      <button type="button" class="btn btn-gold" data-action="select-race" data-id="${esc(race.id)}">このレースに出走 ${ICON.arrow}</button>
-    </article>`;
+    const selected = selectedId === race.id;
+    const fillyOnly = isFillyOnlyRace(race);
+    const aptTitle = apt.revealed
+      ? `距離適性 ${apt.cat.label}：${apt.grade}`
+      : `距離適性 ${apt.cat.label}：未開示`;
+    return `<div class="race-row-wrap${selected ? ' is-open' : ''}" role="listitem">
+      <button type="button" class="race-row${selected ? ' is-selected' : ''}" data-action="toggle-race-detail" data-id="${esc(race.id)}" aria-expanded="${selected ? 'true' : 'false'}" aria-controls="race-detail-${esc(race.id)}">
+        <span class="race-row-no" aria-label="レース番号 ${esc(race.no)}">${esc(race.no)}</span>
+        <span class="race-row-badge-cell"><span class="grade-badge race-row-badge grade-${info.key}">${esc(info.label)}</span></span>
+        <span class="race-row-name"><span class="rrn-text">${esc(race.name)}</span>${fillyOnly ? '<span class="filly-chip" title="牝馬限定" aria-label="牝馬限定">牝</span>' : ''}</span>
+        <span class="race-row-dist" title="${esc(raceSurface(race))} ${esc(String(race.distance))}m">${esc(raceSurface(race))}${esc(String(race.distance))}</span>
+        <span class="race-row-apt ${aptitudeGradeClass(apt.grade)}" title="${esc(aptTitle)}" aria-label="${esc(aptTitle)}">${esc(apt.grade)}</span>
+        <span class="race-row-prize" aria-label="1着賞金 ${esc(formatMoney(firstPrize))}">${esc(formatMoney(firstPrize))}</span>
+      </button>
+      ${selected ? raceProgramDetailHTML(race, route, period) : ''}
+    </div>`;
   }).join('');
-  const skipLabel = isLastMonth ? '見送って休養し、キャリアを終える' : '今月は見送る（休養して翌月へ）';
+  const listHTML = filtered.length
+    ? `<div class="race-program-list" role="list" aria-label="出走可能なレース一覧">${rows}</div>`
+    : '<div class="race-program-empty" role="status">この条件に合う出走可能なレースはありません。別のタブに切り替えてください。</div>';
+  const tabsHTML = RACE_PROGRAM_FILTERS.map((item) => {
+    const active = item.id === activeFilter;
+    return `<button type="button" class="race-filter-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" data-action="race-filter" data-filter="${item.id}">${esc(item.label)}<span>${counts[item.id]}</span></button>`;
+  }).join('');
+  const skipLabel = isLastMonth ? '見送ってキャリアを終える' : '今月は出走を見送る';
   const skipNote = isLastMonth
     ? '7歳12月を終えると自動引退し、キャリアの幕が閉じます。'
     : '出走しない場合は休養して翌月へ進みます。';
   return `
   <section class="panel race-select-panel" aria-label="出走レース選択">
-    <div class="panel-head">
-      <div>
+    <div class="panel-head race-program-head">
+      <div class="race-program-head-main">
         <p class="eyebrow">RACE MONTH ／ ${esc(route.en)} ROUTE</p>
         <h2>出走レースを選ぶ <span>${esc(periodLabel(idx))}</span></h2>
         <div class="race-apt-summary">
@@ -1613,22 +1712,37 @@ function raceSelectPanelHTML() {
           <small>未開示の適性もレース性能へわずかに反映されます。</small>
         </div>
       </div>
-      <p class="panel-note">出るレースは自分で選択。${isLastMonth ? '最終月です。' : '見送って休養することもできます。'}</p>
+      <div class="race-program-head-side">
+        <button type="button" class="btn btn-outline race-skip-top" data-action="skip-week">${esc(skipLabel)}</button>
+        <span class="race-skip-note">${esc(skipNote)}</span>
+      </div>
     </div>
-    <div class="race-options">${cards}</div>
-    <div class="race-skip-row">
-      <button type="button" class="btn btn-outline" data-action="skip-week">${skipLabel}</button>
-      <span class="race-skip-note">${skipNote}</span>
+    <div class="race-program-toolbar">
+      <div class="race-filter-tabs" role="tablist" aria-label="レース絞り込み">${tabsHTML}</div>
+      <span class="race-program-count">${filtered.length}レース表示中</span>
     </div>
+    ${listHTML}
   </section>`;
+}
+
+function mobileSkipBarHTML(period, isLastMonth, raceCount) {
+  const skipLabel = isLastMonth ? '見送ってキャリアを終える' : '今月は出走を見送る';
+  const info = raceCount > 0 ? `${raceCount}レース出走可能` : '出走できるレースはありません';
+  return `
+  <div class="mobile-skip-bar" role="region" aria-label="レース見送り">
+    <div class="msb-info"><b>${esc(periodLabel(period.index))}</b><span>${esc(info)}</span></div>
+    <button type="button" class="btn btn-ghost msb-btn" data-action="skip-week">${esc(skipLabel)}</button>
+  </div>`;
 }
 
 function raceLockedPanelHTML(period) {
   const preDebut = isPreDebutPeriod(period.age, period.month);
+  const isLastMonth = period.index >= MAX_MONTH_INDEX;
   const label = preDebut ? '2歳6月より新馬戦解禁' : '今月のレースはありません';
   const note = preDebut
     ? 'デビュー前の期間です。調教・休養で基礎体力とステータスを仕上げ、2歳6月の新馬戦解禁を待ちましょう。'
     : '今月は出走できるレースがありません。調教・休養で翌月へ進めます。';
+  const skipLabel = isLastMonth ? '見送ってキャリアを終える' : '今月は出走を見送る';
   return `
   <section class="panel race-select-panel race-locked-panel" aria-label="出走レース">
     <div class="panel-head">
@@ -1637,8 +1751,9 @@ function raceLockedPanelHTML(period) {
         <h2>今月のレース <span>${esc(periodLabel(period.index))}</span></h2>
       </div>
     </div>
+    <div class="race-locked-status">${ICON.lock}<span>${esc(label)}</span></div>
     <div class="race-skip-row">
-      <button type="button" class="btn btn-outline race-locked-btn" disabled>${ICON.lock}<span>${esc(label)}</span></button>
+      <button type="button" class="btn btn-outline" data-action="skip-week">${esc(skipLabel)}</button>
       <span class="race-skip-note">${esc(note)}</span>
     </div>
   </section>`;
@@ -1786,6 +1901,7 @@ function handlePreDebutAutoRun() {
   ui.manualTrainingId = null;
   ui.manualIntensityId = 'normal';
   ui.selectedRaceId = null;
+  ui.raceProgramSelectedId = null;
   ui.preDebutAuto = null;
   saveState();
   sound.training();
@@ -1857,6 +1973,7 @@ function renderStable() {
           <p class="goal-note">${esc(route.goalText)}<br>1ヶ月に最大2回の調教。休養・レースで月が進みます。進行状況は自動保存されます。</p>
         </aside>
       </div>
+      ${mobileSkipBarHTML(period, isLastMonth, races.length)}
     </div>
   </div>`;
 }
@@ -2020,14 +2137,7 @@ function currentRaceCandidates() {
 
 function raceIsScheduledNow(race) {
   if (!race || !state) return false;
-  const idx = stateMonthIndex(state);
-  const p = periodFromIndex(idx);
-  if (race.surface !== state.route) return false;
-  if (race.month !== p.month) return false;
-  if (p.age < (race.minAge ?? race.age) || p.age > (race.maxAge ?? race.minAge ?? race.age)) return false;
-  if (!isRaceEligibleForSex(race, horseSex())) return false;
-  if (race.invitationOnly && !isFinalInvited()) return false;
-  return true;
+  return currentRaceCandidates().some((candidate) => candidate.id === race.id);
 }
 
 function renderRaceDay() {
@@ -2853,6 +2963,7 @@ function finishRace(run) {
   ui.result = { ...entry, race };
   ui.lastTraining = null;
   ui.selectedRaceId = null;
+  ui.raceProgramSelectedId = null;
   ui.manualTrainingId = null;
   ui.manualIntensityId = 'normal';
   sound.stopCrowd();
@@ -3678,6 +3789,7 @@ function handleAutoTraining() {
     const periodText = res.periodLabel;
     completeMonth(state);
     ui.lastTraining = { ...res, completedMonth: true, periodLabel: periodText };
+    ui.raceProgramSelectedId = null;
     ui.manualTrainingId = null;
     ui.manualIntensityId = 'normal';
     sound.rest();
@@ -3716,6 +3828,7 @@ function handleSkipWeek() {
     monthIndex: idx, period: periodText,
     trainingId: 'rest', intensityId: 'normal', gains: res.gains, skippedRace: true,
   });
+  ui.raceProgramSelectedId = null;
   ui.manualTrainingId = null;
   ui.manualIntensityId = 'normal';
   sound.rest();
@@ -3750,6 +3863,8 @@ function handleAction(action, el, e) {
       ui.lastTraining = null;
       ui.result = null;
       ui.selectedRaceId = null;
+      ui.raceProgramFilter = 'all';
+      ui.raceProgramSelectedId = null;
       ui.manualTrainingId = null;
       ui.manualIntensityId = 'normal';
       ui.screen = 'route';
@@ -3777,6 +3892,8 @@ function handleAction(action, el, e) {
       ui.lastTraining = null;
       ui.result = null;
       ui.selectedRaceId = null;
+      ui.raceProgramFilter = 'all';
+      ui.raceProgramSelectedId = null;
       ui.manualTrainingId = null;
       ui.manualIntensityId = 'normal';
       ui.screen = state.finished ? 'ending' : 'stable';
@@ -3836,6 +3953,8 @@ function handleAction(action, el, e) {
       ui.lastTraining = null;
       ui.result = null;
       ui.selectedRaceId = null;
+      ui.raceProgramFilter = 'all';
+      ui.raceProgramSelectedId = null;
       ui.manualTrainingId = null;
       ui.manualIntensityId = 'normal';
       ui.screen = 'route';
@@ -3891,6 +4010,8 @@ function handleAction(action, el, e) {
         ui.lastTraining = null;
         ui.result = null;
         ui.selectedRaceId = null;
+        ui.raceProgramFilter = 'all';
+        ui.raceProgramSelectedId = null;
         ui.manualTrainingId = null;
         ui.manualIntensityId = 'normal';
         ui.route = valid.career.route;
@@ -3916,6 +4037,8 @@ function handleAction(action, el, e) {
       ui.lastTraining = null;
       ui.result = null;
       ui.selectedRaceId = null;
+      ui.raceProgramFilter = 'all';
+      ui.raceProgramSelectedId = null;
       ui.screen = 'title';
       closeModal();
       render();
@@ -3966,6 +4089,8 @@ function handleAction(action, el, e) {
       ui.lastTraining = null;
       ui.result = null;
       ui.selectedRaceId = null;
+      ui.raceProgramFilter = 'all';
+      ui.raceProgramSelectedId = null;
       ui.manualTrainingId = null;
       ui.manualIntensityId = 'normal';
       ui.trainingMode = 'auto';
@@ -4038,8 +4163,26 @@ function handleAction(action, el, e) {
       ui.lastTraining = null;
       render();
       break;
+    case 'race-filter': {
+      const filter = el.dataset.filter;
+      if (!RACE_PROGRAM_FILTERS.some((item) => item.id === filter)) break;
+      ui.raceProgramFilter = filter;
+      ui.raceProgramSelectedId = null;
+      sound.select();
+      render();
+      break;
+    }
+    case 'toggle-race-detail': {
+      const id = el.dataset.id;
+      if (!id) break;
+      ui.raceProgramSelectedId = ui.raceProgramSelectedId === id ? null : id;
+      sound.select();
+      render();
+      break;
+    }
     case 'select-race':
       ui.selectedRaceId = el.dataset.id;
+      ui.raceProgramSelectedId = null;
       ui.paddockHorseNum = 8;
       ui.screen = 'race';
       sound.select();
