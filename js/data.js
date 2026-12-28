@@ -677,10 +677,12 @@ export const RACES = [
     ],
   },
   {
+    // 朝日杯FS枠
     id: 'seisou-juvenile', week: 8, no: '3R', age: 2, surface: '芝', name: '星霜ジュベナイルステークス', nameEn: 'SEISOU JUVENILE STAKES', grade: 'GI', gradeKey: 'g1',
-    distance: 1600, postTime: '15:10', weather: '晴', going: '良', course: '芝・右', theme: 'golden',
-    purse: 70000000, tagline: '2歳世代の頂点を決めるマイルGI。',
-    description: '芝1600mの2歳GI。世代最強の座を懸け、スピードと切れ味がぶつかり合う。',
+    distance: 1600, postTime: '15:40', weather: '晴', going: '良', course: '芝・右', theme: 'golden',
+    purse: 200000000, tagline: '冬のマイルで2歳王者を決める一戦。',
+    description: '12月の芝1600m・右回り。スピードと先行力を武器に、世代の頂上を争う2歳GI。',
+    condition: '2歳・GI', tags: ['2歳', 'マイル'],
     rivals: [
       r(1, 'フレッシュスター', '佐伯 蓮', '先行', [74, 66, 70, 70, 68], [1, 2, 1], '世代の中心。素直な先行策で押し切る。', 'skyGold', 0, '牡2 55.0kg'),
       r(2, 'ミルキーウェイ', '水野 陽菜', '差し', [72, 68, 76, 62, 68], [2, 1, 3], '終いの伸びが光る。直線で一気に抜け出す。', 'snow', 1, '牝2 53.0kg'),
@@ -707,10 +709,12 @@ export const RACES = [
     ],
   },
   {
+    // 青葉賞枠
     id: 'sokyu-kinen', week: 12, no: '4R', age: 3, surface: '芝', name: '蒼穹記念', nameEn: 'SOKYU KINEN', grade: 'GII', gradeKey: 'g2',
-    distance: 2400, postTime: '15:30', weather: '晴', going: '良', course: '芝・右', theme: 'golden',
-    purse: 60000000, tagline: 'G1前哨戦。強豪たちとの真剣勝負。',
-    description: '芝2400mのGII。ここを勝てば、蒼穹グランプリへ弾みがつく。',
+    distance: 2400, postTime: '14:50', weather: '晴', going: '良', course: '芝・左', theme: 'golden',
+    purse: 120000000, tagline: '春の2400mでクラシック本番へ弾みをつける一戦。',
+    description: '4月の芝2400m・左回り。長い直線でスタミナと持続力を確かめる、3歳GIIの登竜門。',
+    condition: '3歳・GII', tags: ['3歳', '中距離'],
     rivals: [
       r(1, 'ゴールドインパクト', '藤原 翔', '先行', [84, 82, 82, 78, 80], [1, 2, 1], '重賞級の先行馬。長くいい脚を使う。', 'goldBlack', 0, '牡3 57.0kg'),
       r(2, 'シルクオブスカイ', '水野 陽菜', '差し', [80, 84, 88, 68, 78], [2, 1, 3], '華麗な末脚。直線で一気に抜け出す。', 'silkSky', 1, '牝3 55.0kg'),
@@ -722,10 +726,12 @@ export const RACES = [
     ],
   },
   {
+    // NHKマイルC枠
     id: 'grand-prix', week: 16, no: '5R', age: 3, surface: '芝', name: '蒼穹グランプリ', nameEn: 'SOKYU GRAND PRIX', grade: 'GI', gradeKey: 'g1',
-    distance: 2400, postTime: '16:50', weather: '晴', going: '良', course: '芝・右', theme: 'final',
-    purse: 150000000, tagline: '頂点。世代最強を決める2400m。',
-    description: '芝2400mのGI。これまでのすべてを懸けて、蒼穹の頂点へ挑む。',
+    distance: 1600, postTime: '15:40', weather: '晴', going: '良', course: '芝・左', theme: 'final',
+    purse: 200000000, tagline: '春のマイル王者を決める3歳GI。',
+    description: '5月の芝1600m・左回り。スピードと立ち回り、直線の切れ味を競う3歳マイルGI。',
+    condition: '3歳・GI', tags: ['3歳', 'マイル'],
     rivals: [
       r(1, 'テンペストノヴァ', '藤原 翔', '先行', [92, 90, 90, 86, 90], [1, 1, 2], '世代の主役。王道の先行策で頂点を狙う。', 'crimsonGold', 1, '牡3 57.0kg'),
       r(2, 'アストラルクラウン', '水野 陽菜', '差し', [90, 92, 94, 74, 86], [2, 1, 1], '鋭い末脚を持つ素質馬。GIの舞台が似合う。', 'astral', 2, '牡3 57.0kg'),
@@ -989,10 +995,10 @@ RACES.push(
 const LEGACY_RACE_CALENDAR = {
   'debut': [2, 6], 'debut-sprint': [2, 6],
   'wakaba': [2, 9], 'wakaba-mile': [2, 9],
-  'seisou-juvenile': [2, 11],
+  'seisou-juvenile': [2, 12],
   'seiran': [3, 1], 'seiran-mile': [3, 1],
-  'sokyu-kinen': [3, 3], 'hakugin': [3, 3],
-  'grand-prix': [3, 11],
+  'sokyu-kinen': [3, 4], 'hakugin': [3, 3],
+  'grand-prix': [3, 5],
   'arc': [4, 10],
   'debut-dirt': [2, 6], 'debut-dirt-sprint': [2, 6],
   'wakaba-dirt': [2, 9], 'wakaba-dirt-sprint': [2, 9],
@@ -1093,105 +1099,6 @@ function makeCalendarRace(def) {
 }
 
 RACES.push(
-  // ---- 3歳クラシック（芝） ----
-  makeCalendarRace({
-    id: 'satsuki-sho', month: 4, minAge: 3, maxAge: 3, surface: '芝', name: '春嵐賞', nameEn: 'SHUNRAN SHO', grade: 'GI', gradeKey: 'g1',
-    distance: 2000, course: '右', theme: 'golden', purse: 180000000, base: 81, salt: 2,
-    tags: ['クラシック', '三冠'], series: 'classic', sexRestriction: 'both',
-    tagline: '三冠の第一関門。世代の頂点へ、2000mの決戦。',
-    description: '中山芝2000mの三冠初戦。スピードと立ち回り、そして勝負根性が問われる。',
-    rivals: ['レッドスピリット', 'アオバノホープ', 'サクラインスパイア', 'ゴールドテンペスト', 'シルバークラウン', 'ミッドナイトサン', 'ノーブルブレイズ'],
-  }),
-  makeCalendarRace({
-    id: 'tokyo-yushun', month: 5, minAge: 3, maxAge: 3, surface: '芝', name: '碧波大賞', nameEn: 'HEKIKA GRAND PRIX', grade: 'GI', gradeKey: 'g1',
-    distance: 2400, course: '左', theme: 'final', purse: 250000000, base: 84, salt: 3,
-    tags: ['クラシック', '三冠'], series: 'classic', sexRestriction: 'both',
-    tagline: '世代の頂点を決める2400m。三冠の第二関門。',
-    description: '東京芝2400mの大一番。スタミナと切れ味、そして精神力のすべてが試される。',
-    rivals: ['アドマイヤスカイ', 'トウショウレジェンド', 'ダークインパクト', 'ホワイトフェニックス', 'サンライズソブリン', 'ブルーグラス', 'キングオブターフ'],
-  }),
-  makeCalendarRace({
-    id: 'kikka-sho', month: 10, minAge: 3, maxAge: 3, surface: '芝', name: '秋嶺賞', nameEn: 'SHUREI SHO', grade: 'GI', gradeKey: 'g1',
-    distance: 3000, course: '右', theme: 'afternoon', purse: 200000000, base: 85, salt: 4,
-    tags: ['クラシック', '三冠'], series: 'classic', sexRestriction: 'both',
-    tagline: '三冠の最終関門。3000mの長距離決戦。',
-    description: '京都芝3000mの三冠最終戦。スタミナと折り合い、長く続く末脚が勝敗を分ける。',
-    rivals: ['オルフェノキセキ', 'タイガーシャイン', 'ブラックダイヤモンド', 'ロイヤルアロー', 'ステイゴールド', 'ブルームーン', 'グランドスピリット'],
-  }),
-  // ---- 3歳牝馬三冠（牝馬限定・芝） ----
-  makeCalendarRace({
-    id: 'filly-sprint-crown', month: 4, minAge: 3, maxAge: 3, surface: '芝', name: '花霞賞', nameEn: 'HANAKASUMI SHO', grade: 'GI', gradeKey: 'g1',
-    distance: 1600, course: '右', theme: 'golden', purse: 160000000, base: 80, salt: 22,
-    tags: ['牝馬限定', '牝馬三冠'], series: 'fillyTriple', sexRestriction: '牝', condition: '3歳牝馬限定',
-    tagline: '牝馬クラシック第一戦。春のマイル女王を決める。',
-    description: '3歳牝馬限定の芝1600m G1。スピードと切れ味、そして立ち回りが問われる。',
-    rivals: ['サクラフブキ', 'ミライノホープ', 'アオバノキセキ', 'スイートベル', 'ルリイロブリーズ', 'ハルカゼソング', 'ミナモノート'],
-  }),
-  makeCalendarRace({
-    id: 'filly-middle-crown', month: 5, minAge: 3, maxAge: 3, surface: '芝', name: '白百合大賞', nameEn: 'SHIRAYURI GRAND PRIX', grade: 'GI', gradeKey: 'g1',
-    distance: 2400, course: '左', theme: 'final', purse: 200000000, base: 82, salt: 23,
-    tags: ['牝馬限定', '牝馬三冠'], series: 'fillyTriple', sexRestriction: '牝', condition: '3歳牝馬限定',
-    tagline: '牝馬クラシック第二戦。2400mで二冠を狙う。',
-    description: '3歳牝馬限定の芝2400m G1。スタミナと切れ味が試される大一番。',
-    rivals: ['ミルキーウェイ', 'ステラドリーム', 'カゼマチグサ', 'シエルブルー', 'オーロラベル', 'スノウドロップ', 'トパーズソング'],
-  }),
-  makeCalendarRace({
-    id: 'filly-autumn-crown', month: 10, minAge: 3, maxAge: 3, surface: '芝', name: '秋沙賞', nameEn: 'SHUSA SHO', grade: 'GI', gradeKey: 'g1',
-    distance: 2000, course: '右', theme: 'golden', purse: 160000000, base: 84, salt: 24,
-    tags: ['牝馬限定', '牝馬三冠'], series: 'fillyTriple', sexRestriction: '牝', condition: '3歳牝馬限定',
-    tagline: '牝馬クラシック最終戦。秋の女王を決める2000m。',
-    description: '3歳牝馬限定の芝2000m G1。スピードと持続力、そして勝負根性が問われる。',
-    rivals: ['ミスティックムーン', 'チェリーブロッサム', 'カガヤキロード', 'シルバーホープ', 'アサギリ', 'トパーズソング', 'エメラルドサンド'],
-  }),
-  // ---- 古馬G1（芝・毎年循環） ----
-  makeCalendarRace({
-    id: 'osaka-hai', month: 4, minAge: 4, maxAge: 7, surface: '芝', name: '浪速王座', nameEn: 'NANIWA KING', grade: 'GI', gradeKey: 'g1',
-    distance: 2000, course: '右', theme: 'golden', purse: 200000000, base: 88, salt: 5,
-    condition: '4歳以上', tags: ['古馬王道', '中距離'],
-    tagline: '春の古馬中距離王決定戦。',
-    description: '阪神芝2000mの古馬G1。スピードと持続力、立ち回りのうまさが問われる。',
-    rivals: ['ロードオブスカイ', 'サンライズエッジ', 'カフェノワール', 'インペリアルスター', 'メジロブリーズ', 'ダノンファントム', 'ヒカリノカケラ'],
-  }),
-  makeCalendarRace({
-    id: 'tenno-sho-spring', month: 5, minAge: 4, maxAge: 7, surface: '芝', name: '天翔賞', nameEn: 'TENSHO SHO', grade: 'GI', gradeKey: 'g1',
-    distance: 3200, course: '右', theme: 'afternoon', purse: 300000000, base: 89, salt: 6,
-    condition: '4歳以上', tags: ['古馬王道', '長距離'],
-    tagline: '3200m、古馬長距離の最高峰。',
-    description: '京都芝3200mの古馬G1。圧倒的なスタミナと折り合いが求められる。',
-    rivals: ['テンペストソング', 'シルバーレガシー', 'グランドホライズン', 'フジノキセキ', 'ゴールドストリーム', 'アサギリボス', 'ブラックパール'],
-  }),
-  makeCalendarRace({
-    id: 'takarazuka-kinen', month: 6, minAge: 4, maxAge: 7, surface: '芝', name: '渚宝冠', nameEn: 'NAGISA HOKAN', grade: 'GI', gradeKey: 'g1',
-    distance: 2200, course: '右', theme: 'golden', purse: 300000000, base: 89, salt: 7,
-    condition: '4歳以上', tags: ['古馬王道', '中距離'],
-    tagline: '上半期の総決算。ファン投票で選ばれる古馬の祭典。',
-    description: '阪神芝2200mの古馬G1。総合力と展開対応力が試される一戦。',
-    rivals: ['キングスカイ', 'ミラクルロード', 'サクラテンペスト', 'ロイヤルブルー', 'オーロラナイト', 'スピードマスター', 'レインボーアーチ'],
-  }),
-  makeCalendarRace({
-    id: 'tenno-sho-autumn', month: 10, minAge: 4, maxAge: 7, surface: '芝', name: '秋空王座', nameEn: 'SHUKU KING', grade: 'GI', gradeKey: 'g1',
-    distance: 2000, course: '左', theme: 'final', purse: 300000000, base: 91, salt: 8,
-    condition: '4歳以上', tags: ['古馬王道', '中距離'],
-    tagline: '秋の古馬王座決定戦。2000mの頂上決戦。',
-    description: '東京芝2000mの古馬G1。スピード、切れ味、そして精神力のすべてが試される。',
-    rivals: ['アストラルノヴァ', 'ゴールデンフェニックス', 'ロードカイザー', 'シルクロード', 'グランパルス', 'ダークムーン', 'セレスティア'],
-  }),
-  makeCalendarRace({
-    id: 'japan-cup', month: 11, minAge: 4, maxAge: 7, surface: '芝', name: '蒼海大賞', nameEn: 'SOKAI GRAND PRIX', grade: 'GI', gradeKey: 'g1',
-    distance: 2400, course: '左', theme: 'final', purse: 500000000, base: 92, salt: 9,
-    condition: '4歳以上', tags: ['古馬王道', '中距離'],
-    tagline: '世界の強豪が集う2400m。',
-    description: '東京芝2400mの国際G1。国内外の強豪が激突する、秋の大一番。',
-    rivals: ['アルマンドール', 'サンライズクラウン', 'トパーズスター', 'ホワイトナイト', 'ミスターゼファー', 'ブリリアントロード', 'ブルーサファイア'],
-  }),
-  makeCalendarRace({
-    id: 'arima-kinen', month: 12, minAge: 4, maxAge: 7, surface: '芝', name: '歳暮大賞', nameEn: 'SAIBO GRAND PRIX', grade: 'GI', gradeKey: 'g1',
-    distance: 2500, course: '右', theme: 'golden', purse: 500000000, base: 92, salt: 10,
-    condition: '4歳以上', tags: ['古馬王道', '長距離'],
-    tagline: '一年の締めくくり。中山2500mのグランプリ。',
-    description: '中山芝2500mの古馬G1。スタミナと勝負根性、そして一年の集大成が問われる。',
-    rivals: ['オルフェウス', 'グランドクロス', 'サクラユウシャ', 'ロイヤルストーム', 'ノースウインド', 'ゴールドラッシュ', 'スカイハイ'],
-  }),
   // ---- ダート古馬G1（毎年循環） ----
   makeCalendarRace({
     id: 'japan-dirt-classic', month: 10, minAge: 3, surface: 'ダート', name: 'ジャパンダートクラシック', nameEn: 'JAPAN DIRT CLASSIC', grade: 'GI', gradeKey: 'g1',
@@ -1287,68 +1194,483 @@ function fictionalRivalNames(seedText) {
   return names;
 }
 
-const PROGRAM_STAKES = [
-  // 1月
-  { id: 'prog-kanbai-mile', month: 1, minAge: 4, maxAge: 7, name: '寒梅ステークス', nameEn: 'KANBAI STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1600, base: 83, purse: 80000000, tags: ['マイル', '古馬'] },
-  { id: 'prog-shinshun-cup', month: 1, minAge: 4, maxAge: 7, name: '新春金杯', nameEn: 'SHINSHUN KINHAI', grade: 'GII', gradeKey: 'g2', distance: 2000, base: 87, purse: 120000000, tags: ['中距離', '古馬'] },
-  // 2月
-  { id: 'prog-hayate-sprint', month: 2, minAge: 4, maxAge: 7, name: '疾風ステークス', nameEn: 'HAYATE STAKES', grade: 'GI', gradeKey: 'g1', distance: 1200, base: 90, purse: 200000000, tags: ['短距離', '古馬'] },
-  { id: 'prog-yukidoke-sprint', month: 2, minAge: 3, maxAge: 7, name: '雪解ステークス', nameEn: 'YUKIDOKE STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1200, base: 82, purse: 80000000, tags: ['短距離'] },
-  { id: 'prog-risshun-kinen', month: 2, minAge: 3, maxAge: 7, name: '立春記念', nameEn: 'RISSHUN KINEN', grade: 'GII', gradeKey: 'g2', distance: 1800, base: 86, purse: 120000000, tags: ['マイル'] },
-  // 3月
-  { id: 'prog-harukaze-mile', month: 3, minAge: 3, maxAge: 7, name: '春風ステークス', nameEn: 'HARUKAZE STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1800, base: 82, purse: 80000000, tags: ['マイル'] },
-  { id: 'prog-wakakusa-kinen', month: 3, minAge: 3, maxAge: 7, name: '若草記念', nameEn: 'WAKAKUSA KINEN', grade: 'GII', gradeKey: 'g2', distance: 2000, base: 86, purse: 120000000, tags: ['中距離'] },
-  // 4月
-  { id: 'prog-hanashin-sprint', month: 4, minAge: 4, maxAge: 7, name: '花信ステークス', nameEn: 'HANASHIN STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1400, base: 82, purse: 80000000, tags: ['短距離', '古馬'] },
-  // 5月
-  { id: 'prog-shinryoku-mile', month: 5, minAge: 3, maxAge: 7, name: '新緑ステークス', nameEn: 'SHINRYOKU STAKES', grade: 'GII', gradeKey: 'g2', distance: 1800, base: 86, purse: 120000000, tags: ['マイル'] },
-  // 6月
-  { id: 'prog-aoba-sprint', month: 6, minAge: 3, maxAge: 7, name: '青葉ステークス', nameEn: 'AOBA STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1200, base: 83, purse: 80000000, tags: ['短距離'] },
-  { id: 'prog-minazuki-middle', month: 6, minAge: 3, maxAge: 7, name: '水無月ステークス', nameEn: 'MINAZUKI STAKES', grade: 'GII', gradeKey: 'g2', distance: 2400, base: 86, purse: 120000000, tags: ['中距離'] },
-  { id: 'prog-konpeki-mile', month: 6, minAge: 3, maxAge: 7, name: '紺碧マイルステークス', nameEn: 'KONPEKI MILE STAKES', grade: 'GI', gradeKey: 'g1', distance: 1600, base: 89, purse: 200000000, tags: ['マイル', '古馬王道'] },
-  // 7月
-  { id: 'prog-natsugumo-mile', month: 7, minAge: 3, maxAge: 7, name: '夏雲ステークス', nameEn: 'NATSUGUMO STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1800, base: 83, purse: 80000000, tags: ['マイル'] },
-  { id: 'prog-seika-middle', month: 7, minAge: 3, maxAge: 7, name: '盛夏ステークス', nameEn: 'SEIKA STAKES', grade: 'GII', gradeKey: 'g2', distance: 2000, base: 86, purse: 120000000, tags: ['中距離'] },
-  { id: 'prog-hoshimatsuri-mile', month: 7, minAge: 3, maxAge: 7, name: '星祭ステークス', nameEn: 'HOSHIMATSURI STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1600, base: 82, purse: 80000000, tags: ['マイル'] },
-  // 8月
-  { id: 'prog-shiokaze-sprint', month: 8, minAge: 3, maxAge: 7, name: '潮風ステークス', nameEn: 'SHIOKAZE STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1200, base: 83, purse: 80000000, tags: ['短距離'] },
-  { id: 'prog-natsuowari-long', month: 8, minAge: 3, maxAge: 7, name: '夏終ステークス', nameEn: 'NATSUOWARI STAKES', grade: 'GII', gradeKey: 'g2', distance: 2600, base: 86, purse: 120000000, tags: ['長距離'] },
-  // 9月
-  { id: 'prog-akibare-mile', month: 9, minAge: 3, maxAge: 7, name: '秋晴ステークス', nameEn: 'AKIBARE STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1600, base: 84, purse: 80000000, tags: ['マイル'] },
-  { id: 'prog-akibare-sprint', month: 9, minAge: 3, maxAge: 7, name: '秋嵐ステークス', nameEn: 'SHURAN STAKES', grade: 'GII', gradeKey: 'g2', distance: 1200, base: 87, purse: 120000000, tags: ['短距離'] },
-  { id: 'prog-tsukimi-middle', month: 9, minAge: 3, maxAge: 7, name: '月見ステークス', nameEn: 'TSUKIMI STAKES', grade: 'GII', gradeKey: 'g2', distance: 2000, base: 87, purse: 120000000, tags: ['中距離'] },
-  // 10月
-  { id: 'prog-momiji-mile', month: 10, minAge: 3, maxAge: 7, name: '紅葉ステークス', nameEn: 'MOMIJI STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1800, base: 85, purse: 80000000, tags: ['マイル'] },
-  { id: 'prog-kinshu-middle', month: 10, minAge: 3, maxAge: 7, name: '錦秋ステークス', nameEn: 'KINSHU STAKES', grade: 'GII', gradeKey: 'g2', distance: 2400, base: 88, purse: 120000000, tags: ['中距離'] },
-  // 11月
-  { id: 'prog-kogarashi-sprint', month: 11, minAge: 3, maxAge: 7, name: '木枯ステークス', nameEn: 'KOGARASHI STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1200, base: 85, purse: 80000000, tags: ['短距離'] },
-  { id: 'prog-banshu-middle', month: 11, minAge: 3, maxAge: 7, name: '晩秋ステークス', nameEn: 'BANSHU STAKES', grade: 'GII', gradeKey: 'g2', distance: 2000, base: 88, purse: 120000000, tags: ['中距離'] },
-  // 12月
-  { id: 'prog-fuyuboshi-mile', month: 12, minAge: 3, maxAge: 7, name: '冬星ステークス', nameEn: 'FUYUBOSHI STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1600, base: 85, purse: 80000000, tags: ['マイル'] },
-  { id: 'prog-saibo-middle', month: 12, minAge: 3, maxAge: 7, name: '歳暮ステークス', nameEn: 'SAIBO STAKES', grade: 'GII', gradeKey: 'g2', distance: 2200, base: 89, purse: 120000000, tags: ['中距離'] },
-  // 2歳戦（夏季〜年末）
-  { id: 'prog-2y-natsugumo', month: 7, minAge: 2, maxAge: 2, name: '夏雲ジュベナイルステークス', nameEn: 'NATSUGUMO JUVENILE STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1400, base: 68, purse: 40000000, tags: ['2歳', '短距離'] },
-  { id: 'prog-2y-shiokaze', month: 8, minAge: 2, maxAge: 2, name: '潮風ジュベナイルステークス', nameEn: 'SHIOKAZE JUVENILE STAKES', grade: 'GIII', gradeKey: 'g3', distance: 1600, base: 70, purse: 40000000, tags: ['2歳', 'マイル'] },
-  { id: 'prog-2y-akibare', month: 9, minAge: 2, maxAge: 2, name: '秋晴ジュベナイルステークス', nameEn: 'AKIBARE JUVENILE STAKES', grade: 'GII', gradeKey: 'g2', distance: 1400, base: 73, purse: 60000000, tags: ['2歳', '短距離'] },
-  { id: 'prog-2y-momiji', month: 10, minAge: 2, maxAge: 2, name: '紅葉ジュベナイルステークス', nameEn: 'MOMIJI JUVENILE STAKES', grade: 'GII', gradeKey: 'g2', distance: 1800, base: 76, purse: 70000000, tags: ['2歳', 'マイル'] },
-  { id: 'prog-2y-fuyuboshi', month: 12, minAge: 2, maxAge: 2, name: '冬星ジュベナイルステークス', nameEn: 'FUYUBOSHI JUVENILE STAKES', grade: 'GI', gradeKey: 'g1', distance: 2000, base: 80, purse: 100000000, tags: ['2歳', '中距離'] },
+const TURF_GRADED_RACES = [
+  // ---- 2歳（10レース） ----
+  // 函館2歳S枠
+  {
+    id: 'prog-2y-natsugumo', month: 7, minAge: 2, maxAge: 2, name: '夏雲ジュベナイルステークス', nameEn: 'NATSUGUMO JUVENILE STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1200, course: '右', base: 70, tags: ['2歳', '短距離'],
+    tagline: '北の夏空に若駒が集う1200m。',
+    description: '7月の芝1200m・右回り。スタートとスピードがものを言う、夏の2歳スプリント重賞。',
+  },
+  // 新潟2歳S枠
+  {
+    id: 'prog-2y-shiokaze', month: 8, minAge: 2, maxAge: 2, name: '潮風ジュベナイルステークス', nameEn: 'SHIOKAZE JUVENILE STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1600, course: '左', base: 71, tags: ['2歳', 'マイル'],
+    tagline: '海風の吹くマイルで世代の一歩を刻む。',
+    description: '8月の芝1600m・左回り。スピードと折り合いを試される、夏の2歳マイル重賞。',
+  },
+  // サウジアラビアRC枠
+  {
+    id: 'shurei-juvenile', month: 10, minAge: 2, maxAge: 2, name: '秋麗ジュベナイルステークス', nameEn: 'SHUREI JUVENILE STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1600, course: '左', base: 72, tags: ['2歳', 'マイル'],
+    tagline: '秋の気配が深まるマイルで将来性を競う。',
+    description: '10月の芝1600m・左回り。世代の有力株が顔をそろえ、秋のマイル路線へ名乗りを上げる2歳GIII。',
+  },
+  // 京王杯2歳S枠
+  {
+    id: 'prog-2y-akibare', month: 11, minAge: 2, maxAge: 2, name: '秋晴ジュベナイルステークス', nameEn: 'AKIBARE JUVENILE STAKES', grade: 'GII', gradeKey: 'g2',
+    distance: 1400, course: '左', base: 75, tags: ['2歳', '短距離'],
+    tagline: '秋晴れの1400mで快速自慢が激突。',
+    description: '11月の芝1400m・左回り。スタートとスピード、終いの伸びを競う2歳スプリントGII。',
+  },
+  // デイリー杯2歳S枠
+  {
+    id: 'shimotsuki-juvenile', month: 11, minAge: 2, maxAge: 2, name: '霜月ジュベナイルステークス', nameEn: 'SHIMOTSUKI JUVENILE STAKES', grade: 'GII', gradeKey: 'g2',
+    distance: 1600, course: '右', base: 75, tags: ['2歳', 'マイル'],
+    tagline: '晩秋のマイルで次代の主役が名乗りを上げる。',
+    description: '11月の芝1600m・右回り。好位からの立ち回りと切れ味が問われる、2歳マイルGII。',
+  },
+  // 東スポ杯2歳S枠
+  {
+    id: 'prog-2y-momiji', month: 11, minAge: 2, maxAge: 2, name: '紅葉ジュベナイルステークス', nameEn: 'MOMIJI JUVENILE STAKES', grade: 'GII', gradeKey: 'g2',
+    distance: 1800, course: '左', base: 76, tags: ['2歳', 'マイル', '中距離'],
+    tagline: '紅葉の1800mで王道ステップに挑む。',
+    description: '11月の芝1800m・左回り。来春の大舞台を見据え、スピードとスタミナの兼備を確かめる2歳GII。',
+  },
+  // 京都2歳S枠
+  {
+    id: 'kyoraku-juvenile', month: 11, minAge: 2, maxAge: 2, name: '京洛ジュベナイルステークス', nameEn: 'KYORAKU JUVENILE STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 2000, course: '右', base: 73, tags: ['2歳', '中距離'],
+    tagline: '古都の2000mで中距離の素質を試す。',
+    description: '11月の芝2000m・右回り。折り合いと持続力を求められる、2歳中距離GIII。',
+  },
+  // 阪神JF枠
+  {
+    id: 'yukitsubaki-juvenile-fillies', month: 12, minAge: 2, maxAge: 2, name: '雪椿ジュベナイルフィリーズ', nameEn: 'YUKITSUBAKI JUVENILE FILLIES', grade: 'GI', gradeKey: 'g1',
+    distance: 1600, course: '右', base: 80, sexRestriction: '牝', tags: ['2歳', '牝馬限定', 'マイル'],
+    tagline: '2歳牝馬の頂点を決める冬のマイル。',
+    description: '12月の芝1600m・右回り。スピードと切れ味、そして立ち回りを競う2歳牝馬限定GI。',
+  },
+  // ホープフルS枠
+  {
+    id: 'prog-2y-fuyuboshi', month: 12, minAge: 2, maxAge: 2, name: '冬星ジュベナイルステークス', nameEn: 'FUYUBOSHI JUVENILE STAKES', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '右', base: 81, tags: ['2歳', '中距離'],
+    tagline: '一年の締めくくり、2000mで2歳王者を決める。',
+    description: '12月の芝2000m・右回り。スタミナと精神力が試される、2歳中距離GIの頂上決戦。',
+  },
+
+  // ---- 3歳（20レース） ----
+  // シンザン記念枠
+  {
+    id: 'baika-stakes', month: 1, minAge: 3, maxAge: 3, name: '梅香ステークス', nameEn: 'BAIKA STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1600, course: '右', base: 78, tags: ['3歳', 'マイル'],
+    tagline: '新春のマイルでクラシック候補が始動。',
+    description: '1月の芝1600m・右回り。冬を越えて逞しさを増した3歳馬が、春の王道へ第一歩を踏み出すGIII。',
+  },
+  // 京成杯枠
+  {
+    id: 'kangetsu-stakes', month: 1, minAge: 3, maxAge: 3, name: '寒月ステークス', nameEn: 'KANGETSU STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 2000, course: '右', base: 78, tags: ['3歳', '中距離'],
+    tagline: '寒空の2000mでクラシックへ名乗り。',
+    description: '1月の芝2000m・右回り。スタミナと折り合いを確かめる、3歳中距離GIIIの新春ステップ。',
+  },
+  // クイーンC枠
+  {
+    id: 'prog-akibare-mile', month: 2, minAge: 3, maxAge: 3, name: '雪晴ステークス', nameEn: 'YUKIBARE STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1600, course: '左', base: 78, sexRestriction: '牝', tags: ['3歳', '牝馬限定', 'マイル'],
+    tagline: '冬晴れのマイルで牝馬クラシックへ前進。',
+    description: '2月の芝1600m・左回り。スピードと立ち回りを競う3歳牝馬限定GIII。',
+  },
+  // 共同通信杯枠
+  {
+    id: 'yukima-stakes', month: 2, minAge: 3, maxAge: 3, name: '雪間ステークス', nameEn: 'YUKIMA STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1800, course: '左', base: 79, tags: ['3歳', 'マイル'],
+    tagline: '雪解け間近の1800mで王道ステップを踏む。',
+    description: '2月の芝1800m・左回り。スピードと持続力のバランスが問われる3歳GIII。',
+  },
+  // チューリップ賞枠
+  {
+    id: 'hanadayori-sho', month: 3, minAge: 3, maxAge: 3, name: '花便り賞', nameEn: 'HANADAYORI SHO', grade: 'GII', gradeKey: 'g2',
+    distance: 1600, course: '右', base: 81, sexRestriction: '牝', tags: ['3歳', '牝馬限定', 'マイル'],
+    tagline: '春の訪れを告げる牝馬マイル前哨戦。',
+    description: '3月の芝1600m・右回り。桜の舞台へ向け、スピードと切れ味を磨く3歳牝馬限定GII。',
+  },
+  // 弥生賞枠
+  {
+    id: 'wakaba-taisho', month: 3, minAge: 3, maxAge: 3, name: '若葉大賞', nameEn: 'WAKABA TAISHO', grade: 'GII', gradeKey: 'g2',
+    distance: 2000, course: '右', base: 82, tags: ['3歳', '中距離'],
+    tagline: '若葉芽吹く2000mでクラシックへ弾み。',
+    description: '3月の芝2000m・右回り。王道の中距離路線を歩む3歳馬が、総合力を試すGII。',
+  },
+  // ファルコンS枠
+  {
+    id: 'haruhayate-stakes', month: 3, minAge: 3, maxAge: 3, name: '春疾風ステークス', nameEn: 'HARUHAYATE STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1400, course: '左', base: 78, tags: ['3歳', '短距離'],
+    tagline: '春のスパート戦、1400mで快速を競う。',
+    description: '3月の芝1400m・左回り。スタートダッシュと直線の切れ味が勝敗を分ける3歳短距離GIII。',
+  },
+  // 桜花賞枠
+  {
+    id: 'filly-sprint-crown', month: 4, minAge: 3, maxAge: 3, name: '花霞賞', nameEn: 'HANAKASUMI SHO', grade: 'GI', gradeKey: 'g1',
+    distance: 1600, course: '右', base: 80, sexRestriction: '牝', tags: ['牝馬限定', '牝馬三冠', 'クラシック', 'マイル'], series: 'fillyTriple',
+    condition: '3歳牝馬限定', salt: 22,
+    tagline: '春のマイル女王を決める牝馬クラシック第一戦。',
+    description: '4月の芝1600m・右回り。スピードと切れ味、立ち回りの巧拙がぶつかり合う3歳牝馬GI。',
+    rivals: ['サクラフブキ', 'ミライノホープ', 'アオバノキセキ', 'スイートベル', 'ルリイロブリーズ', 'ハルカゼソング', 'ミナモノート'],
+  },
+  // 皐月賞枠
+  {
+    id: 'satsuki-sho', month: 4, minAge: 3, maxAge: 3, name: '春嵐賞', nameEn: 'SHUNRAN SHO', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '右', base: 81, tags: ['クラシック', '三冠', '中距離'], series: 'classic',
+    condition: '3歳・GI', salt: 2,
+    tagline: '三冠の第一関門。世代の頂点へ、2000mの決戦。',
+    description: '4月の芝2000m・右回り。スピードと立ち回り、勝負根性のすべてが問われるクラシック初戦。',
+    rivals: ['レッドスピリット', 'アオバノホープ', 'サクラインスパイア', 'ゴールドテンペスト', 'シルバークラウン', 'ミッドナイトサン', 'ノーブルブレイズ'],
+  },
+  // ニュージーランドT枠
+  {
+    id: 'shunyo-taisho', month: 4, minAge: 3, maxAge: 3, name: '春陽大賞', nameEn: 'SHUNYO TAISHO', grade: 'GII', gradeKey: 'g2',
+    distance: 1600, course: '右', base: 81, tags: ['3歳', 'マイル'],
+    tagline: '春のマイルで王道マイル路線へ名乗り。',
+    description: '4月の芝1600m・右回り。世代の快速馬が集い、スピードと切れ味を競う3歳マイルGII。',
+  },
+  // フローラS枠
+  {
+    id: 'hanazono-taisho', month: 4, minAge: 3, maxAge: 3, name: '花園大賞', nameEn: 'HANAZONO TAISHO', grade: 'GII', gradeKey: 'g2',
+    distance: 2000, course: '左', base: 81, sexRestriction: '牝', tags: ['3歳', '牝馬限定', '中距離'],
+    tagline: '花園の2000mで牝馬クラシック最後の扉を開く。',
+    description: '4月の芝2000m・左回り。スタミナと持続力を試される、3歳牝馬限定GII。',
+  },
+  // オークス枠
+  {
+    id: 'filly-middle-crown', month: 5, minAge: 3, maxAge: 3, name: '白百合大賞', nameEn: 'SHIRAYURI GRAND PRIX', grade: 'GI', gradeKey: 'g1',
+    distance: 2400, course: '左', base: 82, sexRestriction: '牝', tags: ['牝馬限定', '牝馬三冠', 'クラシック', '中距離'], series: 'fillyTriple',
+    condition: '3歳牝馬限定', salt: 23,
+    tagline: '牝馬クラシック第二戦。2400mで二冠を狙う。',
+    description: '5月の芝2400m・左回り。スタミナと切れ味、精神力が試される3歳牝馬の大一番。',
+    rivals: ['ミルキーウェイ', 'ステラドリーム', 'カゼマチグサ', 'シエルブルー', 'オーロラベル', 'スノウドロップ', 'トパーズソング'],
+  },
+  // 日本ダービー枠
+  {
+    id: 'tokyo-yushun', month: 5, minAge: 3, maxAge: 3, name: '碧波大賞', nameEn: 'HEKIKA GRAND PRIX', grade: 'GI', gradeKey: 'g1',
+    distance: 2400, course: '左', base: 84, tags: ['クラシック', '三冠', '中距離'], series: 'classic',
+    condition: '3歳・GI', salt: 3,
+    tagline: '世代の頂点を決める2400m。三冠の第二関門。',
+    description: '5月の芝2400m・左回り。スタミナと切れ味、精神力のすべてが試される3歳クラシック最高峰。',
+    rivals: ['アドマイヤスカイ', 'トウショウレジェンド', 'ダークインパクト', 'ホワイトフェニックス', 'サンライズソブリン', 'ブルーグラス', 'キングオブターフ'],
+  },
+  // ラジオNIKKEI賞枠
+  {
+    id: 'prog-aoba-sprint', month: 7, minAge: 3, maxAge: 3, name: '青葉ステークス', nameEn: 'AOBA STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1800, course: '右', base: 79, tags: ['3歳', 'マイル'],
+    tagline: '初夏の1800mで夏クラシックへの切符を争う。',
+    description: '7月の芝1800m・右回り。スピードと持続力を兼ね備えた3歳馬が集う、夏のハンデ重賞の登竜門。',
+  },
+  // ローズS枠
+  {
+    id: 'akizakura-taisho', month: 9, minAge: 3, maxAge: 3, name: '秋桜大賞', nameEn: 'AKIZAKURA TAISHO', grade: 'GII', gradeKey: 'g2',
+    distance: 1800, course: '右', base: 82, sexRestriction: '牝', tags: ['3歳', '牝馬限定', 'マイル'],
+    tagline: '秋桜咲く1800mで牝馬三冠最終戦へ。',
+    description: '9月の芝1800m・右回り。スピードと立ち回りを磨き、秋の牝馬三冠へ挑む3歳牝馬限定GII。',
+  },
+  // 神戸新聞杯枠
+  {
+    id: 'prog-tsukimi-middle', month: 9, minAge: 3, maxAge: 3, name: '月見ステークス', nameEn: 'TSUKIMI STAKES', grade: 'GII', gradeKey: 'g2',
+    distance: 2400, course: '右', base: 83, tags: ['3歳', '中距離'],
+    tagline: '中秋の2400mで菊の舞台へ最後の調整。',
+    description: '9月の芝2400m・右回り。スタミナと折り合いを確かめ、秋の大一番へ向かう3歳GII。',
+  },
+  // 秋華賞枠
+  {
+    id: 'filly-autumn-crown', month: 10, minAge: 3, maxAge: 3, name: '秋沙賞', nameEn: 'SHUSA SHO', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '右', base: 84, sexRestriction: '牝', tags: ['牝馬限定', '牝馬三冠', 'クラシック', '中距離'], series: 'fillyTriple',
+    condition: '3歳牝馬限定', salt: 24,
+    tagline: '牝馬クラシック最終戦。秋の女王を決める2000m。',
+    description: '10月の芝2000m・右回り。スピードと持続力、勝負根性がぶつかり合う3歳牝馬三冠の最終関門。',
+    rivals: ['ミスティックムーン', 'チェリーブロッサム', 'カガヤキロード', 'シルバーホープ', 'アサギリ', 'トパーズソング', 'エメラルドサンド'],
+  },
+  // 菊花賞枠
+  {
+    id: 'kikka-sho', month: 10, minAge: 3, maxAge: 3, name: '秋嶺賞', nameEn: 'SHUREI SHO', grade: 'GI', gradeKey: 'g1',
+    distance: 3000, course: '右', base: 85, tags: ['クラシック', '三冠', '長距離'], series: 'classic',
+    condition: '3歳・GI', salt: 4,
+    tagline: '三冠の最終関門。3000mの長距離決戦。',
+    description: '10月の芝3000m・右回り。スタミナと折り合い、長く続く末脚が勝敗を分けるクラシック最終戦。',
+    rivals: ['オルフェノキセキ', 'タイガーシャイン', 'ブラックダイヤモンド', 'ロイヤルアロー', 'ステイゴールド', 'ブルームーン', 'グランドスピリット'],
+  },
+
+  // ---- 古馬（34レース） ----
+  // 中山金杯枠
+  {
+    id: 'wakamatsu-stakes', month: 1, minAge: 4, maxAge: 7, name: '若松ステークス', nameEn: 'WAKAMATSU STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 2000, course: '右', base: 84, tags: ['古馬', '中距離'],
+    tagline: '新春の2000mで古馬の新たな一年が始まる。',
+    description: '1月の芝2000m・右回り。スピードと持続力、立ち回りを競う新春の古馬GIII。',
+  },
+  // 京都金杯枠
+  {
+    id: 'prog-kanbai-mile', month: 1, minAge: 4, maxAge: 7, name: '寒梅ステークス', nameEn: 'KANBAI STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1600, course: '右', base: 84, tags: ['古馬', 'マイル'],
+    tagline: '寒梅香るマイルで古馬マイル路線が始動。',
+    description: '1月の芝1600m・右回り。スピードと切れ味、そして立ち回りが問われる新春の古馬マイルGIII。',
+  },
+  // 日経新春杯枠
+  {
+    id: 'prog-shinshun-cup', month: 1, minAge: 4, maxAge: 7, name: '新春金杯', nameEn: 'SHINSHUN KINHAI', grade: 'GII', gradeKey: 'g2',
+    distance: 2400, course: '右', base: 87, tags: ['古馬', '中距離'],
+    tagline: '新春の2400mで古馬中距離の実力馬が激突。',
+    description: '1月の芝2400m・右回り。スタミナと持続力を試される、年明け最初の古馬中距離GII。',
+  },
+  // シルクロードS枠
+  {
+    id: 'prog-yukidoke-sprint', month: 2, minAge: 4, maxAge: 7, name: '雪解ステークス', nameEn: 'YUKIDOKE STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1200, course: '右', base: 84, tags: ['古馬', '短距離'],
+    tagline: '雪解けの1200mで快速自慢が顔をそろえる。',
+    description: '2月の芝1200m・右回り。スタートダッシュと押し切りを競う古馬スプリントGIII。',
+  },
+  // 高松宮記念枠
+  {
+    id: 'prog-hayate-sprint', month: 3, minAge: 4, maxAge: 7, name: '疾風ステークス', nameEn: 'HAYATE STAKES', grade: 'GI', gradeKey: 'g1',
+    distance: 1200, course: '左', base: 89, tags: ['古馬', '短距離', '古馬王道'],
+    tagline: '春を告げる1200m、全国の快速馬が頂点を争う。',
+    description: '3月の芝1200m・左回り。スピードとスタート、直線の押し切りが問われる古馬スプリントGI。',
+  },
+  // 中山記念枠
+  {
+    id: 'prog-risshun-kinen', month: 3, minAge: 4, maxAge: 7, name: '立春記念', nameEn: 'RISSHUN KINEN', grade: 'GII', gradeKey: 'g2',
+    distance: 1800, course: '右', base: 87, tags: ['古馬', 'マイル'],
+    tagline: '春の1800mで古馬の実力と総合力を試す。',
+    description: '3月の芝1800m・右回り。スピードと持続力、立ち回りの巧拙が問われる古馬GII。',
+  },
+  // 金鯱賞枠
+  {
+    id: 'prog-wakakusa-kinen', month: 3, minAge: 4, maxAge: 7, name: '若草記念', nameEn: 'WAKAKUSA KINEN', grade: 'GII', gradeKey: 'g2',
+    distance: 2000, course: '左', base: 87, tags: ['古馬', '中距離'],
+    tagline: '春の2000mで中距離路線の主役が名乗り。',
+    description: '3月の芝2000m・左回り。スピードと持続力を競う、春の中距離GII。',
+  },
+  // 阪神大賞典枠
+  {
+    id: 'prog-minazuki-middle', month: 3, minAge: 4, maxAge: 7, name: '春霞大賞', nameEn: 'HARUGASUMI GRAND PRIX', grade: 'GII', gradeKey: 'g2',
+    distance: 3000, course: '右', base: 87, tags: ['古馬', '長距離'],
+    tagline: '霞む3000mで古馬長距離の底力を確かめる。',
+    description: '3月の芝3000m・右回り。スタミナと折り合いが問われる、春の長距離GII。',
+  },
+  // 日経賞枠
+  {
+    id: 'prog-natsuowari-long', month: 3, minAge: 4, maxAge: 7, name: '春嶺賞', nameEn: 'SHUNREI SHO', grade: 'GII', gradeKey: 'g2',
+    distance: 2500, course: '右', base: 87, tags: ['古馬', '長距離'],
+    tagline: '春の2500mで長距離路線の実力馬が集う。',
+    description: '3月の芝2500m・右回り。スタミナと持続力を競う、春の長距離GII。',
+  },
+  // 大阪杯枠
+  {
+    id: 'osaka-hai', month: 4, minAge: 4, maxAge: 7, name: '浪速王座', nameEn: 'NANIWA KING', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '右', base: 88, tags: ['古馬王道', '中距離'],
+    condition: '4歳以上', salt: 5,
+    tagline: '春の古馬中距離王決定戦。',
+    description: '4月の芝2000m・右回り。スピードと持続力、立ち回りのうまさが問われる古馬中距離GI。',
+    rivals: ['ロードオブスカイ', 'サンライズエッジ', 'カフェノワール', 'インペリアルスター', 'メジロブリーズ', 'ダノンファントム', 'ヒカリノカケラ'],
+  },
+  // マイラーズC枠
+  {
+    id: 'hanameguri-sho', month: 4, minAge: 4, maxAge: 7, name: '花巡り賞', nameEn: 'HANAMEGURI SHO', grade: 'GII', gradeKey: 'g2',
+    distance: 1600, course: '右', base: 87, tags: ['古馬', 'マイル'],
+    tagline: '花の季節のマイルで古馬マイラーが集う。',
+    description: '4月の芝1600m・右回り。スピードと切れ味、立ち回りが問われる古馬マイルGII。',
+  },
+  // ダービー卿CT枠
+  {
+    id: 'prog-hanashin-sprint', month: 4, minAge: 4, maxAge: 7, name: '花信ステークス', nameEn: 'HANASHIN STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1600, course: '右', base: 84, tags: ['古馬', 'マイル'],
+    tagline: '花信の便りとともに古馬マイルの争いが開幕。',
+    description: '4月の芝1600m・右回り。スピードと持続力、直線の押し比べが問われる古馬マイルGIII。',
+  },
+  // 天皇賞（春）枠
+  {
+    id: 'tenno-sho-spring', month: 5, minAge: 4, maxAge: 7, name: '天翔賞', nameEn: 'TENSHO SHO', grade: 'GI', gradeKey: 'g1',
+    distance: 3200, course: '右', base: 89, tags: ['古馬王道', '長距離'],
+    condition: '4歳以上', salt: 6,
+    tagline: '3200m、古馬長距離の最高峰。',
+    description: '5月の芝3200m・右回り。圧倒的なスタミナと折り合いが求められる古馬長距離GI。',
+    rivals: ['テンペストソング', 'シルバーレガシー', 'グランドホライズン', 'フジノキセキ', 'ゴールドストリーム', 'アサギリボス', 'ブラックパール'],
+  },
+  // ヴィクトリアマイル枠
+  {
+    id: 'kunpu-queen-sho', month: 5, minAge: 4, maxAge: 7, name: '薫風女王賞', nameEn: 'KUNPU QUEEN SHO', grade: 'GI', gradeKey: 'g1',
+    distance: 1600, course: '左', base: 87, sexRestriction: '牝', tags: ['古馬', '牝馬限定', 'マイル', '古馬王道'],
+    tagline: '薫風のマイルで古馬牝馬の頂点を決める。',
+    description: '5月の芝1600m・左回り。スピードと切れ味、立ち回りを競う古馬牝馬限定GI。',
+  },
+  // 京王杯SC枠
+  {
+    id: 'prog-shinryoku-mile', month: 5, minAge: 4, maxAge: 7, name: '新緑ステークス', nameEn: 'SHINRYOKU STAKES', grade: 'GII', gradeKey: 'g2',
+    distance: 1400, course: '左', base: 87, tags: ['古馬', '短距離'],
+    tagline: '新緑の1400mで快速自慢が激突。',
+    description: '5月の芝1400m・左回り。スピードとスタート、直線の切れ味を競う古馬スプリントGII。',
+  },
+  // エプソムC枠
+  {
+    id: 'prog-harukaze-mile', month: 5, minAge: 4, maxAge: 7, name: '春風ステークス', nameEn: 'HARUKAZE STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1800, course: '左', base: 84, tags: ['古馬', 'マイル'],
+    tagline: '春風薫る1800mで古馬の総合力を試す。',
+    description: '5月の芝1800m・左回り。スピードと持続力、立ち回りの巧拙が問われる古馬GIII。',
+  },
+  // 安田記念枠
+  {
+    id: 'prog-konpeki-mile', month: 6, minAge: 3, maxAge: 7, name: '紺碧マイルステークス', nameEn: 'KONPEKI MILE STAKES', grade: 'GI', gradeKey: 'g1',
+    distance: 1600, course: '左', base: 89, tags: ['マイル', '古馬王道'],
+    tagline: '初夏のマイルで現役最強マイラーを決める。',
+    description: '6月の芝1600m・左回り。スピードと切れ味、立ち回りのすべてが試されるマイルGI。',
+  },
+  // 宝塚記念枠
+  {
+    id: 'takarazuka-kinen', month: 6, minAge: 3, maxAge: 7, name: '渚宝冠', nameEn: 'NAGISA HOKAN', grade: 'GI', gradeKey: 'g1',
+    distance: 2200, course: '右', base: 89, tags: ['古馬王道', '中距離'],
+    condition: '3歳以上', salt: 7,
+    tagline: '上半期の総決算。ファン投票で選ばれる古馬の祭典。',
+    description: '6月の芝2200m・右回り。総合力と展開対応力が試される、上半期の頂上決戦。',
+    rivals: ['キングスカイ', 'ミラクルロード', 'サクラテンペスト', 'ロイヤルブルー', 'オーロラナイト', 'スピードマスター', 'レインボーアーチ'],
+  },
+  // 七夕賞枠
+  {
+    id: 'prog-natsugumo-mile', month: 7, minAge: 3, maxAge: 7, name: '夏雲ステークス', nameEn: 'NATSUGUMO STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 2000, course: '右', base: 85, tags: ['中距離'],
+    tagline: '七夕の2000mで夏の中距離戦が開幕。',
+    description: '7月の芝2000m・右回り。スピードと持続力、立ち回りが問われる夏のGIII。',
+  },
+  // 関屋記念枠
+  {
+    id: 'prog-hoshimatsuri-mile', month: 7, minAge: 3, maxAge: 7, name: '星祭ステークス', nameEn: 'HOSHIMATSURI STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1600, course: '左', base: 84, tags: ['マイル'],
+    tagline: '星祭の夜空の下、夏のマイル戦が熱を帯びる。',
+    description: '7月の芝1600m・左回り。スピードと切れ味を競う、夏のマイルGIII。',
+  },
+  // キーンランドC枠
+  {
+    id: 'prog-shiokaze-sprint', month: 8, minAge: 3, maxAge: 7, name: '潮風ステークス', nameEn: 'SHIOKAZE STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1200, course: '右', base: 84, tags: ['短距離'],
+    tagline: '潮風の1200mで夏のスプリント王が決まる。',
+    description: '8月の芝1200m・右回り。スタートとスピード、押し切りを競う夏のスプリントGIII。',
+  },
+  // 札幌記念枠
+  {
+    id: 'prog-seika-middle', month: 8, minAge: 3, maxAge: 7, name: '盛夏ステークス', nameEn: 'SEIKA STAKES', grade: 'GII', gradeKey: 'g2',
+    distance: 2000, course: '右', base: 87, tags: ['中距離'],
+    tagline: '盛夏の2000mに実力馬が集う真夏のGII。',
+    description: '8月の芝2000m・右回り。スピードとスタミナ、総合力が試される夏のGII。',
+  },
+  // セントウルS枠
+  {
+    id: 'tsukishiro-stakes', month: 9, minAge: 3, maxAge: 7, name: '月白ステークス', nameEn: 'TSUKISHIRO STAKES', grade: 'GII', gradeKey: 'g2',
+    distance: 1200, course: '右', base: 86, tags: ['短距離'],
+    tagline: '月白の秋空へ、スプリント戦線が本格始動。',
+    description: '9月の芝1200m・右回り。秋のスプリント戦線へ向け、快速馬がスピードを磨くGII。',
+  },
+  // スプリンターズS枠
+  {
+    id: 'prog-akibare-sprint', month: 9, minAge: 3, maxAge: 7, name: '秋嵐ステークス', nameEn: 'SHURAN STAKES', grade: 'GI', gradeKey: 'g1',
+    distance: 1200, course: '右', base: 89, tags: ['短距離', '古馬王道'],
+    tagline: '秋の嵐を呼ぶ1200m、最速馬が頂点を争う。',
+    description: '9月の芝1200m・右回り。スピードとスタート、押し切りの技術が問われる秋のスプリントGI。',
+  },
+  // 毎日王冠枠
+  {
+    id: 'prog-momiji-mile', month: 10, minAge: 3, maxAge: 7, name: '紅葉ステークス', nameEn: 'MOMIJI STAKES', grade: 'GII', gradeKey: 'g2',
+    distance: 1800, course: '左', base: 88, tags: ['マイル', '中距離'],
+    tagline: '紅葉の1800mで秋の古馬王道路線が始動。',
+    description: '10月の芝1800m・左回り。スピードと持続力、立ち回りを競う秋のGII。',
+  },
+  // 京都大賞典枠
+  {
+    id: 'prog-kinshu-middle', month: 10, minAge: 3, maxAge: 7, name: '錦秋ステークス', nameEn: 'KINSHU STAKES', grade: 'GII', gradeKey: 'g2',
+    distance: 2400, course: '右', base: 88, tags: ['中距離'],
+    tagline: '錦秋の2400mで秋の長距離路線へ弾み。',
+    description: '10月の芝2400m・右回り。スタミナと持続力、総合力が問われる秋のGII。',
+  },
+  // 天皇賞（秋）枠
+  {
+    id: 'tenno-sho-autumn', month: 10, minAge: 3, maxAge: 7, name: '秋空王座', nameEn: 'SHUKU KING', grade: 'GI', gradeKey: 'g1',
+    distance: 2000, course: '左', base: 91, tags: ['古馬王道', '中距離'],
+    condition: '3歳以上', salt: 8,
+    tagline: '秋の古馬王座決定戦。2000mの頂上決戦。',
+    description: '10月の芝2000m・左回り。スピード、切れ味、精神力のすべてが試される秋の古馬GI。',
+    rivals: ['アストラルノヴァ', 'ゴールデンフェニックス', 'ロードカイザー', 'シルクロード', 'グランパルス', 'ダークムーン', 'セレスティア'],
+  },
+  // エリザベス女王杯枠
+  {
+    id: 'shiragiku-queen-sho', month: 11, minAge: 3, maxAge: 7, name: '白菊女王賞', nameEn: 'SHIRAGIKU QUEEN SHO', grade: 'GI', gradeKey: 'g1',
+    distance: 2200, course: '右', base: 88, sexRestriction: '牝', tags: ['牝馬限定', '中距離'],
+    tagline: '白菊の季節、2200mで秋の牝馬女王を決める。',
+    description: '11月の芝2200m・右回り。スピードとスタミナ、勝負根性が問われる古馬牝馬限定GI。',
+  },
+  // マイルCS枠
+  {
+    id: 'prog-banshu-middle', month: 11, minAge: 3, maxAge: 7, name: '晩秋ステークス', nameEn: 'BANSHU STAKES', grade: 'GI', gradeKey: 'g1',
+    distance: 1600, course: '右', base: 89, tags: ['マイル', '古馬王道'],
+    tagline: '晩秋のマイルで最強マイラーが頂点を決める。',
+    description: '11月の芝1600m・右回り。スピードと切れ味、立ち回りを競う秋のマイルGI。',
+  },
+  // ジャパンC枠
+  {
+    id: 'japan-cup', month: 11, minAge: 3, maxAge: 7, name: '蒼海大賞', nameEn: 'SOKAI GRAND PRIX', grade: 'GI', gradeKey: 'g1',
+    distance: 2400, course: '左', base: 92, tags: ['古馬王道', '中距離'],
+    condition: '3歳以上', salt: 9,
+    tagline: '世界の強豪が集う2400m。',
+    description: '11月の芝2400m・左回り。国内外の強豪が激突する、秋の国際GI。',
+    rivals: ['アルマンドール', 'サンライズクラウン', 'トパーズスター', 'ホワイトナイト', 'ミスターゼファー', 'ブリリアントロード', 'ブルーサファイア'],
+  },
+  // ステイヤーズS枠
+  {
+    id: 'prog-saibo-middle', month: 12, minAge: 3, maxAge: 7, name: '冬至ステークス', nameEn: 'TOJI STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 3600, course: '右', base: 84, tags: ['長距離'],
+    tagline: '冬至の3600m、一年を締める長距離の力比べ。',
+    description: '12月の芝3600m・右回り。スタミナと折り合いの極限を試す、冬の長距離GIII。',
+  },
+  // ターコイズS枠
+  {
+    id: 'prog-fuyuboshi-mile', month: 12, minAge: 3, maxAge: 7, name: '冬星ステークス', nameEn: 'FUYUBOSHI STAKES', grade: 'GIII', gradeKey: 'g3',
+    distance: 1600, course: '右', base: 84, sexRestriction: '牝', tags: ['牝馬限定', 'マイル'],
+    tagline: '冬の星空の下、牝馬マイルの頂点を争う。',
+    description: '12月の芝1600m・右回り。スピードと切れ味、立ち回りを競う冬の牝馬限定GIII。',
+  },
+  // 阪神C枠
+  {
+    id: 'prog-kogarashi-sprint', month: 12, minAge: 3, maxAge: 7, name: '木枯ステークス', nameEn: 'KOGARASHI STAKES', grade: 'GII', gradeKey: 'g2',
+    distance: 1400, course: '右', base: 87, tags: ['短距離'],
+    tagline: '木枯らし吹く1400mで一年のスプリント総決算。',
+    description: '12月の芝1400m・右回り。スタートとスピード、直線の押し比べが問われる冬のスプリントGII。',
+  },
+  // 有馬記念枠
+  {
+    id: 'arima-kinen', month: 12, minAge: 3, maxAge: 7, name: '歳暮大賞', nameEn: 'SAIBO GRAND PRIX', grade: 'GI', gradeKey: 'g1',
+    distance: 2500, course: '右', base: 92, tags: ['古馬王道', '長距離'],
+    condition: '3歳以上', salt: 10,
+    tagline: '一年の締めくくり。中山2500mのグランプリ。',
+    description: '12月の芝2500m・右回り。スタミナと勝負根性、一年の集大成が問われる古馬GI。',
+    rivals: ['オルフェウス', 'グランドクロス', 'サクラユウシャ', 'ロイヤルストーム', 'ノースウインド', 'ゴールドラッシュ', 'スカイハイ'],
+  },
 ];
 
-for (let i = 0; i < PROGRAM_STAKES.length; i++) {
-  const def = PROGRAM_STAKES[i];
+for (let i = 0; i < TURF_GRADED_RACES.length; i++) {
+  const def = TURF_GRADED_RACES[i];
+  const gradeKey = String(def.gradeKey || 'g1').toLowerCase();
+  const purse = def.purse ?? ({ g1: 200000000, g2: 120000000, g3: 80000000 }[gradeKey] || 80000000);
+  const ageText = def.minAge === def.maxAge ? `${def.minAge}歳` : `${def.minAge}歳以上`;
+  const condition = def.condition || `${ageText}${def.sexRestriction === '牝' ? '牝馬限定' : ''}・${def.grade}`;
   RACES.push(makeCalendarRace({
     ...def,
     surface: '芝',
     optional: true,
     program: true,
-    condition: def.condition || `${def.minAge === def.maxAge ? `${def.minAge}歳` : `${def.minAge}歳以上`}・${def.grade}`,
-    course: i % 2 ? '左' : '右',
-    theme: def.gradeKey === 'g1' || def.gradeKey === 'g2' ? 'golden' : 'day',
-    postTime: def.gradeKey === 'g1' ? '15:40' : '14:50',
-    salt: 40 + i,
-    rivals: fictionalRivalNames(def.id),
-    tagline: `${def.grade}戦。${def.name}を制して次へ弾みをつけたい。`,
-    description: `芝${def.distance}mの${def.grade}。${def.tags?.[0] || '適性'}を活かし、条件と距離を見極めて出走を決めよう。`,
+    condition,
+    course: def.course || '右',
+    theme: def.theme || (gradeKey === 'g1' || gradeKey === 'g2' ? 'golden' : 'day'),
+    postTime: def.postTime || (gradeKey === 'g1' ? '15:40' : '14:50'),
+    purse,
+    salt: def.salt ?? (40 + i),
+    rivals: def.rivals || fictionalRivalNames(def.id),
   }));
 }
 
@@ -1417,28 +1739,108 @@ function racePostMinutes(race) {
   if (!match) return 0;
   return Number(match[1]) * 60 + Number(match[2]);
 }
-const raceNumberGroups = new Map();
-const raceNumberOrder = [...RACES].sort((a, b) => {
-  const monthDiff = Number(a.month || 0) - Number(b.month || 0);
-  if (monthDiff) return monthDiff;
-  const surfaceDiff = String(a.surface || '').localeCompare(String(b.surface || ''), 'ja');
-  if (surfaceDiff) return surfaceDiff;
+function raceNumberClassKey(race) {
+  if (isNewHorseRace(race)) return 'new';
+  if (isMaidenRace(race)) return 'maiden';
+  const key = String(race.gradeKey || '').toLowerCase();
+  if (['one', 'two', 'three', 'open'].includes(key)) return key;
+  const grade = String(race.grade || '');
+  if (grade.includes('1勝')) return 'one';
+  if (grade.includes('2勝')) return 'two';
+  if (grade.includes('3勝')) return 'three';
+  if (grade === 'OP' || grade.includes('オープン')) return 'open';
+  return 'other';
+}
+function raceAgeRange(race) {
+  const min = Number(race.minAge ?? race.age ?? 3);
+  const max = Number(race.maxAge ?? min);
+  return { min, max };
+}
+function raceRangesOverlap(a, b) {
+  const ra = raceAgeRange(a);
+  const rb = raceAgeRange(b);
+  return ra.min <= rb.max && rb.min <= ra.max;
+}
+function raceSexesCompatible(a, b) {
+  const sa = String(a.sexRestriction || '');
+  const sb = String(b.sexRestriction || '');
+  if (!sa || sa === 'both' || !sb || sb === 'both') return true;
+  return sa === sb;
+}
+function raceNumbersCanShareProgram(a, b) {
+  if (a.surface !== b.surface || Number(a.month) !== Number(b.month)) return false;
+  if (!raceRangesOverlap(a, b) || !raceSexesCompatible(a, b)) return false;
+  const ga = isGradedRace(a);
+  const gb = isGradedRace(b);
+  if (ga && gb) return true;
+  if (ga || gb) {
+    const cond = ga ? b : a;
+    const cls = raceNumberClassKey(cond);
+    return cls === 'one' || cls === 'two' || cls === 'three' || cls === 'open';
+  }
+  return raceNumberClassKey(a) === raceNumberClassKey(b);
+}
+function compareRaceDayOrder(a, b) {
   const timeDiff = racePostMinutes(a) - racePostMinutes(b);
   if (timeDiff) return timeDiff;
   const ageDiff = Number(a.minAge ?? a.age ?? 0) - Number(b.minAge ?? b.age ?? 0);
   if (ageDiff) return ageDiff;
   return String(a.id || '').localeCompare(String(b.id || ''));
-});
-for (const race of raceNumberOrder) {
-  // 2-year-old races and 3-year-old-and-up races never share a runner, so
-  // each surface/month keeps two compact race-day sequences. This keeps the
-  // numbers small and unique in every horse's eligible program.
-  const isJuvenile = Number(race.minAge ?? race.age ?? 3) <= 2;
-  const pool = isJuvenile ? '2y' : 'older';
-  const key = `${race.surface || '芝'}|${race.month || 1}|${pool}`;
-  const next = (raceNumberGroups.get(key) || 0) + 1;
-  raceNumberGroups.set(key, next);
-  race.no = `${next}R`;
+}
+
+const raceNumberGroups = new Map();
+for (const race of RACES) {
+  // Number races by surface/month. Graded races prefer the main-race slots
+  // (11R, then 10R/12R and downward when overlapping age/sex groups share a
+  // month), and condition classes reuse slots only for horses that cannot see
+  // those races together (different age or class). Every horse therefore sees
+  // unique 1R-12R numbers even when a month has more than 12 races in total.
+  const key = `${race.surface || '芝'}|${race.month || 1}`;
+  if (!raceNumberGroups.has(key)) raceNumberGroups.set(key, []);
+  raceNumberGroups.get(key).push(race);
+}
+
+for (const groupRaces of raceNumberGroups.values()) {
+  const sorted = groupRaces.slice().sort(compareRaceDayOrder);
+  const gradePriority = { g1: 0, g2: 1, g3: 2, arc: 3, dubai: 3 };
+  const graded = sorted
+    .filter((race) => isGradedRace(race))
+    .sort((a, b) => (gradePriority[String(a.gradeKey || '').toLowerCase()] ?? 9)
+      - (gradePriority[String(b.gradeKey || '').toLowerCase()] ?? 9)
+      || compareRaceDayOrder(a, b));
+  const conditions = sorted.filter((race) => !isGradedRace(race));
+  const assigned = [];
+  const usedNumbers = new Map();
+  const canUse = (race, number) => {
+    for (const other of assigned) {
+      if (usedNumbers.get(other) !== number) continue;
+      if (raceNumbersCanShareProgram(race, other)) return false;
+    }
+    return true;
+  };
+  const assign = (race, preferred) => {
+    let number = preferred;
+    if (!number || number > 12 || !canUse(race, number)) {
+      number = 0;
+      for (let candidate = 1; candidate <= 12; candidate++) {
+        if (canUse(race, candidate)) { number = candidate; break; }
+      }
+    }
+    if (!number) number = 1;
+    usedNumbers.set(race, number);
+    assigned.push(race);
+    race.no = `${number}R`;
+  };
+  const mainRaceSlots = [11, 10, 12, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+  for (const race of graded) {
+    const preferred = mainRaceSlots.find((candidate) => canUse(race, candidate));
+    assign(race, preferred);
+  }
+  const classOrder = ['new', 'maiden', 'one', 'two', 'three', 'open', 'other'];
+  for (const cls of classOrder) {
+    const classRaces = conditions.filter((race) => raceNumberClassKey(race) === cls);
+    for (const race of classRaces) assign(race, null);
+  }
 }
 
 export const FEATURE_RACES = RACES.filter((race) => !race.optional);
@@ -1451,7 +1853,7 @@ export function getRaceById(id) {
 export function getGradedRaces() {
   const gradeOrder = { g1: 0, arc: 0, dubai: 0, g2: 1, g3: 2 };
   return RACES
-    .filter((race) => isGradedRace(race))
+    .filter((race) => isGradedRace(race) && String(race.gradeKey || '').toLowerCase() !== 'arc')
     .slice()
     .sort((a, b) => {
       const monthDiff = Number(a.month || 0) - Number(b.month || 0);

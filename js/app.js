@@ -998,7 +998,7 @@ function renderTitle() {
         </div>
         <div class="title-art" aria-hidden="true">
           <canvas id="title-canvas" class="title-canvas"></canvas>
-          <div class="title-art-caption"><span class="live-dot">RACE FILM</span><span>蒼穹グランプリ（GI） 芝2400m</span></div>
+          <div class="title-art-caption"><span class="live-dot">RACE FILM</span><span>蒼穹グランプリ（GI） 芝1600m</span></div>
         </div>
       </div>
 
