@@ -646,7 +646,7 @@ function createState(naming) {
       tempoInstruction: DEFAULT_TEMPO_INSTRUCTION,
       gearId: DEFAULT_GEAR_ID,
       usedBlinkers: false,
-      trainerId: DEFAULT_TRAINER_ID,
+      trainerId: hasTrainerId(naming.trainerId) ? String(naming.trainerId) : DEFAULT_TRAINER_ID,
       silkId: naming.silkId,
       coat: foal.coat,
     },
@@ -792,7 +792,7 @@ function helpModalHTML() {
         <li><b>生産：</b>選択した路線に適した実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。ダート路線ではダート適性の実在馬だけが候補に並びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。</li>
         <li><b>成長型：</b>早熟・普通・晩成・早熟持続・晩成持続の5タイプ。持続型は低確率で、成長曲線・調教の伸び・ピークアウトの時期が変わります。カレンダー横の成長グラフで現在の成長状態（成長／ピーク／維持／ピークアウト）を確認できます。</li>
         <li><b>調教：</b>1ヶ月に最大2回まで調教できます。休養・レースでターン完了。追い切りは成功すれば大きな成長が狙えますが、失敗リスクと疲労も大きい高リスク・高ボーナス。併せ馬はスピード・パワー（スタミナ）・気合・切れ味を同時に鍛えます。おまかせと手動選択を切り替えられます。</li>
-        <li><b>調教師：</b>調教師は8人から自由に選べます。調教の伸び・体力消費、休養の回復、ゲート練習、実戦補正、道悪やG1での強み、出遅れ抑制など担当ごとの得意分野が、調教・休養・レース結果に反映されます。担当は馬ごとに保存され、騎手・作戦パネルからいつでも変更できます。</li>
+        <li><b>調教師：</b>愛馬の作成（登録）画面で8人から初期の担当を選べます。調教の伸び・体力消費、休養の回復、ゲート練習、実戦補正、道悪やG1での強み、出遅れ抑制など担当ごとの得意分野が、調教・休養・レース結果に反映されます。担当は馬ごとに保存され、作成時に選んだ調教師のまま育成を始められ、あとから騎手・作戦パネルでいつでも変更できます。</li>
         <li><b>デビュー前：</b>2歳6月の新馬戦解禁前はレースに出走できません。通算0戦の間は入厩時期や年齢に関わらず、<b>デビュー前おまかせ育成</b>で方針（バランス／スピード・短距離／スタミナ・中長距離）と期間を選んで一括育成できます。通常の調教・休養で1ヶ月ずつ進めることもできます。</li>
         <li><b>レース：</b>2歳6月以降、国内芝の条件戦・重賞・G1から、勝利数・年齢・性別の出走資格を満たすレースだけが番組表に表示され、自由に選べます。牝馬は牝馬三冠・牝馬限定戦に加えてクラシック・一般・混合戦にも出走でき、牡馬は牝馬限定レースを除くクラシック・一般・混合戦に出走できます。距離適性は短距離・マイル・中距離・長距離の4区分で、入厩時に得意な1区分だけが開示され、出走や厩舎の見立てで残りが判明します。未開示の適性もレース性能にわずかに反映されます。出走しない場合は見送って翌月へ。通常レースは自動観戦で、<b>凱旋門賞・ドバイワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
         <li><b>海外決戦：</b>凱旋門賞は4〜7歳の10月、ドバイワールドカップは4〜7歳の3月に毎年挑戦できます。SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
@@ -1315,8 +1315,9 @@ function renderBreeding() {
 // Naming screen (name and silks for the produced foal)
 // ---------------------------------------------------------------------------
 function ensureNaming() {
-  if (!ui.naming) ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId, sex: '牡' };
+  if (!ui.naming) ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId, sex: '牡', trainerId: DEFAULT_TRAINER_ID };
   if (ui.naming.sex !== '牝' && ui.naming.sex !== '牡') ui.naming.sex = '牡';
+  if (!hasTrainerId(ui.naming.trainerId)) ui.naming.trainerId = DEFAULT_TRAINER_ID;
   return ui.naming;
 }
 
@@ -1325,6 +1326,7 @@ function previewHorseHTML() {
   const route = selectedRoute();
   const { sire, dam, foal } = currentFoal();
   const silks = getSilkById(n.silkId);
+  const trainer = getHorseTrainer(n);
   if (!foal) {
     return `<p class="eyebrow">ENTRY CARD</p><p class="preview-note">配合情報がありません。生産画面へ戻ってください。</p>`;
   }
@@ -1340,6 +1342,7 @@ function previewHorseHTML() {
           <span class="preview-chip">${esc(foal.style)}</span>
           <span class="preview-chip">${esc(silks.name)}</span>
           <span class="preview-chip">${esc(COAT_META[foal.coat].name)}</span>
+          <span class="preview-chip">調教師 ${esc(trainer.name)}</span>
           <span class="preview-chip preview-chip--grade">素質 ${esc(foal.potentialGrade)}</span>
         </div>
       </div>
@@ -1347,7 +1350,7 @@ function previewHorseHTML() {
     <div class="preview-lineage"><span>父</span><b>${esc(sire.name)}</b><i>×</i><span>母</span><b>${esc(dam.name)}</b></div>
     <p class="preview-desc" id="preview-desc">${esc(STYLE_DESC[foal.style])}</p>
     <div class="preview-stats" id="preview-stats">${foalStatsHTML(foal.stats)}</div>
-    <p class="preview-note">キャリアは成長型に応じた入厩時期（2歳1月・3月・6月）からスタート。1ヶ月に最大2回調教でき、休養・レースで月が進みます。出るレースは自分で選びましょう。<br>目標：${esc(route.goalText)}<br>騎手は出走前に12人から自由に選べます（初期値：${esc(getDefaultJockey().name)}）。脚質と仕掛けもレースごとに指示できます。</p>`;
+    <p class="preview-note">キャリアは成長型に応じた入厩時期（2歳1月・3月・6月）からスタート。1ヶ月に最大2回調教でき、休養・レースで月が進みます。出るレースは自分で選びましょう。<br>目標：${esc(route.goalText)}<br>調教師は登録時に8人から選べます（現在：${esc(trainer.name)}）。あとから騎手・作戦パネルで変更できます。<br>騎手は出走前に12人から自由に選べます（初期値：${esc(getDefaultJockey().name)}）。脚質と仕掛けもレースごとに指示できます。</p>`;
 }
 
 function renderNaming() {
@@ -1359,6 +1362,17 @@ function renderNaming() {
       <span class="silk-box">${silkSVG(s)}</span>
       <span>${esc(s.name)}</span>
     </button>`).join('');
+  const trainerCards = TRAINERS.map((trainer) => {
+    const selected = n.trainerId === trainer.id;
+    return `<button type="button" class="jockey-option trainer-option${selected ? ' is-selected' : ''}" data-action="select-naming-trainer" data-id="${esc(trainer.id)}" aria-pressed="${selected}">
+      <span class="jo-rank trainer-mark">調</span>
+      <span class="jo-body">
+        <span class="jo-name">${esc(trainer.name)}<small>${esc(trainer.field)}・${esc(trainer.tag)}</small></span>
+        <span class="jo-fit">${esc(trainer.effectText)}</span>
+      </span>
+      <span class="jo-badges">${selected ? '<span class="jo-badge is-current">選択中</span>' : ''}</span>
+    </button>`;
+  }).join('');
 
   const lineage = foal ? `
     <div class="lineage-box">
@@ -1390,6 +1404,11 @@ function renderNaming() {
             <div class="sex-options" role="group" aria-label="愛馬の性別">
               ${['牡', '牝'].map((sex) => `<button type="button" class="sex-option${n.sex === sex ? ' is-selected' : ''}" data-action="select-sex" data-value="${sex}" aria-pressed="${n.sex === sex ? 'true' : 'false'}"><b>${sex}馬</b><small>${sex === '牡' ? 'クラシック・一般／混合戦（牝馬限定を除く）' : '牝馬三冠・牝馬限定戦＋クラシック・混合戦'}</small></button>`).join('')}
             </div>
+          </div>
+
+          <div class="option-block">
+            <span class="field-label">担当調教師 <small>入厩時に8人から選択・あとから騎手・作戦パネルで変更可能</small></span>
+            <div class="naming-trainer-grid" role="group" aria-label="担当調教師">${trainerCards}</div>
           </div>
 
           <div class="option-block">
@@ -4883,7 +4902,7 @@ function handleAction(action, el, e) {
     }
     case 'breed-confirm':
       if (!currentFoal().foal) break;
-      ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId, sex: '牡' };
+      ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId, sex: '牡', trainerId: DEFAULT_TRAINER_ID };
       ui.screen = 'naming';
       sound.select();
       render();
@@ -5025,6 +5044,12 @@ function handleAction(action, el, e) {
         openModal(trainerPickerModalHTML(), 'jockey-picker-modal');
         sound.select();
       }
+      break;
+    case 'select-naming-trainer':
+      if (!hasTrainerId(el.dataset.id)) break;
+      ensureNaming().trainerId = el.dataset.id;
+      sound.select();
+      render();
       break;
     case 'select-trainer':
       if (!state || !hasTrainerId(el.dataset.id)) break;

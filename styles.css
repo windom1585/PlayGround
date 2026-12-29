@@ -649,6 +649,13 @@ em { font-style: normal; }
 .coat-option.is-selected { border-color: var(--gold-deep); box-shadow: 0 0 0 3px rgba(217, 164, 65, .2); background: #fffaf0; }
 .coat-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .8); box-shadow: 0 0 0 1px rgba(20, 40, 32, .25); }
 .naming-actions { margin-top: 22px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.naming-trainer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.naming-trainer-grid .jockey-option { grid-template-columns: 30px minmax(0, 1fr) auto; padding: 8px 9px; align-items: center; gap: 8px; }
+.naming-trainer-grid .jo-rank { width: 28px; height: 28px; border-radius: 7px; font-size: 13px; background: linear-gradient(135deg, #173d31, #2f6b56); color: #f5e6b8; font-family: var(--serif); letter-spacing: 0; }
+.naming-trainer-grid .jo-fit { color: #7a5413; font-weight: 700; }
+@media (max-width: 640px) {
+  .naming-trainer-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .naming-actions p { font-size: 12px; color: var(--muted); }
 
 .preview-card {
