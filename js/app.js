@@ -3250,7 +3250,7 @@ function updateArcHud(run) {
 // Infer the shape a horse actually ran from the simulated early positions.
 // This is intentionally separate from the requested running style so an
 // "おまかせ（差し）" horse that led can be reported honestly as 実走:逃げ.
-function deriveActualRaceStyle(sim, playerIdx) {
+function deriveActualRaceStyle(sim, playerIdx, lateStart = false) {
   if (!sim || !Array.isArray(sim.paths) || playerIdx < 0) return null;
   const posAt = (tau) => orderAtTau(sim, tau).indexOf(playerIdx) + 1;
   const p05 = posAt(0.05);
@@ -3258,10 +3258,22 @@ function deriveActualRaceStyle(sim, playerIdx) {
   const p25 = posAt(0.25);
   const p35 = posAt(0.35);
   if (p13 === 1 || (p05 === 1 && p25 <= 2)) {
-    return { id: '逃げ', label: '逃げ', detail: '好スタートから先頭を奪い、主導権を握った' };
+    return {
+      id: '逃げ',
+      label: '逃げ',
+      detail: lateStart
+        ? '出遅れから立て直して先頭を奪い、主導権を握った'
+        : '好スタートから先頭を奪い、主導権を握った',
+    };
   }
   if (p13 <= 3 || p25 <= 3) {
-    return { id: '先行', label: '先行', detail: '序盤から好位を確保して運んだ' };
+    return {
+      id: '先行',
+      label: '先行',
+      detail: lateStart
+        ? '出遅れから立て直し、序盤から好位を確保して運んだ'
+        : '序盤から好位を確保して運んだ',
+    };
   }
   if (p35 <= 6 || p25 <= 7) {
     return { id: '差し', label: '差し', detail: '中団から直線で差し込んだ' };
@@ -3322,9 +3334,9 @@ function finishRace(run) {
     pos,
   });
   const gateMemo = tactic.lateStart
-    ? 'ゲートで少し出遅れた。スタート直後は一瞬だけ反応が遅れた。'
+    ? 'ゲートで少し出遅れた。やや出遅れてしまったが立て直した。'
     : (isHighTensionHorse(state.horse) ? 'ゲートでは落ち着いて出走。気性面のゲート注意は継続。' : 'ゲートは落ち着いて決まり、出遅れはなかった。');
-  const actualStyle = deriveActualRaceStyle(run.sim, run.playerIdx);
+  const actualStyle = deriveActualRaceStyle(run.sim, run.playerIdx, !!tactic.lateStart);
   const trackExhausted = run.live ? !!run.live.exhausted : !!run.sim.lateExhausted?.[run.playerIdx];
   const trackClosingStyle = ['差し', '追込'].includes(run.live ? setup.effectiveStyle : (actualStyle?.id || setup.effectiveStyle));
   const trackMemo = trackPostRaceMemo({
