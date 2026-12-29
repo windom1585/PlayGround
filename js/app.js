@@ -150,6 +150,12 @@ function weatherBadgeHTML(race) {
   return `<span class="weather-badge weather-badge--${info.effect}" data-weather="${esc(info.weather)}" data-track-condition="${esc(info.trackCondition)}" title="天気：${esc(info.weather)} ／ 馬場状態：${esc(info.trackCondition)}" aria-label="天気 ${esc(info.weather)}、馬場状態 ${esc(info.trackCondition)}"><span class="weather-badge-icon" aria-hidden="true">${info.icon}</span><span class="weather-badge-text">${esc(info.trackCondition)}</span></span>`;
 }
 
+function resultTrackBadgeHTML(race) {
+  const info = weatherInfoFor(race);
+  const label = `${raceSurface(race)}・${info.trackCondition}`;
+  return `<span class="weather-badge weather-badge--${info.effect}" data-weather="${esc(info.weather)}" data-track-condition="${esc(info.trackCondition)}" title="天気：${esc(info.weather)} ／ 馬場状態：${esc(info.trackCondition)}" aria-label="コース ${esc(raceSurface(race))}、馬場状態 ${esc(info.trackCondition)}"><span class="weather-badge-icon" aria-hidden="true">${info.icon}</span><span class="weather-badge-text">${esc(label)}</span></span>`;
+}
+
 function weatherFXHTML(race) {
   const info = weatherInfoFor(race);
   if (info.effect === 'clear') return '';
@@ -3616,6 +3622,10 @@ const JOCKEY_COMMENT_PARTS = {
       '道中は折り合いを欠く場面があり、思うように運べませんでした。',
     ],
     flowByStyle: {
+      '逃げ': [
+        '道中は先頭で運びましたが、ペースが落ち着かず直線で脚を使わされました。',
+        '道中は先頭をキープしましたが、流れが合わず直線で脚が残りませんでした。',
+      ],
       front: [
         '道中は前目で運びましたが、ペースが落ち着かず直線で脚を使わされました。',
         '道中は好位をキープしましたが、流れが合わず直線で脚が残りませんでした。',
@@ -3661,6 +3671,10 @@ const JOCKEY_COMMENT_PARTS = {
       '道中から徐々にペースを上げましたが、4コーナーで脚を使い切ってしまいました。',
     ],
     flowByStyle: {
+      '逃げ': [
+        '道中は先頭で運びましたが、早めに仕掛けた分、直線では伸びを欠いてしまいました。',
+        '道中は先頭から早めに仕掛けましたが、4コーナーで脚を使い切ってしまいました。',
+      ],
       front: [
         '道中は前目で運びましたが、早めに仕掛けた分、直線では伸びを欠いてしまいました。',
         '道中は好位から早めに仕掛けましたが、4コーナーで脚を使い切ってしまいました。',
@@ -3687,6 +3701,10 @@ const JOCKEY_COMMENT_PARTS = {
       '終盤に向けてペースを上げましたが、道悪の馬場にスタミナを削られて脚が残りませんでした。',
     ],
     flowByStyle: {
+      '逃げ': [
+        '道中は先頭で運びましたが、道悪の終盤に脚を取られて失速しました。',
+        '道中は先頭を保ちましたが、馬場にスタミナを削られて直線で脚が止まりました。',
+      ],
       front: [
         '道中は前目で運びましたが、道悪の終盤に脚を取られて失速しました。',
         '道中は好位を保ちましたが、馬場にスタミナを削られて直線で脚が止まりました。',
@@ -3727,9 +3745,12 @@ const JOCKEY_COMMENT_PARTS = {
   },
 };
 
-function lossFlowList(parts, front, closing) {
+function lossFlowList(parts, style) {
   const byStyle = parts?.flowByStyle;
   if (byStyle) {
+    if (Array.isArray(byStyle[style]) && byStyle[style].length) return byStyle[style];
+    const front = style === '逃げ' || style === '先行';
+    const closing = style === '差し' || style === '追込';
     if (front && Array.isArray(byStyle.front) && byStyle.front.length) return byStyle.front;
     if (closing && Array.isArray(byStyle.closing) && byStyle.closing.length) return byStyle.closing;
   }
@@ -3866,7 +3887,7 @@ function jockeyLossComment(res) {
   // Keep the description of the trip consistent with a heavy defeat.
   const flowKey = pos >= 6 && factorKey !== 'early-push' && factorKey !== 'track-stamina' ? 'big' : factorKey;
   const flowParts = JOCKEY_COMMENT_PARTS[flowKey] || parts;
-  const flowList = lossFlowList(flowParts, frontStyle, closingStyle);
+  const flowList = lossFlowList(flowParts, style);
   let adviceList = parts.advice;
   if (restNeeded) {
     const restChoices = adviceList.filter((line) => /休|整え|立て直/.test(line));
@@ -4243,15 +4264,15 @@ function renderResult() {
             <div class="jc-head"><span class="jc-label">騎手コメント</span><span class="jc-name">${esc(jockeyComment.jockeyName)} 騎手</span></div>
             <p class="jc-tag">${esc(jockeyComment.tag)}</p>
             <p class="jc-text">「${esc(jockeyComment.text)}」</p>
-            ${(res.jockeyNote || res.styleNote || res.gearId || res.gearMemo || resultTrackMemo) ? `<div class="jc-tactic-log">
-              <span>作戦メモ</span>
+            <div class="jc-tactic-log">
+              <div class="jc-tactic-head"><span>作戦メモ</span>${resultTrackBadgeHTML(resultWeatherRace)}</div>
               <b>${esc(res.jockeyTacticLabel || '')}</b>
               ${resultTrackMemo ? `<p class="jc-track-log"><strong>馬場メモ：</strong>${esc(resultTrackMemo)}</p>` : ''}
               ${res.styleNote ? `<p class="jc-actual-style"><strong>実走：${esc(res.actualStyle || '')}</strong> ${esc(res.styleNote)}</p>` : ''}
               ${res.jockeyNote ? `<p>${esc(res.jockeyNote)}</p>` : ''}
               ${res.gateMemo ? `<p class="jc-gate-log"><strong>ゲート：</strong>${esc(res.gateMemo)}</p>` : ''}
               <p class="jc-gear-log"><strong>馬具：${esc(resultGear.name)}</strong>${gearBadgeHTML(resultGearId, resultFirstBlinker)} ${esc(resultGearMemo)}</p>
-            </div>` : ''}
+            </div>
             ${lossAnalysis ? `<details class="jc-analysis"><summary>詳しい敗因分析</summary><p class="jc-analysis-tag">敗因メモ：${esc(lossAnalysis.tag)}</p><p class="jc-analysis-text">${esc(lossAnalysis.text)}</p></details>` : ''}
           </section>` : ''}
           ${inviteCallout}

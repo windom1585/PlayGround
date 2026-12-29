@@ -200,14 +200,15 @@ export function trackPreRaceHint(race) {
 export function trackPostRaceMemo({ race, pos, exhausted = false, closingStyle = false }) {
   const condition = resolveTrackCondition(race);
   if (!isWetTrackCondition(condition)) return '';
+  const trackName = `${condition}馬場`;
   if (Number(pos) === 1) {
-    return '重い馬場も苦にせず押し切りました。タフさが光りましたね。';
+    return `${trackName}も苦にせず押し切りました。タフさが光りましたね。`;
   }
   if (exhausted) {
-    return '馬場に脚を取られて最後でスタミナが尽きました。次回の道悪の日は作戦や馬具を見直したいところです。';
+    return `${trackName}に脚を取られて最後でスタミナが尽きました。次回の道悪の日は作戦や馬具を見直したいところです。`;
   }
   if (closingStyle) {
-    return '重い馬場で前が止まらず、後ろからは少し厳しかったですね。';
+    return `${trackName}で前が止まらず、後ろからは少し厳しかったですね。`;
   }
-  return 'タフな馬場条件に苦戦しましたが、次に繋がる走りでした。';
+  return `${trackName}に苦戦しましたが、次に繋がる走りでした。`;
 }
