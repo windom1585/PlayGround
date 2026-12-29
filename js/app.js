@@ -40,6 +40,9 @@ import {
   getHorseGearState, gearBadgeHTML, formatGearName, gearEffectSummary, gearMemoLine,
   assignRivalGear,
 } from './gear.js';
+import {
+  resolveTrackCondition, trackPreRaceHint, trackPostRaceMemo,
+} from './track.js';
 
 const SAVE_KEY = 'sky-turf-career-v4';
 const PERSIST_KEY = 'sky-turf-persistent-v1';
@@ -133,12 +136,9 @@ const WEATHER_META = {
   '雨': { icon: '☂', effect: 'rain' },
   '雪': { icon: '☃', effect: 'snow' },
 };
-const TRACK_CONDITIONS = ['良', '稍重', '重', '不良'];
-
 function weatherInfoFor(race) {
   const weather = WEATHER_META[race?.weather] ? race.weather : '晴';
-  const rawCondition = race?.trackCondition || race?.going || '良';
-  const trackCondition = TRACK_CONDITIONS.includes(rawCondition) ? rawCondition : '良';
+  const trackCondition = resolveTrackCondition(race);
   let effect = WEATHER_META[weather].effect;
   if (weather === '晴' && trackCondition === '稍重') effect = 'cloudy';
   return { weather, trackCondition, icon: WEATHER_META[weather].icon, effect };
@@ -1864,6 +1864,7 @@ function raceProgramDetailHTML(race, route, period) {
       <span><i>グレード</i>${esc(raceProgramGradeInfo(race).label)}</span>
     </div>
     <div class="rd-hint"><b>展開ヒント</b>${esc(racePaceHint(race))}</div>
+    <div class="rd-hint rd-track-hint"><b>馬場ヒント</b>${esc(trackPreRaceHint(race))}</div>
     <p class="rd-desc">${esc(race.description)}</p>
     ${note ? `<div class="ro-note">${isFinal ? ICON.invite : ICON.trophy}<span>${esc(note)}</span></div>` : ''}
     <button type="button" class="btn btn-gold" data-action="select-race" data-id="${esc(race.id)}">このレースに出走する ${ICON.arrow}</button>
@@ -2585,6 +2586,7 @@ function renderRaceDay() {
               <div class="vital"><div class="vital-head"><span>体力</span><b>${Math.round(activeState.energy)}<small>/100</small></b></div><div class="vital-bar"><i class="vital-fill energy" style="width:${clamp(activeState.energy, 0, 100)}%"></i></div></div>
             </div>
             <div class="paddock-comment"><span>パドック寸評</span><p>${esc(activeComment)}</p></div>
+            <div class="paddock-comment paddock-track-comment"><span>馬場ヒント</span><p>${esc(trackPreRaceHint(race))}</p></div>
             <p class="paddock-last-run">${esc(recentText)}　／　馬体重 ${activeWeightInfo.weight}kg（前走比 ${esc(activeWeightInfo.deltaText)}）</p>
           </div>
 
@@ -3306,6 +3308,14 @@ function finishRace(run) {
     pos,
   });
   const actualStyle = deriveActualRaceStyle(run.sim, run.playerIdx);
+  const trackExhausted = run.live ? !!run.live.exhausted : !!run.sim.lateExhausted?.[run.playerIdx];
+  const trackClosingStyle = ['差し', '追込'].includes(run.live ? setup.effectiveStyle : (actualStyle?.id || setup.effectiveStyle));
+  const trackMemo = trackPostRaceMemo({
+    race,
+    pos,
+    exhausted: trackExhausted,
+    closingStyle: trackClosingStyle,
+  });
   const styleNote = raceStyleDeviationNote(setup, actualStyle);
   const stylePart = setup.raceStyle === 'auto'
     ? `おまかせ（得意：${setup.naturalStyle}）`
@@ -3356,6 +3366,9 @@ function finishRace(run) {
     styleNote,
     jockeyTacticLabel,
     jockeyNote,
+    weather: race.weather,
+    trackCondition: resolveTrackCondition(race),
+    trackMemo,
     gearId: playerGearId,
     gearFirstBlinker: playerFirstBlinker,
     gearMemo,
@@ -4051,6 +4064,14 @@ function renderResult() {
     tactic: res.tactic,
     pos,
   });
+  const resultTrackMemo = typeof res.trackMemo === 'string'
+    ? res.trackMemo
+    : trackPostRaceMemo({
+      race,
+      pos,
+      exhausted: !!(res.final?.exhausted || res.arc?.exhausted),
+      closingStyle: ['差し', '追込'].includes(String(res.actualStyle || playerRow.style || '')),
+    });
   const live = res.final || res.arc;
   const arcExtra = live ? `
     <div class="pc-stat-grid" style="margin-top:8px">
@@ -4121,9 +4142,10 @@ function renderResult() {
             <div class="jc-head"><span class="jc-label">騎手コメント</span><span class="jc-name">${esc(jockeyComment.jockeyName)} 騎手</span></div>
             <p class="jc-tag">${esc(jockeyComment.tag)}</p>
             <p class="jc-text">「${esc(jockeyComment.text)}」</p>
-            ${(res.jockeyNote || res.styleNote || res.gearId || res.gearMemo) ? `<div class="jc-tactic-log">
+            ${(res.jockeyNote || res.styleNote || res.gearId || res.gearMemo || resultTrackMemo) ? `<div class="jc-tactic-log">
               <span>作戦メモ</span>
               <b>${esc(res.jockeyTacticLabel || '')}</b>
+              ${resultTrackMemo ? `<p class="jc-track-log"><strong>馬場メモ：</strong>${esc(resultTrackMemo)}</p>` : ''}
               ${res.styleNote ? `<p class="jc-actual-style"><strong>実走：${esc(res.actualStyle || '')}</strong> ${esc(res.styleNote)}</p>` : ''}
               ${res.jockeyNote ? `<p>${esc(res.jockeyNote)}</p>` : ''}
               <p class="jc-gear-log"><strong>馬具：${esc(resultGear.name)}</strong>${gearBadgeHTML(resultGearId, resultFirstBlinker)} ${esc(resultGearMemo)}</p>
