@@ -333,7 +333,7 @@ function makeNoise(rng, runner, pace) {
   const gear = runner.gearMods;
   const horse = runner.horse;
   let lateStartChance = 0.004;
-  if (isHighTensionHorse(horse)) lateStartChance += 0.04;
+  if (isHighTensionHorse(horse)) lateStartChance += 0.15;
   lateStartChance += Math.max(0, 65 - runner.startStat) * 0.0008;
   if (gear?.id === 'blinkers') lateStartChance *= 0.72;
   else if (gear?.id === 'cheekpieces') lateStartChance *= 0.82;
