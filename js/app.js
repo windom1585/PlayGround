@@ -5,6 +5,7 @@ import {
   CAREER_START_AGE,
   getSiresForSurface, getDamsForSurface,
   getRaceById, getGradedRaces, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
+  isEventOnlyRace,
   getRacesForPeriod, raceAgeLabel, periodFromIndex, periodIndexFromAgeMonth, periodLabel,
   getGrowthType, getGrowthStartMonth, growthProfileAt, isPreDebutPeriod,
   DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, getDistanceCategory,
@@ -90,8 +91,8 @@ const COAT_META = [
   { name: '青毛', color: '#3a2f2a' },
   { name: '白毛', color: '#e2ddd2' },
 ];
-const GRADE_LABEL = { maiden: '新馬', one: '1勝クラス', two: '2勝クラス', three: '3勝クラス', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'GI', dubai: 'GI' };
-const GRADE_SHORT = { maiden: '新馬', one: '1勝', two: '2勝', three: '3勝', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'G1', dubai: 'ドバイ' };
+const GRADE_LABEL = { maiden: '新馬', one: '1勝クラス', two: '2勝クラス', three: '3勝クラス', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'GI', dubai: 'GI', bc: '海外GI' };
+const GRADE_SHORT = { maiden: '新馬', one: '1勝', two: '2勝', three: '3勝', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'G1', dubai: 'ドバイ', bc: 'BC' };
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -130,7 +131,7 @@ function formatLast3f(sec) {
 }
 
 function gradeBadge(race) {
-  const isFinalGrade = race.gradeKey === 'arc' || race.gradeKey === 'dubai';
+  const isFinalGrade = race.gradeKey === 'arc' || race.gradeKey === 'dubai' || race.gradeKey === 'bc';
   return `<span class="grade-badge grade-${race.gradeKey}">${isFinalGrade ? 'GI' : esc(race.grade)}</span>`;
 }
 
@@ -174,11 +175,11 @@ function isDirtRace(race) {
 }
 
 function isFinalRace(race) {
-  return !!race && (race.interactive || race.id === 'arc' || race.id === 'dubai');
+  return !!race && (race.interactive || race.id === 'arc' || race.id === 'dubai' || race.id === 'bc-classic');
 }
 
 function isG1Race(race) {
-  return !!race && ['g1', 'arc', 'dubai'].includes(String(race.gradeKey || '').toLowerCase());
+  return !!race && ['g1', 'arc', 'dubai', 'bc'].includes(String(race.gradeKey || '').toLowerCase());
 }
 
 function stateRoute() {
@@ -2415,6 +2416,13 @@ function currentRaceCandidates() {
 
 function raceIsScheduledNow(race) {
   if (!race || !state) return false;
+  if (isEventOnlyRace(race)) {
+    const period = statePeriod();
+    return state.eventRaceAcceptedId === race.id
+      && period.month === race.month
+      && period.age >= race.minAge
+      && period.age <= race.maxAge;
+  }
   return currentRaceCandidates().some((candidate) => candidate.id === race.id);
 }
 
@@ -4065,7 +4073,7 @@ function jockeyRaceComment(res) {
   const lowAptitude = grade === '×' || grade === '△';
   const gradeKey = String(safe.gradeKey || race.gradeKey || '').toLowerCase();
   const raceText = [race.name, race.nameEn, safe.raceName, safe.nameEn].filter(Boolean).join(' ');
-  const isG1 = ['g1', 'arc', 'dubai'].includes(gradeKey)
+  const isG1 = ['g1', 'arc', 'dubai', 'bc'].includes(gradeKey)
     || race.id === 'arc' || race.id === 'dubai'
     || /^(GI|G1)$/i.test(String(race.grade || '').trim())
     || /凱旋門賞|ドバイワールドカップ|PRIX DE L'ARC|DUBAI WORLD CUP/i.test(raceText);

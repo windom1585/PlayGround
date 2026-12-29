@@ -1920,10 +1920,39 @@ function assignRaceWeather(race) {
 
 for (const race of RACES) assignRaceWeather(race);
 
+// Event-only overseas race. Kept outside RACES so it never enters the normal
+// calendar, race picker, or graded-race directory. Event handlers can resolve
+// it by ID after acceptance.
+export const EVENT_ONLY_RACES = Object.freeze([
+  {
+    id: 'bc-classic', eventOnly: true, month: 11, minAge: 4, maxAge: 7,
+    surface: 'ダート', name: 'BCクラシック', nameEn: 'BREEDERS’ CUP CLASSIC',
+    grade: '海外GI', gradeKey: 'bc', distance: 2000, postTime: '17:25',
+    weather: '晴', going: '良', course: 'ダート・左', theme: 'bc-classic',
+    purse: 700000000, tagline: 'アメリカの砂の頂点を懸けた世界決戦。',
+    interactive: true,
+    description: 'イベント限定の海外ダートGI。世界各地の強豪が集う2000m決戦。',
+    rivals: [
+      r(1, 'フリーダムチャージ', 'J. ロサリオ', '先行', [97, 94, 94, 92, 95], [1, 1, 2], '米国のダート王者。力強い先行策で主導権を握る。', 'goldBlack', 0, '牡5 57.0kg'),
+      r(2, 'サンダーコマンド', 'F. プラ', '逃げ', [99, 91, 88, 99, 92], [1, 2, 1], '圧倒的なスピードを誇る快速逃げ馬。', 'vanguard', 2, '牡4 57.0kg'),
+      r(3, 'ロイヤルアセンブリ', 'I. オルティスJr.', '差し', [96, 97, 99, 82, 94], [2, 1, 1], '世界を渡り歩く末脚自慢。直線の勝負に強い。', 'astral', 1, '牡5 57.0kg'),
+      r(4, 'ナイトレイダー', 'M. スミス', '追込', [94, 98, 100, 76, 93], [3, 1, 2], '最後方からでも届く豪脚の持ち主。', 'lunatic', 3, '牡6 57.0kg'),
+      r(5, 'グランドエンパイア', 'L. サエス', '先行', [97, 96, 95, 90, 96], [1, 2, 1], '総合力に優れた欧州遠征馬。崩れにくい。', 'celestial', 4, '牡4 57.0kg'),
+      r(6, 'オーシャンフロンティア', 'R. サンタナJr.', '差し', [95, 96, 98, 84, 97], [1, 3, 1], 'タフな展開で真価を発揮する勝負強い一頭。', 'blackHorizon', 5, '牡5 57.0kg'),
+      r(7, 'レッドヴァンガード', 'T. ガファリオン', '先行', [98, 94, 92, 94, 96], [2, 1, 1], '先行力と勝負根性を兼ね備えた強豪。', 'crimsonFlare', 0, '牡4 57.0kg'),
+    ],
+  },
+]);
+
+export function isEventOnlyRace(raceOrId) {
+  const id = typeof raceOrId === 'string' ? raceOrId : raceOrId?.id;
+  return EVENT_ONLY_RACES.some((race) => race.id === id);
+}
+
 export const FEATURE_RACES = RACES.filter((race) => !race.optional);
 
 export function getRaceById(id) {
-  return RACES.find((r) => r.id === id) || null;
+  return RACES.find((r) => r.id === id) || EVENT_ONLY_RACES.find((r) => r.id === id) || null;
 }
 
 /** All graded races ordered chronologically for the graded-race directory. */
