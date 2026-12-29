@@ -261,10 +261,20 @@ export function buildRaceContext(race, horses) {
     // Track condition: stamina drain rises on wet ground, front runners are
     // favoured over closers, and wet-track gear halves the extra drain.
     // Course feature tags multiply on top of the track-condition modifiers.
-    const trackStaminaMul = trackStaminaMultiplier(race, h.gearId) * courseStaminaMultiplier(race);
+    const trackStaminaMul = trackStaminaMultiplier(race, h.gearId)
+      * courseStaminaMultiplier(race)
+      * ((trackCondition !== '良' && trainerMods) ? trainerMods.wetStaminaMul : 1);
     const trackStyleMul = trackStyleMultiplier(race, h.style) * courseStyleMultiplier(race, h.style);
     // Hidden and revealed distance aptitudes both lightly shape race performance.
     const aptitudeTerm = (Number.isFinite(Number(h.aptitudeMod)) ? Number(h.aptitudeMod) : 0) * 0.45;
+    const surface = race?.surface === 'ダート' ? 'ダート' : '芝';
+    const surfaceTrainerBonus = trainerMods?.surfaceRaceBonus?.[surface] || 0;
+    const wetTrainerBonus = trackCondition !== '良' ? (trainerMods?.wetAbilityBonus || 0) : 0;
+    const gradeKey = String(race?.gradeKey || '').toLowerCase();
+    const gradeText = String(race?.grade || '').trim();
+    const isTopRace = gradeKey === 'g1' || gradeKey === 'arc' || gradeKey === 'dubai'
+      || /^(GI|G1)$/i.test(gradeText);
+    const topRaceTrainerBonus = isTopRace ? (trainerMods?.topRaceAbilityBonus || 0) : 0;
     const kickAmp = (0.0165 + (s.kick - 70) * 0.00042) * st.kickMul
       * (jockeyMods ? jockeyMods.kickMul : 1) * (gearMods?.kickMul || 1);
     return {
@@ -280,7 +290,8 @@ export function buildRaceContext(race, horses) {
       trackStyleMul,
       abilityTerm: (raw[i] - meanRaw) * ABILITY_COEF + formBoost + aptitudeTerm
         + (jockeyMods?.abilityBonus || 0) + (gearMods?.abilityBonus || 0)
-        + (trainerMods?.raceAbilityBonus || 0),
+        + (trainerMods?.raceAbilityBonus || 0) + surfaceTrainerBonus
+        + wetTrainerBonus + topRaceTrainerBonus,
       startTerm: ((s.start - 70) / 100) * START_COEF + (jockeyMods?.startBonus || 0) + (gearMods?.startBonus || 0),
       gritTerm: ((s.grit - 80) / 100) * GRIT_COEF + (jockeyMods?.gritBonus || 0) + (gearMods?.gritBonus || 0),
       kickAmp,
