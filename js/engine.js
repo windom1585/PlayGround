@@ -8,6 +8,7 @@ import {
   weightAllowanceApplies, JOCKEY_RANK_EXECUTION, jockeyCallText,
 } from './jockeys.js';
 import { buildGearMods, formatGearName } from './gear.js';
+import { resolveTrackCondition, trackStaminaMultiplier, trackStyleMultiplier } from './track.js';
 
 export const STYLES = ['逃げ', '先行', '差し', '追込'];
 
@@ -219,6 +220,7 @@ function buildJockeyMods(race, h) {
 
 export function buildRaceContext(race, horses) {
   const distance = race.distance;
+  const trackCondition = resolveTrackCondition(race);
   const weights = statWeights(distance);
   const difficultyMul = rivalDifficultyForRace(race);
   const simStats = horses.map((h) => {
@@ -251,6 +253,10 @@ export function buildRaceContext(race, horses) {
     const jockeyMods = buildJockeyMods(race, h);
     // Gear applies to both the player's horse and auto-geared rivals.
     const gearMods = buildGearMods(race, h);
+    // Track condition: stamina drain rises on wet ground, front runners are
+    // favoured over closers, and wet-track gear halves the extra drain.
+    const trackStaminaMul = trackStaminaMultiplier(race, h.gearId);
+    const trackStyleMul = trackStyleMultiplier(race, h.style);
     // Hidden and revealed distance aptitudes both lightly shape race performance.
     const aptitudeTerm = (Number.isFinite(Number(h.aptitudeMod)) ? Number(h.aptitudeMod) : 0) * 0.45;
     const kickAmp = (0.0165 + (s.kick - 70) * 0.00042) * st.kickMul
@@ -263,6 +269,8 @@ export function buildRaceContext(race, horses) {
       styleName: h.style,
       jockeyMods,
       gearMods,
+      trackStaminaMul,
+      trackStyleMul,
       abilityTerm: (raw[i] - meanRaw) * ABILITY_COEF + formBoost + aptitudeTerm
         + (jockeyMods?.abilityBonus || 0) + (gearMods?.abilityBonus || 0),
       startTerm: ((s.start - 70) / 100) * START_COEF + (jockeyMods?.startBonus || 0) + (gearMods?.startBonus || 0),
@@ -296,7 +304,7 @@ export function buildRaceContext(race, horses) {
   const pSlow = clamp(0.30 - frontCount * 0.035 - tempoBias * 0.55, 0.10, 0.35);
   const paceProbs = { high: pHigh, average: Math.max(0.1, 1 - pHigh - pSlow), slow: pSlow };
 
-  return { race, horses, runners, distance, weights, baseSpeed, baseTime, paceProbs, drainScale, duelRange, difficultyMul };
+  return { race, horses, runners, distance, weights, baseSpeed, baseTime, paceProbs, drainScale, duelRange, difficultyMul, trackCondition };
 }
 
 function samplePace(ctx, rng) {
@@ -398,6 +406,7 @@ function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
   let active = n;
   let lastStep = 0;
   const duelFlags = new Uint8Array(n);
+  const lateExhausted = new Uint8Array(n);
   const duelRange = ctx.duelRange;
 
   for (let step = 1; step <= maxSteps && active > 0; step++) {
@@ -480,6 +489,8 @@ function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
       if (duelFlags[i]) {
         v += (r.gritTerm + d.duel + (jm ? jm.gritBonus : 0)) * lateW;
       }
+      // Running-style compatibility with the track condition.
+      v *= r.trackStyleMul;
 
       let drain = BASE_DRAIN * temp.intensity * st.drain * ctx.drainScale;
       if (kickRamp > 0) drain += KICK_DRAIN * kickRamp * (d.makuri ? 0.8 : 1);
@@ -494,8 +505,10 @@ function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
         if (gm) drainMul *= gm.drainMul;
         drain *= drainMul;
       }
+      drain *= r.trackStaminaMul;
       stamina[i] -= drain * dt;
       if (stamina[i] < -0.35 * r.staminaPool) stamina[i] = -0.35 * r.staminaPool;
+      if (tau >= 0.58 && stamina[i] <= 0) lateExhausted[i] = 1;
 
       const prev = progress[i];
       const next = prev + v * dt;
@@ -573,6 +586,7 @@ function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
   return {
     pace, order, finish, paths, steps, times, last3f, margins, photoFinish,
     maxFinish, winnerFinish, trimStep, tactics, noises,
+    lateExhausted: Array.from(lateExhausted, (v) => !!v),
   };
 }
 
@@ -836,7 +850,7 @@ export function buildCallEvents(sim, opts = {}) {
 const oddsCache = new Map();
 
 export function oddsCacheKey(race, horses) {
-  return race.id + '|' + horses.map((h) => `${h.num}:${h.name}:${h.style}:${h.jockeyId || ''}:${h.raceStyle || ''}:${h.tempoInstruction || ''}:${h.stats.speed},${h.stats.stamina},${h.stats.kick},${h.stats.start},${h.stats.grit}:${(h.formBoost || 0).toFixed(4)}:${h.gearId || 'none'}:${h.gearFirstBlinker ? '1' : '0'}:${h.highTension ? 'H' : 'n'}`).join('|');
+  return race.id + '|' + resolveTrackCondition(race) + '|' + horses.map((h) => `${h.num}:${h.name}:${h.style}:${h.jockeyId || ''}:${h.raceStyle || ''}:${h.tempoInstruction || ''}:${h.stats.speed},${h.stats.stamina},${h.stats.kick},${h.stats.start},${h.stats.grit}:${(h.formBoost || 0).toFixed(4)}:${h.gearId || 'none'}:${h.gearFirstBlinker ? '1' : '0'}:${h.highTension ? 'H' : 'n'}`).join('|');
 }
 
 export function computeOdds(ctx, nSims = 1600) {

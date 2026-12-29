@@ -1,6 +1,8 @@
 // 蒼穹のターフ — horse gear (馬具) master and lightweight race modifiers
 // Pure module: no DOM or engine imports so both UI and race engine can share it.
 
+import { resolveTrackCondition } from './track.js';
+
 export const DEFAULT_GEAR_ID = 'none';
 
 export const GEAR_CHOICES = [
@@ -110,7 +112,7 @@ export function gearEffectSummary(gearId, firstBlinker = false, race = null) {
       return '程よく集中力アップ。ブリンカーより効果も副作用もマイルド。';
     case 'shadowroll': {
       const surface = race?.surface || '';
-      const going = race?.going || '';
+      const going = resolveTrackCondition(race);
       if (surface === 'ダート' || going === '重' || going === '不良') {
         return 'ダート・重/不良馬場のロスを軽減。砂被りに強い。';
       }
@@ -327,7 +329,7 @@ export function gearMemoLine({ gearId, firstBlinker = false, race = null, tactic
   const placed = place >= 1 && place <= 3;
   const hang = !!tactic?.hang;
   const surface = race?.surface || '芝';
-  const going = race?.going || '良';
+  const going = resolveTrackCondition(race);
 
   switch (id) {
     case 'blinkers':

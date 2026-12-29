@@ -14,6 +14,7 @@ import {
   PRIZE_PLACE_SHARES, getRacePrize,
 } from './data.js';
 import { clamp, mulberry32, hashString, progressAt } from './engine.js';
+import { trackStaminaMultiplier } from './track.js';
 
 // ---------------------------------------------------------------------------
 // Production (breeding)
@@ -1067,6 +1068,10 @@ export function arcZoneAt(p) {
 export function createArcLive(sim, playerIdx, stats, opts = {}) {
   const P = { ...ARC_PARAMS, ...(opts.params || {}) };
   const distance = sim.ctx.distance;
+  const playerGearId = sim.ctx.runners?.[playerIdx]?.horse?.gearId || null;
+  const trackDrainMul = Number.isFinite(Number(opts.trackDrainMul))
+    ? Number(opts.trackDrainMul)
+    : trackStaminaMultiplier(sim.ctx.race, playerGearId);
   const baseFinish = sim.finish[playerIdx];
   const baseProg = (t) => progressAt(sim, playerIdx, t);
   // Velocity of the no-push base run. Integrating this from 0 to baseFinish lands
@@ -1106,7 +1111,7 @@ export function createArcLive(sim, playerIdx, stats, opts = {}) {
       boosting = true;
       eff = p < 0.45 ? 0.25 : p < 0.58 ? 0.6 : p <= 0.85 ? 1.0 : 0.85;
       lastBoostEff = eff;
-      const drain = P.drainRate * (p < P.earlyThreshold ? 1.35 : 1.0) * dt;
+      const drain = P.drainRate * (p < P.earlyThreshold ? 1.35 : 1.0) * trackDrainMul * dt;
       stamina -= drain;
       heldTime += dt;
       if (p < P.earlyThreshold) earlyWaste += dt;
@@ -1134,7 +1139,7 @@ export function createArcLive(sim, playerIdx, stats, opts = {}) {
   }
 
   return {
-    P, distance, playerIdx,
+    P, distance, playerIdx, trackDrainMul,
     get progress() { return Math.min(1, p); },
     get rawProgress() { return p; },
     get tau() { return tau; },

@@ -3493,3 +3493,9 @@ em { font-style: normal; }
 .rv-stage.weather-cloudy #race-canvas { filter: saturate(.82) brightness(.98); }
 .rv-stage.weather-rain #race-canvas { filter: saturate(.86) brightness(.78) contrast(.98); }
 .rv-stage.weather-snow #race-canvas { filter: saturate(.68) brightness(1.06) contrast(.95); }
+
+/* Track condition hints & post-race memo */
+.rd-track-hint { margin-top: 6px; }
+.paddock-track-comment { margin-top: 6px; }
+.jc-tactic-log .jc-track-log { color: #ffe8ad; font-weight: 700; }
+.jc-tactic-log .jc-track-log strong { font-size: 11px; color: #f0c96e; margin-right: 4px; }
