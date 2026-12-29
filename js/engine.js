@@ -332,9 +332,9 @@ function makeNoise(rng, runner, pace) {
   const mods = runner.jockeyMods;
   const gear = runner.gearMods;
   const horse = runner.horse;
-  let lateStartChance = 0.0025;
-  if (isHighTensionHorse(horse)) lateStartChance += 0.012;
-  lateStartChance += Math.max(0, 65 - runner.startStat) * 0.0003;
+  let lateStartChance = 0.004;
+  if (isHighTensionHorse(horse)) lateStartChance += 0.04;
+  lateStartChance += Math.max(0, 65 - runner.startStat) * 0.0008;
   if (gear?.id === 'blinkers') lateStartChance *= 0.72;
   else if (gear?.id === 'cheekpieces') lateStartChance *= 0.82;
   else if (gear?.id === 'hood' && gear.highTension) lateStartChance *= 0.8;
@@ -728,11 +728,14 @@ export function buildCallEvents(sim, opts = {}) {
   const clampTau = (t) => Math.max(0, Math.min(t, finishTau - 0.004));
 
   const o0 = orderAt(0.012);
+  const playerLateStart = playerIdx >= 0 && !!sim.tactics?.[playerIdx]?.lateStart;
   let gateText = `ゲートが開きました！${name(o0[0])}が先手を取る！`;
   if (playerIdx >= 0) {
     const pp = posOf(playerIdx, o0);
     gateText = pp === 1
-      ? `ゲートが開きました！${name(playerIdx)}が好スタートを決めた！`
+      ? (playerLateStart
+        ? `ゲートが開きました！${name(playerIdx)}は一瞬の出遅れから前へ出る！`
+        : `ゲートが開きました！${name(playerIdx)}が好スタートを決めた！`)
       : `ゲートが開きました！${name(o0[0])}が先手、${name(playerIdx)}は${pp}番手のスタート。`;
   }
   push(0.012, gateText);
