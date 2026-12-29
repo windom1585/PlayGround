@@ -1314,6 +1314,25 @@ function renderBreeding() {
 // ---------------------------------------------------------------------------
 // Naming screen (name and silks for the produced foal)
 // ---------------------------------------------------------------------------
+function trainerChoiceHTML(selectedId, action, ariaLabel = '担当調教師') {
+  const selected = getHorseTrainer({ trainerId: selectedId });
+  const buttons = TRAINERS.map((trainer) => {
+    const active = trainer.id === selected.id;
+    return `<button type="button" class="trainer-pick${active ? ' is-selected' : ''}" data-action="${esc(action)}" data-id="${esc(trainer.id)}" aria-pressed="${active}" title="${esc(trainer.name)}・${esc(trainer.field)}">
+      <b>${esc(trainer.name)}</b>
+      <small>${esc(trainer.field)}</small>
+    </button>`;
+  }).join('');
+  return `<div class="trainer-picker">
+    <div class="trainer-pick-grid" role="group" aria-label="${esc(ariaLabel)}">${buttons}</div>
+    <div class="trainer-pick-detail" aria-live="polite">
+      <div class="tpd-head"><b>${esc(selected.name)}</b><span>${esc(selected.field)}・${esc(selected.tag)}</span></div>
+      <p class="tpd-effect">${esc(selected.effectText)}</p>
+      <p class="tpd-short">${esc(selected.short)}</p>
+    </div>
+  </div>`;
+}
+
 function ensureNaming() {
   if (!ui.naming) ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId, sex: '牡', trainerId: DEFAULT_TRAINER_ID };
   if (ui.naming.sex !== '牝' && ui.naming.sex !== '牡') ui.naming.sex = '牡';
@@ -1362,17 +1381,6 @@ function renderNaming() {
       <span class="silk-box">${silkSVG(s)}</span>
       <span>${esc(s.name)}</span>
     </button>`).join('');
-  const trainerCards = TRAINERS.map((trainer) => {
-    const selected = n.trainerId === trainer.id;
-    return `<button type="button" class="jockey-option trainer-option${selected ? ' is-selected' : ''}" data-action="select-naming-trainer" data-id="${esc(trainer.id)}" aria-pressed="${selected}">
-      <span class="jo-rank trainer-mark">調</span>
-      <span class="jo-body">
-        <span class="jo-name">${esc(trainer.name)}<small>${esc(trainer.field)}・${esc(trainer.tag)}</small></span>
-        <span class="jo-fit">${esc(trainer.effectText)}</span>
-      </span>
-      <span class="jo-badges">${selected ? '<span class="jo-badge is-current">選択中</span>' : ''}</span>
-    </button>`;
-  }).join('');
 
   const lineage = foal ? `
     <div class="lineage-box">
@@ -1408,7 +1416,7 @@ function renderNaming() {
 
           <div class="option-block">
             <span class="field-label">担当調教師 <small>入厩時に8人から選択・あとから騎手・作戦パネルで変更可能</small></span>
-            <div class="naming-trainer-grid" role="group" aria-label="担当調教師">${trainerCards}</div>
+            ${trainerChoiceHTML(n.trainerId, 'select-naming-trainer')}
           </div>
 
           <div class="option-block">
@@ -2454,13 +2462,7 @@ function paddockJockeyPanelHTML(race) {
       <span class="paddock-kicker">愛馬の調教師・騎手・作戦</span>
       <button type="button" class="js-open" data-action="open-jockey-picker">騎手を変更</button>
     </div>
-    <button type="button" class="js-jockey js-trainer" data-action="open-trainer-picker" aria-label="調教師を選ぶ">
-      <span class="js-trainer-mark">調</span>
-      <span class="js-jockey-main">
-        <strong>${esc(trainer.name)}<small>${esc(trainer.field)}・${esc(trainer.tag)}</small></strong>
-        <small class="js-fit-text js-trainer-effect">${esc(trainer.effectText)}</small>
-      </span>
-    </button>
+    ${trainerChoiceHTML(trainer.id, 'select-trainer', '担当調教師')}
     <button type="button" class="js-jockey" data-action="open-jockey-picker" aria-label="騎手を選ぶ">
       <span class="js-rank is-${esc(jockey.rank)}">${esc(jockey.rank)}</span>
       <span class="js-jockey-main">
