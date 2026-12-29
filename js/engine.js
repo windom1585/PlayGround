@@ -8,7 +8,10 @@ import {
   weightAllowanceApplies, JOCKEY_RANK_EXECUTION, jockeyCallText,
 } from './jockeys.js';
 import { buildGearMods, formatGearName } from './gear.js';
-import { resolveTrackCondition, trackStaminaMultiplier, trackStyleMultiplier } from './track.js';
+import {
+  resolveTrackCondition, resolveCourseTags, trackStaminaMultiplier, trackStyleMultiplier,
+  courseStaminaMultiplier, courseStyleMultiplier,
+} from './track.js';
 
 export const STYLES = ['逃げ', '先行', '差し', '追込'];
 
@@ -255,8 +258,9 @@ export function buildRaceContext(race, horses) {
     const gearMods = buildGearMods(race, h);
     // Track condition: stamina drain rises on wet ground, front runners are
     // favoured over closers, and wet-track gear halves the extra drain.
-    const trackStaminaMul = trackStaminaMultiplier(race, h.gearId);
-    const trackStyleMul = trackStyleMultiplier(race, h.style);
+    // Course feature tags multiply on top of the track-condition modifiers.
+    const trackStaminaMul = trackStaminaMultiplier(race, h.gearId) * courseStaminaMultiplier(race);
+    const trackStyleMul = trackStyleMultiplier(race, h.style) * courseStyleMultiplier(race, h.style);
     // Hidden and revealed distance aptitudes both lightly shape race performance.
     const aptitudeTerm = (Number.isFinite(Number(h.aptitudeMod)) ? Number(h.aptitudeMod) : 0) * 0.45;
     const kickAmp = (0.0165 + (s.kick - 70) * 0.00042) * st.kickMul
@@ -850,7 +854,7 @@ export function buildCallEvents(sim, opts = {}) {
 const oddsCache = new Map();
 
 export function oddsCacheKey(race, horses) {
-  return race.id + '|' + resolveTrackCondition(race) + '|' + horses.map((h) => `${h.num}:${h.name}:${h.style}:${h.jockeyId || ''}:${h.raceStyle || ''}:${h.tempoInstruction || ''}:${h.stats.speed},${h.stats.stamina},${h.stats.kick},${h.stats.start},${h.stats.grit}:${(h.formBoost || 0).toFixed(4)}:${h.gearId || 'none'}:${h.gearFirstBlinker ? '1' : '0'}:${h.highTension ? 'H' : 'n'}`).join('|');
+  return race.id + '|' + resolveTrackCondition(race) + '|' + resolveCourseTags(race).join(',') + '|' + horses.map((h) => `${h.num}:${h.name}:${h.style}:${h.jockeyId || ''}:${h.raceStyle || ''}:${h.tempoInstruction || ''}:${h.stats.speed},${h.stats.stamina},${h.stats.kick},${h.stats.start},${h.stats.grit}:${(h.formBoost || 0).toFixed(4)}:${h.gearId || 'none'}:${h.gearFirstBlinker ? '1' : '0'}:${h.highTension ? 'H' : 'n'}`).join('|');
 }
 
 export function computeOdds(ctx, nSims = 1600) {

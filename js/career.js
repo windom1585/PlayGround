@@ -14,7 +14,7 @@ import {
   PRIZE_PLACE_SHARES, getRacePrize,
 } from './data.js';
 import { clamp, mulberry32, hashString, progressAt } from './engine.js';
-import { trackStaminaMultiplier } from './track.js';
+import { trackStaminaMultiplier, courseStaminaMultiplier } from './track.js';
 
 // ---------------------------------------------------------------------------
 // Production (breeding)
@@ -1071,7 +1071,7 @@ export function createArcLive(sim, playerIdx, stats, opts = {}) {
   const playerGearId = sim.ctx.runners?.[playerIdx]?.horse?.gearId || null;
   const trackDrainMul = Number.isFinite(Number(opts.trackDrainMul))
     ? Number(opts.trackDrainMul)
-    : trackStaminaMultiplier(sim.ctx.race, playerGearId);
+    : trackStaminaMultiplier(sim.ctx.race, playerGearId) * courseStaminaMultiplier(sim.ctx.race);
   const baseFinish = sim.finish[playerIdx];
   const baseProg = (t) => progressAt(sim, playerIdx, t);
   // Velocity of the no-push base run. Integrating this from 0 to baseFinish lands

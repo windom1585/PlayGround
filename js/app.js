@@ -41,7 +41,8 @@ import {
   assignRivalGear,
 } from './gear.js';
 import {
-  resolveTrackCondition, trackPreRaceHint, trackPostRaceMemo,
+  resolveTrackCondition, resolveCourseTags, courseFeatureHint,
+  trackPreRaceHint, trackPostRaceMemo,
 } from './track.js';
 
 const SAVE_KEY = 'sky-turf-career-v4';
@@ -1830,6 +1831,13 @@ function racePaceHint(race) {
   return '芝長距離。序盤から続くスタミナ勝負。ペース配分と折り合いが重要。';
 }
 
+function raceCourseHintHTML(race) {
+  const tags = resolveCourseTags(race);
+  const hint = courseFeatureHint(race);
+  if (!tags.length || !hint) return '';
+  return `<span class="rd-course-hint">${tags.map((tag) => `<span class="rd-course-tag">${esc(tag)}</span>`).join('')}<span class="rd-course-text">${esc(hint)}</span></span>`;
+}
+
 function raceProgramDetailHTML(race, route, period) {
   const firstPrize = getRaceFirstPrize(race);
   const isFinal = race.id === route.finalId;
@@ -1863,7 +1871,7 @@ function raceProgramDetailHTML(race, route, period) {
       <span><i>1着賞金</i>${esc(formatMoney(firstPrize))}</span>
       <span><i>グレード</i>${esc(raceProgramGradeInfo(race).label)}</span>
     </div>
-    <div class="rd-hint"><b>展開ヒント</b>${esc(racePaceHint(race))}</div>
+    <div class="rd-hint"><b>展開ヒント</b>${esc(racePaceHint(race))}${raceCourseHintHTML(race)}</div>
     <div class="rd-hint rd-track-hint"><b>馬場ヒント</b>${esc(trackPreRaceHint(race))}</div>
     <p class="rd-desc">${esc(race.description)}</p>
     ${note ? `<div class="ro-note">${isFinal ? ICON.invite : ICON.trophy}<span>${esc(note)}</span></div>` : ''}
@@ -3368,6 +3376,7 @@ function finishRace(run) {
     jockeyNote,
     weather: race.weather,
     trackCondition: resolveTrackCondition(race),
+    trackExhausted,
     trackMemo,
     gearId: playerGearId,
     gearFirstBlinker: playerFirstBlinker,
@@ -3517,9 +3526,18 @@ const JOCKEY_COMMENT_PARTS = {
     tag: '競り負け',
     flow: [
       '道中は競り合いながら進み、4コーナーでは外から並びかける形でした。',
-      '道中は好位で粘り、直線は勝ち馬との叩き合いになりました。',
       '4コーナーで並びかけ、直線では最後まで食い下がる展開でした。',
     ],
+    flowByStyle: {
+      front: [
+        '道中は前目で競り合いながら進み、直線は勝ち馬との叩き合いになりました。',
+        '道中は好位で粘り、直線は勝ち馬との叩き合いになりました。',
+      ],
+      closing: [
+        '道中は後方で脚をため、直線は勝ち馬との叩き合いになりました。',
+        '道中から進出し、4コーナーで勝ち馬に並びかける形でした。',
+      ],
+    },
     analysis: [
       '直線の叩き合いで競り負けたのは、最後の踏ん張りが足りなかったからです。',
       '勝ち馬との競り合いで、あと一歩踏ん張り切れませんでした。',
@@ -3591,10 +3609,18 @@ const JOCKEY_COMMENT_PARTS = {
   pace: {
     tag: '展開がかみ合わず',
     flow: [
-      '道中は脚をためて運びましたが、前が止まらず差し届きませんでした。',
-      '道中は前目で運びましたが、ペースが落ち着かず直線で脚を使わされました。',
       '道中は折り合いを欠く場面があり、思うように運べませんでした。',
     ],
+    flowByStyle: {
+      front: [
+        '道中は前目で運びましたが、ペースが落ち着かず直線で脚を使わされました。',
+        '道中は好位をキープしましたが、流れが合わず直線で脚が残りませんでした。',
+      ],
+      closing: [
+        '道中は脚をためて運びましたが、前が止まらず差し届きませんでした。',
+        '道中は後方で脚をためましたが、ペースが合わず終いの脚が活きませんでした。',
+      ],
+    },
     analysis: [
       'レースの流れが馬の得意な形と合わず、力を出し切れませんでした。',
       '展開が向かず、道中でロスが重なってしまったのが痛かったですね。',
@@ -3628,9 +3654,18 @@ const JOCKEY_COMMENT_PARTS = {
   'early-push': {
     tag: '早仕掛けで脚を使った',
     flow: [
-      '道中は前目で運びましたが、早めに仕掛けた分、直線では伸びを欠いてしまいました。',
       '道中から徐々にペースを上げましたが、4コーナーで脚を使い切ってしまいました。',
     ],
+    flowByStyle: {
+      front: [
+        '道中は前目で運びましたが、早めに仕掛けた分、直線では伸びを欠いてしまいました。',
+        '道中は好位から早めに仕掛けましたが、4コーナーで脚を使い切ってしまいました。',
+      ],
+      closing: [
+        '道中は後方で脚をためましたが、早めに仕掛けた分、直線では伸びを欠いてしまいました。',
+        '道中から早めに押し上げましたが、4コーナーで脚を使い切ってしまいました。',
+      ],
+    },
     analysis: [
       '早めに仕掛けたことで、肝心の直線で脚が残らなかったのが痛いですね。',
       '仕掛けが早く、直線を向いた時点で脚が残っていなかったのが敗因です。',
@@ -3639,6 +3674,33 @@ const JOCKEY_COMMENT_PARTS = {
       '次は仕掛けのタイミングを合わせ、直線で脚を残せるようにしましょう。',
       '次は道中で脚をため、直線勝負に徹すれば違う結果になります。',
       '一度休ませて脚をリフレッシュし、次は仕掛けのタイミングを見直しましょう。',
+    ],
+  },
+  'track-stamina': {
+    tag: '馬場でスタミナ切れ',
+    flow: [
+      '道中は自分のペースで運べましたが、終盤は馬場に脚を取られて失速しました。',
+      '終盤に向けてペースを上げましたが、道悪の馬場にスタミナを削られて脚が残りませんでした。',
+    ],
+    flowByStyle: {
+      front: [
+        '道中は前目で運びましたが、道悪の終盤に脚を取られて失速しました。',
+        '道中は好位を保ちましたが、馬場にスタミナを削られて直線で脚が止まりました。',
+      ],
+      closing: [
+        '道中は後方で脚をためましたが、道悪の終盤に脚を取られて届きませんでした。',
+        '道中は脚をためて進出しましたが、馬場にスタミナを削られて直線で失速しました。',
+      ],
+    },
+    analysis: [
+      '道悪の馬場で終盤にスタミナを削られ、脚が止まったのが敗因ですね。',
+      '馬場状態に脚を取られ、終盤まで脚を残せなかったのが痛かったです。',
+      '道悪でスタミナ消耗が増し、直線で脚が残らなかったのが敗因です。',
+    ],
+    advice: [
+      '次は道悪に備えてスタミナを鍛え、作戦や馬具も見直しましょう。',
+      '一度休ませてスタミナを整え、道悪時の馬具や仕掛けを見直しましょう。',
+      '道悪の日は早めの仕掛けを控え、スタミナを残す作戦も試しましょう。',
     ],
   },
   big: {
@@ -3661,6 +3723,15 @@ const JOCKEY_COMMENT_PARTS = {
   },
 };
 
+function lossFlowList(parts, front, closing) {
+  const byStyle = parts?.flowByStyle;
+  if (byStyle) {
+    if (front && Array.isArray(byStyle.front) && byStyle.front.length) return byStyle.front;
+    if (closing && Array.isArray(byStyle.closing) && byStyle.closing.length) return byStyle.closing;
+  }
+  return parts?.flow || [];
+}
+
 function jockeyLossComment(res) {
   const safe = res || {};
   const pos = Math.max(2, Number(safe.pos) || 8);
@@ -3669,7 +3740,16 @@ function jockeyLossComment(res) {
   const distance = Number(safe.distance ?? race.distance) || 1600;
   const rows = Array.isArray(safe.rows) ? safe.rows : [];
   const playerRow = rows.find((r) => r && r.isPlayer) || {};
-  const style = String(playerRow.style || state?.horse?.style || '先行');
+  // Match trip wording to the instructed / actual running style, never the
+  // horse's preferred (natural) style from the stable screen.
+  const style = String(
+    safe.actualStyle
+    || playerRow.actualStyle
+    || safe.requestedStyle
+    || playerRow.requestedStyle
+    || playerRow.style
+    || '先行'
+  );
   const rewards = safe.rewards || {};
   const gains = rewards.gains || {};
   const raceGrowthGains = rewards.raceGrowth?.gains || {};
@@ -3688,7 +3768,14 @@ function jockeyLossComment(res) {
   const energyAfter = pickNumber(rewards.energyAfter, energyBefore);
   const conditionAfter = pickNumber(rewards.conditionAfter, conditionBefore);
   const live = safe.final || safe.arc || null;
-  const exhausted = !!(live && live.exhausted);
+  const trackCondition = resolveTrackCondition(
+    safe.trackCondition ? { ...race, trackCondition: safe.trackCondition } : race
+  );
+  const dampOrWetTrack = trackCondition !== '良';
+  const liveExhausted = !!(live && live.exhausted);
+  const lateExhausted = !!(safe.trackExhausted || safe.lateExhausted);
+  const exhausted = liveExhausted || lateExhausted;
+  const trackExhausted = dampOrWetTrack && exhausted;
   const earlyWaste = Number(live?.earlyWaste) || 0;
 
   const ranked = STAT_META
@@ -3725,6 +3812,7 @@ function jockeyLossComment(res) {
 
   if (earlyWaste >= 0.35) addScore('early-push', 96);
   if (exhausted) addScore('stamina', 99);
+  if (trackExhausted) addScore('track-stamina', 100);
   addScore('stamina',
     weakestBonus('stamina') +
     (longRace && stats.stamina <= 62 ? 20 + (62 - stats.stamina) : 0) +
@@ -3764,13 +3852,17 @@ function jockeyLossComment(res) {
   if (pos >= 6) addScore('big', 62 + (pos - 6) * 6 + (avgStat < 58 ? 12 : 0) + (highGrade ? 8 : 0));
 
   scores.sort((a, b) => b.score - a.score);
-  const factorKey = scores.length ? scores[0].key : 'close';
+  const scoredKey = scores.length ? scores[0].key : 'close';
+  // Late-race stamina exhaustion on a damp/wet track is a concrete race-day
+  // cause, so it takes priority over generic pace mismatch wording.
+  const factorKey = trackExhausted ? 'track-stamina' : scoredKey;
   const parts = JOCKEY_COMMENT_PARTS[factorKey] || JOCKEY_COMMENT_PARTS.close;
   const restNeeded = lowEnergy || lowCondition || energyAfter <= 30 || exhausted || pos >= 6;
 
   // Keep the description of the trip consistent with a heavy defeat.
-  const flowKey = pos >= 6 && factorKey !== 'early-push' ? 'big' : factorKey;
-  const flowList = (JOCKEY_COMMENT_PARTS[flowKey] || parts).flow;
+  const flowKey = pos >= 6 && factorKey !== 'early-push' && factorKey !== 'track-stamina' ? 'big' : factorKey;
+  const flowParts = JOCKEY_COMMENT_PARTS[flowKey] || parts;
+  const flowList = lossFlowList(flowParts, frontStyle, closingStyle);
   let adviceList = parts.advice;
   if (restNeeded) {
     const restChoices = adviceList.filter((line) => /休|整え|立て直/.test(line));
@@ -4069,9 +4161,14 @@ function renderResult() {
     : trackPostRaceMemo({
       race,
       pos,
-      exhausted: !!(res.final?.exhausted || res.arc?.exhausted),
+      exhausted: !!(res.final?.exhausted || res.arc?.exhausted || res.trackExhausted),
       closingStyle: ['差し', '追込'].includes(String(res.actualStyle || playerRow.style || '')),
     });
+  const resultWeatherRace = {
+    ...race,
+    weather: res.weather || race.weather,
+    trackCondition: res.trackCondition || race.trackCondition,
+  };
   const live = res.final || res.arc;
   const arcExtra = live ? `
     <div class="pc-stat-grid" style="margin-top:8px">
@@ -4091,7 +4188,7 @@ function renderResult() {
           <div class="res-headline">
             <p class="res-kicker">${esc(kicker)}</p>
             <h2 class="res-title">${esc(title)}</h2>
-            <div class="res-race">${gradeBadge(race)}<b>${esc(race.name)}</b><span>${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span>${res.photoFinish ? '<span class="photo-chip">PHOTO FINISH</span>' : ''}</div>
+            <div class="res-race">${gradeBadge(race)}<b>${esc(race.name)}</b><span>${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span><span class="res-track-badge"><i>馬場状態</i>${weatherBadgeHTML(resultWeatherRace)}</span>${res.photoFinish ? '<span class="photo-chip">PHOTO FINISH</span>' : ''}</div>
             <div class="res-time">
               <div><span>タイム</span><b>${formatTime(res.time)}</b></div>
               <div><span>上がり3F</span><b>${formatLast3f(res.last3f)}</b></div>
