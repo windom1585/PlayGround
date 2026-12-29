@@ -493,8 +493,11 @@ function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
       if (duelFlags[i]) {
         v += (r.gritTerm + d.duel + (jm ? jm.gritBonus : 0)) * lateW;
       }
-      // Running-style compatibility with the track condition.
-      v *= r.trackStyleMul;
+      // 馬場状態による脚質補正は序盤ではなく、中盤以降〜直線で主に効かせる。
+      // 補正値そのものは track.js の既存倍率とそのまま合成する。
+      const trackStylePhaseW = midW + lateW;
+      const trackStyleMulPhase = 1 + (r.trackStyleMul - 1) * trackStylePhaseW;
+      v *= trackStyleMulPhase;
 
       let drain = BASE_DRAIN * temp.intensity * st.drain * ctx.drainScale;
       if (kickRamp > 0) drain += KICK_DRAIN * kickRamp * (d.makuri ? 0.8 : 1);
