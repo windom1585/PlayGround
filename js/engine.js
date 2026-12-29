@@ -7,7 +7,7 @@ import {
   RACE_STYLES, getJockeyById, getHorseJockeySetup, evaluateJockeyFit,
   weightAllowanceApplies, JOCKEY_RANK_EXECUTION, jockeyCallText,
 } from './jockeys.js';
-import { buildGearMods, formatGearName } from './gear.js';
+import { buildGearMods, formatGearName, isHighTensionHorse } from './gear.js';
 import {
   resolveTrackCondition, resolveCourseTags, trackStaminaMultiplier, trackStyleMultiplier,
   courseStaminaMultiplier, courseStyleMultiplier,
@@ -331,6 +331,15 @@ function makeNoise(rng, runner, pace) {
 
   const mods = runner.jockeyMods;
   const gear = runner.gearMods;
+  const horse = runner.horse;
+  let lateStartChance = 0.0025;
+  if (isHighTensionHorse(horse)) lateStartChance += 0.012;
+  lateStartChance += Math.max(0, 65 - runner.startStat) * 0.0003;
+  if (gear?.id === 'blinkers') lateStartChance *= 0.72;
+  else if (gear?.id === 'cheekpieces') lateStartChance *= 0.82;
+  else if (gear?.id === 'hood' && gear.highTension) lateStartChance *= 0.8;
+  if (mods) lateStartChance *= 1 - clamp((mods.executionProb - 0.72) * 0.2, 0, 0.08);
+  const lateStart = rng() < lateStartChance;
   let goTau = st.goTau + goJitter;
   if (pace === 'high' && st.frontness >= 0.6) goTau -= 0.012;
   if (pace === 'slow' && st.frontness >= 0.6) goTau += 0.014;
@@ -387,7 +396,7 @@ function makeNoise(rng, runner, pace) {
     }
   }
 
-  return { form, gate, kick, duel, goTau, makuri, macStart, macDur, macAmp, executed, blocked, hang, upset };
+  return { form, gate, kick, duel, goTau, makuri, macStart, macDur, macAmp, executed, blocked, hang, upset, lateStart };
 }
 
 /**
@@ -453,6 +462,8 @@ function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
       const gm = r.gearMods;
       let v = 1 + r.abilityTerm + d.form;
       v += startW * (r.startTerm + d.gate);
+      // A rare gate stumble costs only a brief beat at the very start.
+      if (d.lateStart && tau < 0.006) v *= 0.55;
       const follow = 0.55 + 0.25 * st.frontness;
       v += earlyW * (st.early + temp.speed * follow);
       v += midW * (st.mid + temp.speed * 0.45 * follow);
@@ -586,7 +597,7 @@ function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
   const photoFinish = margins[order[1]] < 0.065;
   const tactics = noises.map((d, i) => ({
     makuri: d.makuri, goTau: d.goTau, macStart: d.macStart, macDur: d.macDur, macAmp: d.macAmp,
-    executed: d.executed, blocked: d.blocked, hang: d.hang, upset: d.upset,
+    executed: d.executed, blocked: d.blocked, hang: d.hang, upset: d.upset, lateStart: d.lateStart,
     tempoId: ctx.runners[i].jockeyMods?.tempoId || null,
   }));
 
@@ -725,6 +736,21 @@ export function buildCallEvents(sim, opts = {}) {
       : `ゲートが開きました！${name(o0[0])}が先手、${name(playerIdx)}は${pp}番手のスタート。`;
   }
   push(0.012, gateText);
+
+  const lateStarters = [];
+  for (let i = 0; i < n; i++) {
+    if (sim.tactics?.[i]?.lateStart) lateStarters.push(i);
+  }
+  if (lateStarters.length) {
+    const firstLate = lateStarters[0];
+    if (firstLate === playerIdx) {
+      push(clampTau(0.025), `${name(playerIdx)}はゲートが開くのが一瞬遅れ、少し出遅れた！`);
+    } else if (lateStarters.length <= 2) {
+      push(clampTau(0.025), `${name(firstLate)}がゲートで一瞬の出遅れ！外から追い上げる。`);
+    } else {
+      push(clampTau(0.025), `ゲートで数頭が一瞬の出遅れ。前へ行く争いはややばらつく。`);
+    }
+  }
 
   if (playerIdx >= 0) {
     const pMods = ctx.runners[playerIdx].jockeyMods;
