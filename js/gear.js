@@ -351,14 +351,17 @@ export function gearMemoLine({ gearId, firstBlinker = false, race = null, tactic
       if (win) return 'チークピーシーズ効果で程よく集中し、スムーズに押し切った。';
       return 'チークピーシーズ効果で程よく集中し、スムーズな競馬ができた。';
     case 'shadowroll':
-      if (surface === 'ダート' || going === '重' || going === '不良') {
-        if (win) return 'シャドーロールが砂と馬場のロスを軽減！最後まで安定して押し切った。';
-        return 'シャドーロールがダート・馬場の砂被りロスを軽減し、安定した走りを支えた。';
+      if (going === '重' || going === '不良') {
+        const trackName = `${going}馬場`;
+        if (win) return `シャドーロールが${trackName}での消耗を抑え、最後まで安定して押し切った。`;
+        return `シャドーロールが${trackName}での消耗を抑え、安定した走りを支えた。`;
       }
-      if (going === '稍重') {
-        return 'シャドーロールが稍重馬場のロスを軽減し、安定した走りを支えた。';
+      if (surface === 'ダート') {
+        if (win) return 'シャドーロールが砂の影響を抑え、最後まで安定して押し切った。';
+        return 'シャドーロールが砂などの影響を抑え、安定した走りを支えた。';
       }
-      return '芝・良馬場ではシャドーロールの恩恵は控えめ。それでも集中は保った。';
+      if (win) return 'シャドーロールが足元の気掛かりを抑え、最後まで集中して押し切った。';
+      return 'シャドーロールが足元の気掛かりを抑え、走りに集中できた。';
     default:
       return '補正なしの標準仕様。馬の力をそのまま発揮した。';
   }

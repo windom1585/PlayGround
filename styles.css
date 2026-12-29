@@ -3337,7 +3337,9 @@ em { font-style: normal; }
   border-left: 3px solid #e7b84b;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
 }
-.jc-tactic-log > span { display: block; font-size: 9.5px; letter-spacing: .08em; color: #f0c96e; font-weight: 800; }
+.jc-tactic-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.jc-tactic-head .weather-badge { padding: 1px 7px; font-size: 10px; }
+.jc-tactic-log > span, .jc-tactic-head > span { display: block; font-size: 9.5px; letter-spacing: .08em; color: #f0c96e; font-weight: 800; }
 .jc-tactic-log b { display: block; font-size: 11.5px; margin-top: 2px; line-height: 1.5; color: #f5f7f2; }
 .jc-tactic-log p { margin: 4px 0 0; font-size: 11.5px; line-height: 1.6; color: #dce4dd; }
 .jc-tactic-log .jc-actual-style {
