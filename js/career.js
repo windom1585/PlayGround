@@ -15,6 +15,7 @@ import {
 } from './data.js';
 import { clamp, mulberry32, hashString, progressAt } from './engine.js';
 import { trackStaminaMultiplier, courseStaminaMultiplier } from './track.js';
+import { getTrainerMods } from './trainers.js';
 
 // ---------------------------------------------------------------------------
 // Production (breeding)
@@ -550,10 +551,11 @@ function facilityLevel(facilities, key) {
 export function trainingParams(state, t, inten, opts = {}) {
   const isRest = t.id === 'rest';
   const facilities = opts.facilities || state?.facilities || {};
+  const trainerMods = getTrainerMods(state?.horse?.trainerId);
   const hillLevel = facilityLevel(facilities, 'hill');
   const stableLevel = facilityLevel(facilities, 'stable');
   const poolLevel = facilityLevel(facilities, 'pool');
-  const baseCost = isRest ? 0 : t.energy * inten.energy;
+  const baseCost = isRest ? 0 : t.energy * inten.energy * trainerMods.trainingCostMul;
   const hillReduction = t.id === 'hill' ? 0.03 * (hillLevel - 1) : 0;
   const cost = isRest ? 0 : Math.max(1, Math.round(baseCost * (1 - hillReduction)));
   const overdraw = !isRest && state.energy < cost;
@@ -572,8 +574,8 @@ export function trainingParams(state, t, inten, opts = {}) {
   if (isRest) {
     const stableBonus = 1 + 0.15 * (stableLevel - 1);
     const poolBonus = t.id === 'pool' ? 1 + 0.12 * (poolLevel - 1) : 1;
-    energyAfter = Math.min(100, state.energy + Math.round(t.recovery * stableBonus * poolBonus));
-    conditionAfter = Math.min(100, state.condition + Math.round(t.condition * stableBonus));
+    energyAfter = Math.min(100, state.energy + Math.round(t.recovery * stableBonus * poolBonus * trainerMods.restRecoveryMul));
+    conditionAfter = Math.min(100, state.condition + Math.round(t.condition * stableBonus * trainerMods.restConditionMul));
   }
   return { cost, overdraw, lowEnergy, lowCondition: state.condition < 30, eff, energyAfter, conditionAfter };
 }
@@ -586,6 +588,7 @@ export function previewTrainingGain(state, t, inten, statKey, opts = {}) {
   const [lo, hi] = gainDef;
   const { eff } = trainingParams(state, t, inten, opts);
   const facilities = opts.facilities || state?.facilities || {};
+  const trainerMods = getTrainerMods(state?.horse?.trainerId);
   const hillLevel = facilityLevel(facilities, 'hill');
   const trackLevel = facilityLevel(facilities, 'track');
   const poolLevel = facilityLevel(facilities, 'pool');
@@ -593,10 +596,11 @@ export function previewTrainingGain(state, t, inten, statKey, opts = {}) {
   if (t.id === 'hill' && ['speed', 'grit'].includes(statKey)) facilityBonus *= 1 + 0.12 * (hillLevel - 1);
   if (['canter', 'workout', 'gate'].includes(t.id) && ['stamina', 'kick', 'speed', 'grit', 'start'].includes(statKey)) facilityBonus *= 1 + 0.12 * (trackLevel - 1);
   if (t.id === 'pool') facilityBonus *= 1 + 0.12 * (poolLevel - 1);
+  const trainerBonus = trainerMods.trainingMul * (t.id === 'gate' ? trainerMods.gateTrainingMul : 1);
   const potential = state.breeding?.potential ?? 1;
   const growthMod = growthProfileAt(state.growthType || 'normal', stateMonthIndex(state)).rate;
   const dim = statGrowthBrake(cur);
-  const scale = inten.gain * eff * dim * potential * growthMod * TRAINING_SCALE * facilityBonus;
+  const scale = inten.gain * eff * dim * potential * growthMod * TRAINING_SCALE * facilityBonus * trainerBonus;
   const minRaw = lo * scale * (inten.risk ? inten.failFactor : 1);
   const maxRaw = hi * scale * (inten.risk ? inten.successBonus : 1.08);
   const min = Math.min(100 - cur, MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(minRaw)));
@@ -629,6 +633,8 @@ export function applyTraining(state, monthIndex, trainingId, intensityId, opts =
   const riskSuccess = !inten.risk || riskRoll < inten.successRate;
   const gains = {};
   const facilities = opts.facilities || state?.facilities || {};
+  const trainerMods = getTrainerMods(state?.horse?.trainerId);
+  const trainerBonus = trainerMods.trainingMul * (t.id === 'gate' ? trainerMods.gateTrainingMul : 1);
   const hillLevel = facilityLevel(facilities, 'hill');
   const trackLevel = facilityLevel(facilities, 'track');
   const poolLevel = facilityLevel(facilities, 'pool');
@@ -639,7 +645,7 @@ export function applyTraining(state, monthIndex, trainingId, intensityId, opts =
     if (t.id === 'hill' && ['speed', 'grit'].includes(stat)) facilityBonus *= 1 + 0.12 * (hillLevel - 1);
     if (['canter', 'workout', 'gate'].includes(t.id) && ['stamina', 'kick', 'speed', 'grit', 'start'].includes(stat)) facilityBonus *= 1 + 0.12 * (trackLevel - 1);
     if (t.id === 'pool') facilityBonus *= 1 + 0.12 * (poolLevel - 1);
-    let g = base * inten.gain * eff * dim * growth * TRAINING_SCALE * facilityBonus;
+    let g = base * inten.gain * eff * dim * growth * TRAINING_SCALE * facilityBonus * trainerBonus;
     if (inten.risk) g *= riskSuccess ? inten.successBonus : inten.failFactor;
     const before = state.stats[stat];
     const gain = Math.min(MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(g)));
@@ -650,8 +656,8 @@ export function applyTraining(state, monthIndex, trainingId, intensityId, opts =
     const stableLevel = facilityLevel(facilities, 'stable');
     const stableBonus = 1 + 0.15 * (stableLevel - 1);
     const poolBonus = t.id === 'pool' ? 1 + 0.12 * (poolLevel - 1) : 1;
-    state.energy = Math.min(100, state.energy + Math.round(t.recovery * stableBonus * poolBonus));
-    state.condition = Math.min(100, state.condition + Math.round(t.condition * stableBonus));
+    state.energy = Math.min(100, state.energy + Math.round(t.recovery * stableBonus * poolBonus * trainerMods.restRecoveryMul));
+    state.condition = Math.min(100, state.condition + Math.round(t.condition * stableBonus * trainerMods.restConditionMul));
   } else {
     const riskPenalty = inten.risk && !riskSuccess ? -4 : 0;
     state.energy = Math.max(0, Math.min(100, state.energy - cost));

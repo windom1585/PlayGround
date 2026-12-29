@@ -44,6 +44,9 @@ import {
   resolveTrackCondition, resolveCourseTags, courseFeatureHint,
   trackPreRaceHint, trackPostRaceMemo,
 } from './track.js';
+import {
+  TRAINERS, DEFAULT_TRAINER_ID, hasTrainerId, getHorseTrainer, normalizeHorseTrainer,
+} from './trainers.js';
 
 const SAVE_KEY = 'sky-turf-career-v4';
 const PERSIST_KEY = 'sky-turf-persistent-v1';
@@ -316,6 +319,7 @@ function normalizeState(s) {
   if (s.horse.sex !== '牝' && s.horse.sex !== '牡') s.horse.sex = '牡';
   normalizeHorseJockeySetup(s.horse);
   normalizeHorseGear(s.horse);
+  normalizeHorseTrainer(s.horse);
   normalizeDistanceAptitudeState(s);
   if (s.route !== '芝' && s.route !== 'ダート') s.route = '芝';
   if (typeof s.finalInvited !== 'boolean') s.finalInvited = !!s.arcInvited;
@@ -384,6 +388,7 @@ function loadSave() {
       || !isValidTempoInstruction(s.horse?.tempoInstruction)
       || !isValidGearId(s.horse?.gearId)
       || typeof s.horse?.usedBlinkers !== 'boolean'
+      || !hasTrainerId(s.horse?.trainerId)
       || !s.distanceAptitude
       || !s.distanceRevealed
       || Number(s.week) !== Number(s.monthIndex) + 1
@@ -641,6 +646,7 @@ function createState(naming) {
       tempoInstruction: DEFAULT_TEMPO_INSTRUCTION,
       gearId: DEFAULT_GEAR_ID,
       usedBlinkers: false,
+      trainerId: DEFAULT_TRAINER_ID,
       silkId: naming.silkId,
       coat: foal.coat,
     },
@@ -687,6 +693,7 @@ function buildField(race) {
     name: state.horse.name,
     jockey: setup.jockey.name,
     jockeyId: setup.jockeyId,
+    trainerId: getHorseTrainer(state.horse).id,
     raceStyle: setup.raceStyle,
     tempoInstruction: setup.tempoId,
     naturalStyle: setup.naturalStyle,
@@ -785,6 +792,7 @@ function helpModalHTML() {
         <li><b>生産：</b>選択した路線に適した実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。ダート路線ではダート適性の実在馬だけが候補に並びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。</li>
         <li><b>成長型：</b>早熟・普通・晩成・早熟持続・晩成持続の5タイプ。持続型は低確率で、成長曲線・調教の伸び・ピークアウトの時期が変わります。カレンダー横の成長グラフで現在の成長状態（成長／ピーク／維持／ピークアウト）を確認できます。</li>
         <li><b>調教：</b>1ヶ月に最大2回まで調教できます。休養・レースでターン完了。追い切りは成功すれば大きな成長が狙えますが、失敗リスクと疲労も大きい高リスク・高ボーナス。併せ馬はスピード・パワー（スタミナ）・気合・切れ味を同時に鍛えます。おまかせと手動選択を切り替えられます。</li>
+        <li><b>調教師：</b>調教師は5人から自由に選べます。調教の伸び・体力消費、休養の回復、ゲート練習、実戦補正、出遅れ抑制など担当ごとの得意分野が、調教・休養・レース結果に反映されます。担当は馬ごとに保存され、騎手・作戦パネルからいつでも変更できます。</li>
         <li><b>デビュー前：</b>2歳6月の新馬戦解禁前はレースに出走できません。通算0戦の間は入厩時期や年齢に関わらず、<b>デビュー前おまかせ育成</b>で方針（バランス／スピード・短距離／スタミナ・中長距離）と期間を選んで一括育成できます。通常の調教・休養で1ヶ月ずつ進めることもできます。</li>
         <li><b>レース：</b>2歳6月以降、国内芝の条件戦・重賞・G1から、勝利数・年齢・性別の出走資格を満たすレースだけが番組表に表示され、自由に選べます。牝馬は牝馬三冠・牝馬限定戦に加えてクラシック・一般・混合戦にも出走でき、牡馬は牝馬限定レースを除くクラシック・一般・混合戦に出走できます。距離適性は短距離・マイル・中距離・長距離の4区分で、入厩時に得意な1区分だけが開示され、出走や厩舎の見立てで残りが判明します。未開示の適性もレース性能にわずかに反映されます。出走しない場合は見送って翌月へ。通常レースは自動観戦で、<b>凱旋門賞・ドバイワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
         <li><b>海外決戦：</b>凱旋門賞は4〜7歳の10月、ドバイワールドカップは4〜7歳の3月に毎年挑戦できます。SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
@@ -1569,7 +1577,7 @@ function horseCardHTML(preview) {
       <div>
         <p class="eyebrow">MY HORSE</p>
         <div class="hc-name">${esc(state.horse.name)}</div>
-        <div class="hc-sub">${esc(state.horse.style)} ／ ${horseAgeLabel()} ／ 騎手 ${esc(getHorseJockeySetup(state.horse).jockey.name)}</div>
+        <div class="hc-sub">${esc(state.horse.style)} ／ ${horseAgeLabel()} ／ 騎手 ${esc(getHorseJockeySetup(state.horse).jockey.name)} ／ 調教師 ${esc(getHorseTrainer(state.horse).name)}</div>
       </div>
     </div>
     <div class="record-row">
@@ -1701,6 +1709,7 @@ function autoTrainingPanelHTML(final = false) {
   const inten = t.id === 'rest' ? getIntensityById('normal') : getIntensityById(plan.intensityId);
   const params = trainingParams(state, t, inten, { facilities: ensurePersistent().facilities });
   const growth = growthFor(state, idx);
+  const trainer = getHorseTrainer(state.horse);
 
   let chips = '';
   if (t.id === 'rest') {
@@ -1754,6 +1763,11 @@ function autoTrainingPanelHTML(final = false) {
         <p class="eyebrow">${manualMode ? 'MANUAL TRAINING' : 'AUTO TRAINING'} ／ ${state.trainingsThisMonth || 0}/2</p>
         <h2>${manualMode ? '調教メニュー選択' : 'おまかせ調教'} <span>${esc(periodLabel(idx))}</span></h2>
         ${modeTabs}
+        <div class="training-trainer-line">
+          <span>調教師 <b>${esc(trainer.name)}</b>（${esc(trainer.field)}）</span>
+          <span class="training-trainer-effect">${esc(trainer.effectText)}</span>
+          <button type="button" class="js-open" data-action="open-trainer-picker">変更</button>
+        </div>
       </div>
       <div class="panel-note monthly-note">
         <span class="monthly-count">今月の調教 <b>${used}</b> / 2</span>
@@ -2382,6 +2396,7 @@ function paddockJockeyPanelHTML(race) {
   const setup = getHorseJockeySetup(state.horse);
   const gearState = getHorseGearState(state.horse);
   const jockey = setup.jockey;
+  const trainer = getHorseTrainer(state.horse);
   const fit = evaluateJockeyFit(jockey, {
     style: setup.effectiveStyle,
     tempoId: setup.tempoId,
@@ -2417,9 +2432,16 @@ function paddockJockeyPanelHTML(race) {
   return `
   <div class="paddock-card jockey-setup" aria-label="愛馬の騎手とレース指示">
     <div class="js-head">
-      <span class="paddock-kicker">愛馬の騎手・作戦</span>
+      <span class="paddock-kicker">愛馬の調教師・騎手・作戦</span>
       <button type="button" class="js-open" data-action="open-jockey-picker">騎手を変更</button>
     </div>
+    <button type="button" class="js-jockey js-trainer" data-action="open-trainer-picker" aria-label="調教師を選ぶ">
+      <span class="js-trainer-mark">調</span>
+      <span class="js-jockey-main">
+        <strong>${esc(trainer.name)}<small>${esc(trainer.field)}・${esc(trainer.tag)}</small></strong>
+        <small class="js-fit-text js-trainer-effect">${esc(trainer.effectText)}</small>
+      </span>
+    </button>
     <button type="button" class="js-jockey" data-action="open-jockey-picker" aria-label="騎手を選ぶ">
       <span class="js-rank is-${esc(jockey.rank)}">${esc(jockey.rank)}</span>
       <span class="js-jockey-main">
@@ -2479,6 +2501,32 @@ function jockeyPickerModalHTML() {
     <h3 class="modal-title">騎手を選ぶ</h3>
     <div class="modal-body jockey-modal-body">
       <p class="jp-lead">架空騎手12人から誰でもいつでも自由に選べます（先約・拒否・契約・依頼料なし）。騎手・脚質・仕掛けは馬ごとに保存されます。</p>
+      <div class="jockey-grid">${cards}</div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-dark" data-action="close-modal">とじる</button>
+    </div>`;
+}
+
+function trainerPickerModalHTML() {
+  if (!state) return '';
+  const current = getHorseTrainer(state.horse);
+  const cards = TRAINERS.map((trainer) => {
+    const selected = trainer.id === current.id;
+    return `<button type="button" class="jockey-option trainer-option${selected ? ' is-selected' : ''}" data-action="select-trainer" data-id="${esc(trainer.id)}" aria-pressed="${selected}">
+      <span class="jo-rank trainer-mark">調</span>
+      <span class="jo-body">
+        <span class="jo-name">${esc(trainer.name)}<small>${esc(trainer.field)}・${esc(trainer.tag)}</small></span>
+        <span class="jo-fit">${esc(trainer.effectText)}</span>
+        <span class="jo-short">${esc(trainer.short)}</span>
+      </span>
+      <span class="jo-badges">${selected ? '<span class="jo-badge is-current">担当中</span>' : ''}</span>
+    </button>`;
+  }).join('');
+  return `
+    <h3 class="modal-title">調教師を選ぶ</h3>
+    <div class="modal-body jockey-modal-body">
+      <p class="jp-lead">架空調教師5人から誰でもいつでも自由に選べます（契約・依頼料なし）。調教・休養・ゲート練習・実戦補正が馬ごとに保存され、担当調教師の得意分野が育成とレースに反映されます。</p>
       <div class="jockey-grid">${cards}</div>
     </div>
     <div class="modal-actions">
@@ -4971,6 +5019,20 @@ function handleAction(action, el, e) {
         openModal(jockeyPickerModalHTML(), 'jockey-picker-modal');
         sound.select();
       }
+      break;
+    case 'open-trainer-picker':
+      if (state) {
+        openModal(trainerPickerModalHTML(), 'jockey-picker-modal');
+        sound.select();
+      }
+      break;
+    case 'select-trainer':
+      if (!state || !hasTrainerId(el.dataset.id)) break;
+      state.horse.trainerId = el.dataset.id;
+      saveState();
+      closeModal();
+      sound.select();
+      render();
       break;
     case 'select-jockey':
       if (!state || !hasJockeyId(el.dataset.id)) break;
