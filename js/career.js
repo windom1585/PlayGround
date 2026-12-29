@@ -955,10 +955,10 @@ export function grantRaceRewards(state, race, pos) {
   const gradeKey = String(race?.gradeKey || '').toLowerCase();
   const gradeText = String(race?.grade || '');
   const raceNameText = `${race?.name || ''} ${race?.nameEn || ''}`;
-  const isOverseas = gradeKey === 'arc' || gradeKey === 'dubai'
-    || race?.id === 'arc' || race?.id === 'dubai'
+  const isOverseas = gradeKey === 'arc' || gradeKey === 'dubai' || gradeKey === 'bc'
+    || race?.id === 'arc' || race?.id === 'dubai' || race?.id === 'bc-classic'
     || !!race?.invitationOnly
-    || /凱旋門賞|ARC DE TRIOMPHE|ドバイワールドカップ|DUBAI WORLD CUP/i.test(raceNameText);
+    || /凱旋門賞|ARC DE TRIOMPHE|ドバイワールドカップ|DUBAI WORLD CUP|BCクラシック|BREEDERS.? CUP CLASSIC/i.test(raceNameText);
   const isHighGrade = isOverseas
     || ['g1', 'g2'].includes(gradeKey)
     || /(?:^|\s)(?:GI|GII|G1|G2|重賞)(?:\s|$)/.test(gradeText);

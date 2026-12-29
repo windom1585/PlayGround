@@ -439,7 +439,7 @@ export function getHorseJockeySetup(horse) {
 export function isGradedRaceForAllowance(race) {
   if (!race) return false;
   const key = String(race.gradeKey || '').toLowerCase();
-  if (['g1', 'g2', 'g3', 'arc', 'dubai'].includes(key)) return true;
+  if (['g1', 'g2', 'g3', 'arc', 'dubai', 'bc'].includes(key)) return true;
   if (race.invitationOnly) return true;
   const grade = String(race.grade || '').trim();
   return /^(GI|GII|GIII|G1|G2|G3)$/i.test(grade) || grade.includes('重賞');

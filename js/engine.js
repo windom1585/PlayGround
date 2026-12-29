@@ -115,7 +115,7 @@ export function formBoostFrom(energy, condition) {
 export function rivalDifficultyForRace(race) {
   const key = String(race?.gradeKey || '').toLowerCase();
   const id = String(race?.id || '');
-  let mul = { maiden: 0.95, one: 0.97, two: 0.99, open: 1.0, g3: 1.0, g2: 1.01, g1: 1.03, arc: 1.07, dubai: 1.07 }[key] ?? 1.0;
+  let mul = { maiden: 0.95, one: 0.97, two: 0.99, open: 1.0, g3: 1.0, g2: 1.01, g1: 1.03, arc: 1.07, dubai: 1.07, bc: 1.07 }[key] ?? 1.0;
   const minAge = race?.minAge ?? race?.age ?? 3;
   if (minAge >= 4) mul += 0.015;
   if (id === 'satsuki-sho') mul += 0.005;
@@ -272,7 +272,7 @@ export function buildRaceContext(race, horses) {
     const wetTrainerBonus = trackCondition !== '良' ? (trainerMods?.wetAbilityBonus || 0) : 0;
     const gradeKey = String(race?.gradeKey || '').toLowerCase();
     const gradeText = String(race?.grade || '').trim();
-    const isTopRace = gradeKey === 'g1' || gradeKey === 'arc' || gradeKey === 'dubai'
+    const isTopRace = gradeKey === 'g1' || gradeKey === 'arc' || gradeKey === 'dubai' || gradeKey === 'bc'
       || /^(GI|G1)$/i.test(gradeText);
     const topRaceTrainerBonus = isTopRace ? (trainerMods?.topRaceAbilityBonus || 0) : 0;
     const kickAmp = (0.0165 + (s.kick - 70) * 0.00042) * st.kickMul
