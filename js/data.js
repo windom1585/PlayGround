@@ -1870,6 +1870,56 @@ for (const groupRaces of raceNumberGroups.values()) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Weather and track condition (presentation data)
+// Deterministic per race so reloads and existing saves always show the same
+// conditions. Spring-autumn is mostly sunny/cloudy with some rain; winter also
+// sprinkles in snow. `going` is intentionally left as the legacy engine input
+// so existing race/jockey/gear calculations keep their original balance;
+// `trackCondition` drives the new weather badge and lightweight visual effects.
+// ---------------------------------------------------------------------------
+const RACE_WEATHER_TYPES = ['晴', '曇', '雨', '雪'];
+const RACE_TRACK_CONDITIONS = ['良', '稍重', '重', '不良'];
+
+function weatherSeed(text) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function pickWeatherValue(weighted, roll) {
+  let total = 0;
+  for (const [, weight] of weighted) total += weight;
+  let target = roll * total;
+  for (const [value, weight] of weighted) {
+    target -= weight;
+    if (target < 0) return value;
+  }
+  return weighted[weighted.length - 1][0];
+}
+
+function assignRaceWeather(race) {
+  const month = Number(race.month) || 6;
+  const winter = month === 12 || month === 1 || month === 2;
+  const weatherRoll = weatherSeed(`${race.id}|${month}|weather`) / 4294967296;
+  const weather = winter
+    ? pickWeatherValue([['晴', 0.42], ['曇', 0.30], ['雪', 0.23], ['雨', 0.05]], weatherRoll)
+    : pickWeatherValue([['晴', 0.46], ['曇', 0.30], ['雨', 0.24]], weatherRoll);
+  const conditionRoll = weatherSeed(`${race.id}|${weather}|track-condition`) / 4294967296;
+  let trackCondition;
+  if (weather === '晴') trackCondition = pickWeatherValue([['良', 0.88], ['稍重', 0.12]], conditionRoll);
+  else if (weather === '曇') trackCondition = pickWeatherValue([['良', 0.62], ['稍重', 0.38]], conditionRoll);
+  else if (weather === '雨') trackCondition = pickWeatherValue([['重', 0.55], ['不良', 0.35], ['稍重', 0.10]], conditionRoll);
+  else trackCondition = pickWeatherValue([['重', 0.45], ['不良', 0.45], ['稍重', 0.10]], conditionRoll);
+  race.weather = RACE_WEATHER_TYPES.includes(weather) ? weather : '晴';
+  race.trackCondition = RACE_TRACK_CONDITIONS.includes(trackCondition) ? trackCondition : '良';
+}
+
+for (const race of RACES) assignRaceWeather(race);
+
 export const FEATURE_RACES = RACES.filter((race) => !race.optional);
 
 export function getRaceById(id) {

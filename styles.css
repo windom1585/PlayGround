@@ -3406,3 +3406,90 @@ em { font-style: normal; }
 @media (max-width: 560px) {
   .js-axis--gear .js-pills { flex-wrap: wrap; }
 }
+
+/* Weather & track condition badge / lightweight CSS effects (step 1) */
+.weather-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid rgba(244, 239, 226, .26);
+  border-radius: 999px;
+  background: rgba(9, 28, 21, .5);
+  color: #f8f2e1;
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  vertical-align: middle;
+  backdrop-filter: blur(5px);
+}
+.weather-badge-icon { display: inline-block; font-size: 12px; line-height: 1; transform: translateY(-.02em); }
+.weather-badge--clear { border-color: rgba(243, 202, 102, .45); background: rgba(94, 72, 25, .45); color: #ffe8ad; }
+.weather-badge--cloudy { border-color: rgba(203, 214, 220, .36); background: rgba(63, 74, 78, .52); color: #e4eaec; }
+.weather-badge--rain { border-color: rgba(156, 199, 238, .45); background: rgba(31, 63, 96, .58); color: #e8f4ff; }
+.weather-badge--snow { border-color: rgba(229, 243, 255, .55); background: rgba(94, 126, 146, .52); color: #f7fcff; }
+.paddock-race-meta .weather-badge { padding: 1px 7px; font-size: 10px; }
+.race-detail .weather-badge { padding: 1px 7px; font-size: 9.5px; vertical-align: 0; backdrop-filter: none; }
+.race-detail .weather-badge--clear { border-color: #dcc998; background: #f5efdd; color: #5e4a1e; }
+.race-detail .weather-badge--cloudy { border-color: #c4ccce; background: #e8ebeb; color: #3f4e54; }
+.race-detail .weather-badge--rain { border-color: #b6cfe4; background: #e3edf6; color: #274d70; }
+.race-detail .weather-badge--snow { border-color: #c8dce6; background: #f1f7fa; color: #365a6b; }
+
+.weather-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.paddock-stage .weather-fx { z-index: 5; }
+.weather-fx::before,
+.weather-fx::after { content: ""; position: absolute; pointer-events: none; }
+.weather-fx--cloudy { background: linear-gradient(180deg, rgba(122, 132, 136, .10), rgba(92, 103, 108, .14)); }
+.weather-fx--rain { background: linear-gradient(180deg, rgba(55, 86, 124, .14), rgba(35, 63, 92, .18)); }
+.weather-fx--snow { background: linear-gradient(180deg, rgba(244, 250, 255, .12), rgba(228, 241, 250, .18)); }
+
+.weather-fx::after { left: 0; right: 0; bottom: 0; height: 58%; }
+.paddock-stage .weather-fx::after { height: 68%; }
+.weather-fx--cloudy::after { background: rgba(103, 113, 117, .10); }
+.weather-fx--rain::after { background: linear-gradient(180deg, rgba(38, 68, 100, .06), rgba(15, 36, 58, .20)); }
+.weather-fx--snow::after { background: linear-gradient(180deg, rgba(247, 252, 255, .08), rgba(238, 247, 253, .28)); }
+
+.weather-fx--cloudy::before { display: none; }
+.weather-fx--rain::before {
+  inset: -24%;
+  background-image: repeating-linear-gradient(112deg, rgba(214, 233, 250, 0) 0 18px, rgba(214, 233, 250, .46) 18px 19px, rgba(214, 233, 250, 0) 19px 38px);
+  background-size: 160px 160px;
+  opacity: .5;
+  animation: weatherRainFall .6s linear infinite;
+}
+.weather-fx--snow::before {
+  inset: -12%;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, .92) 0 1.4px, transparent 1.9px),
+    radial-gradient(circle, rgba(255, 255, 255, .76) 0 1.1px, transparent 1.6px),
+    radial-gradient(circle, rgba(255, 255, 255, .62) 0 1.8px, transparent 2.3px);
+  background-size: 46px 46px, 73px 73px, 101px 101px;
+  background-position: 0 0, 21px 14px, 47px 33px;
+  opacity: .72;
+  animation: weatherSnowFall 8s linear infinite;
+}
+@keyframes weatherRainFall {
+  from { background-position: 0 0; }
+  to { background-position: -40px 80px; }
+}
+@keyframes weatherSnowFall {
+  from { background-position: 0 0, 21px 14px, 47px 33px; }
+  to { background-position: 0 92px, 21px 146px, 47px 202px; }
+}
+
+.paddock-stage.weather-cloudy .paddock-field { filter: saturate(.78) brightness(.98); }
+.paddock-stage.weather-rain .paddock-field { filter: saturate(.84) brightness(.74) contrast(.98); }
+.paddock-stage.weather-snow .paddock-field { filter: saturate(.6) brightness(1.08) contrast(.94); }
+.rv-stage.weather-cloudy #race-canvas { filter: saturate(.82) brightness(.98); }
+.rv-stage.weather-rain #race-canvas { filter: saturate(.86) brightness(.78) contrast(.98); }
+.rv-stage.weather-snow #race-canvas { filter: saturate(.68) brightness(1.06) contrast(.95); }

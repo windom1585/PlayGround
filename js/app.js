@@ -127,6 +127,34 @@ function gradeBadge(race) {
   return `<span class="grade-badge grade-${race.gradeKey}">${isFinalGrade ? 'GI' : esc(race.grade)}</span>`;
 }
 
+const WEATHER_META = {
+  '晴': { icon: '☀', effect: 'clear' },
+  '曇': { icon: '☁', effect: 'cloudy' },
+  '雨': { icon: '☂', effect: 'rain' },
+  '雪': { icon: '☃', effect: 'snow' },
+};
+const TRACK_CONDITIONS = ['良', '稍重', '重', '不良'];
+
+function weatherInfoFor(race) {
+  const weather = WEATHER_META[race?.weather] ? race.weather : '晴';
+  const rawCondition = race?.trackCondition || race?.going || '良';
+  const trackCondition = TRACK_CONDITIONS.includes(rawCondition) ? rawCondition : '良';
+  let effect = WEATHER_META[weather].effect;
+  if (weather === '晴' && trackCondition === '稍重') effect = 'cloudy';
+  return { weather, trackCondition, icon: WEATHER_META[weather].icon, effect };
+}
+
+function weatherBadgeHTML(race) {
+  const info = weatherInfoFor(race);
+  return `<span class="weather-badge weather-badge--${info.effect}" data-weather="${esc(info.weather)}" data-track-condition="${esc(info.trackCondition)}" title="天気：${esc(info.weather)} ／ 馬場状態：${esc(info.trackCondition)}" aria-label="天気 ${esc(info.weather)}、馬場状態 ${esc(info.trackCondition)}"><span class="weather-badge-icon" aria-hidden="true">${info.icon}</span><span class="weather-badge-text">${esc(info.trackCondition)}</span></span>`;
+}
+
+function weatherFXHTML(race) {
+  const info = weatherInfoFor(race);
+  if (info.effect === 'clear') return '';
+  return `<div class="weather-fx weather-fx--${info.effect}" aria-hidden="true"></div>`;
+}
+
 function raceSurface(race) {
   return race && race.surface ? race.surface : '芝';
 }
@@ -1830,7 +1858,7 @@ function raceProgramDetailHTML(race, route, period) {
     <div class="rd-meta-grid">
       <span><i>条件</i>${esc(condition)}</span>
       <span><i>馬場</i>${esc(raceSurface(race))} ${esc(String(race.distance))}m（${esc(race.course)}）</span>
-      <span><i>馬場状態</i>${esc(race.weather)}・${esc(race.going)}</span>
+      <span><i>馬場状態</i>${weatherBadgeHTML(race)}</span>
       <span><i>発走</i>${esc(race.postTime)} ／ ${period.age}歳${period.month}月</span>
       <span><i>1着賞金</i>${esc(formatMoney(firstPrize))}</span>
       <span><i>グレード</i>${esc(raceProgramGradeInfo(race).label)}</span>
@@ -2490,6 +2518,7 @@ function renderRaceDay() {
   const isFinal = race.id === route.finalId;
   const isQualifier = race.id === route.qualifierId;
   const raceApt = raceAptitudeInfo(race);
+  const raceWeather = weatherInfoFor(race);
   const note = isQualifier
     ? `<div class="rh-note">${ICON.trophy}<span>優勝すれば、${esc(route.finalName)}（${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月・GI）への招待状が届きます。</span></div>`
     : isFinal
@@ -2505,11 +2534,11 @@ function renderRaceDay() {
           <span>${esc(race.no)} / ${esc(GRADE_LABEL[race.gradeKey] || race.grade)}</span>
           <strong>${esc(race.name)}</strong>
         </div>
-        <div class="paddock-race-meta">${raceSurface(race)} ${race.distance}m　${esc(race.weather)}・${esc(race.going)}　発走 ${esc(race.postTime)}　距離適性 ${esc(raceApt.cat.label)} <b>${esc(raceApt.grade)}</b></div>
+        <div class="paddock-race-meta">${raceSurface(race)} ${race.distance}m　${weatherBadgeHTML(race)}　発走 ${esc(race.postTime)}　距離適性 ${esc(raceApt.cat.label)} <b>${esc(raceApt.grade)}</b></div>
       </header>
 
       <main class="paddock-main">
-        <section class="paddock-stage" aria-label="パドック馬場">
+        <section class="paddock-stage weather-${raceWeather.effect}" aria-label="パドック馬場（天気：${esc(raceWeather.weather)}、馬場状態：${esc(raceWeather.trackCondition)}）">
           <div class="paddock-sky"></div>
           <div class="paddock-grandstand"></div>
           <div class="paddock-field">
@@ -2517,6 +2546,7 @@ function renderRaceDay() {
             <div class="paddock-rail rail-far"></div>
             ${paddockHorseSVG(active)}
           </div>
+          ${weatherFXHTML(race)}
           <div class="paddock-nameplate">
             ${isActivePlayer ? '<span class="my-horse-tag">MY HORSE</span>' : ''}
             <span class="pn-num">${active.num}</span>
@@ -2611,6 +2641,7 @@ function renderRaceView() {
     return renderStable();
   }
   const race = run.race;
+  const raceWeather = weatherInfoFor(race);
   const interactive = isFinalRace(race);
   const controls = interactive
     ? `<span class="rv-ctrl is-active">SPACE ／ PUSH</span>`
@@ -2625,12 +2656,14 @@ function renderRaceView() {
         <div class="rv-title">
           ${gradeBadge(race)}
           <h2>${esc(race.name)}</h2>
+          ${weatherBadgeHTML(race)}
           <span class="rv-meta">${esc(periodLabel(stateMonthIndex(state)))} ／ ${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span>
         </div>
         <div class="rv-place" id="rv-place"><b>8</b>番手</div>
       </div>
-      <div class="rv-stage" id="rv-stage">
+      <div class="rv-stage weather-${raceWeather.effect}" id="rv-stage">
         <canvas id="race-canvas"></canvas>
+        ${weatherFXHTML(race)}
         <div class="rv-board" id="rv-board"></div>
         <div class="rv-controls" id="rv-controls">${controls}</div>
         <div class="rv-countdown" id="rv-countdown"><span>3</span></div>
