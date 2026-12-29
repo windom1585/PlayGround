@@ -8,6 +8,7 @@ import {
   weightAllowanceApplies, JOCKEY_RANK_EXECUTION, jockeyCallText,
 } from './jockeys.js';
 import { buildGearMods, formatGearName, isHighTensionHorse } from './gear.js';
+import { getTrainerMods, hasTrainerId } from './trainers.js';
 import {
   resolveTrackCondition, resolveCourseTags, trackStaminaMultiplier, trackStyleMultiplier,
   courseStaminaMultiplier, courseStyleMultiplier,
@@ -254,6 +255,7 @@ export function buildRaceContext(race, horses) {
     const s = simStats[i];
     const formBoost = h.formBoost || 0;
     const jockeyMods = buildJockeyMods(race, h);
+    const trainerMods = hasTrainerId(h.trainerId) ? getTrainerMods(h.trainerId) : null;
     // Gear applies to both the player's horse and auto-geared rivals.
     const gearMods = buildGearMods(race, h);
     // Track condition: stamina drain rises on wet ground, front runners are
@@ -272,11 +274,13 @@ export function buildRaceContext(race, horses) {
       style: st,
       styleName: h.style,
       jockeyMods,
+      trainerMods,
       gearMods,
       trackStaminaMul,
       trackStyleMul,
       abilityTerm: (raw[i] - meanRaw) * ABILITY_COEF + formBoost + aptitudeTerm
-        + (jockeyMods?.abilityBonus || 0) + (gearMods?.abilityBonus || 0),
+        + (jockeyMods?.abilityBonus || 0) + (gearMods?.abilityBonus || 0)
+        + (trainerMods?.raceAbilityBonus || 0),
       startTerm: ((s.start - 70) / 100) * START_COEF + (jockeyMods?.startBonus || 0) + (gearMods?.startBonus || 0),
       gritTerm: ((s.grit - 80) / 100) * GRIT_COEF + (jockeyMods?.gritBonus || 0) + (gearMods?.gritBonus || 0),
       kickAmp,
@@ -339,6 +343,7 @@ function makeNoise(rng, runner, pace) {
   else if (gear?.id === 'cheekpieces') lateStartChance *= 0.82;
   else if (gear?.id === 'hood' && gear.highTension) lateStartChance *= 0.8;
   if (mods) lateStartChance *= 1 - clamp((mods.executionProb - 0.72) * 0.2, 0, 0.08);
+  if (runner.trainerMods) lateStartChance *= runner.trainerMods.lateStartMul;
   const lateStart = rng() < lateStartChance;
   let goTau = st.goTau + goJitter;
   if (pace === 'high' && st.frontness >= 0.6) goTau -= 0.012;
@@ -886,7 +891,7 @@ export function buildCallEvents(sim, opts = {}) {
 const oddsCache = new Map();
 
 export function oddsCacheKey(race, horses) {
-  return race.id + '|' + resolveTrackCondition(race) + '|' + resolveCourseTags(race).join(',') + '|' + horses.map((h) => `${h.num}:${h.name}:${h.style}:${h.jockeyId || ''}:${h.raceStyle || ''}:${h.tempoInstruction || ''}:${h.stats.speed},${h.stats.stamina},${h.stats.kick},${h.stats.start},${h.stats.grit}:${(h.formBoost || 0).toFixed(4)}:${h.gearId || 'none'}:${h.gearFirstBlinker ? '1' : '0'}:${h.highTension ? 'H' : 'n'}`).join('|');
+  return race.id + '|' + resolveTrackCondition(race) + '|' + resolveCourseTags(race).join(',') + '|' + horses.map((h) => `${h.num}:${h.name}:${h.style}:${h.jockeyId || ''}:${h.trainerId || ''}:${h.raceStyle || ''}:${h.tempoInstruction || ''}:${h.stats.speed},${h.stats.stamina},${h.stats.kick},${h.stats.start},${h.stats.grit}:${(h.formBoost || 0).toFixed(4)}:${h.gearId || 'none'}:${h.gearFirstBlinker ? '1' : '0'}:${h.highTension ? 'H' : 'n'}`).join('|');
 }
 
 export function computeOdds(ctx, nSims = 1600) {
