@@ -38,7 +38,7 @@ import {
 import {
   GEAR_CHOICES, DEFAULT_GEAR_ID, getGear, isValidGearId, normalizeHorseGear,
   getHorseGearState, gearBadgeHTML, formatGearName, gearEffectSummary, gearMemoLine,
-  assignRivalGear,
+  isHighTensionHorse, assignRivalGear,
 } from './gear.js';
 import {
   resolveTrackCondition, resolveCourseTags, courseFeatureHint,
@@ -3315,6 +3315,9 @@ function finishRace(run) {
     tactic,
     pos,
   });
+  const gateMemo = tactic.lateStart
+    ? 'ゲートで少し出遅れた。スタート直後は一瞬だけ反応が遅れた。'
+    : (isHighTensionHorse(state.horse) ? 'ゲートでは落ち着いて出走。気性面のゲート注意は継続。' : 'ゲートは落ち着いて決まり、出遅れはなかった。');
   const actualStyle = deriveActualRaceStyle(run.sim, run.playerIdx);
   const trackExhausted = run.live ? !!run.live.exhausted : !!run.sim.lateExhausted?.[run.playerIdx];
   const trackClosingStyle = ['差し', '追込'].includes(run.live ? setup.effectiveStyle : (actualStyle?.id || setup.effectiveStyle));
@@ -3381,6 +3384,7 @@ function finishRace(run) {
     gearId: playerGearId,
     gearFirstBlinker: playerFirstBlinker,
     gearMemo,
+    gateMemo,
     tactic: {
       executed: !!tactic.executed,
       blocked: !!tactic.blocked,
@@ -4245,6 +4249,7 @@ function renderResult() {
               ${resultTrackMemo ? `<p class="jc-track-log"><strong>馬場メモ：</strong>${esc(resultTrackMemo)}</p>` : ''}
               ${res.styleNote ? `<p class="jc-actual-style"><strong>実走：${esc(res.actualStyle || '')}</strong> ${esc(res.styleNote)}</p>` : ''}
               ${res.jockeyNote ? `<p>${esc(res.jockeyNote)}</p>` : ''}
+              ${res.gateMemo ? `<p class="jc-gate-log"><strong>ゲート：</strong>${esc(res.gateMemo)}</p>` : ''}
               <p class="jc-gear-log"><strong>馬具：${esc(resultGear.name)}</strong>${gearBadgeHTML(resultGearId, resultFirstBlinker)} ${esc(resultGearMemo)}</p>
             </div>` : ''}
             ${lossAnalysis ? `<details class="jc-analysis"><summary>詳しい敗因分析</summary><p class="jc-analysis-tag">敗因メモ：${esc(lossAnalysis.tag)}</p><p class="jc-analysis-text">${esc(lossAnalysis.text)}</p></details>` : ''}

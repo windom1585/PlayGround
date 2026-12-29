@@ -1073,6 +1073,7 @@ export function createArcLive(sim, playerIdx, stats, opts = {}) {
     ? Number(opts.trackDrainMul)
     : trackStaminaMultiplier(sim.ctx.race, playerGearId) * courseStaminaMultiplier(sim.ctx.race);
   const baseFinish = sim.finish[playerIdx];
+  const lateStart = !!sim.tactics?.[playerIdx]?.lateStart;
   const baseProg = (t) => progressAt(sim, playerIdx, t);
   // Velocity of the no-push base run. Integrating this from 0 to baseFinish lands
   // exactly on 1, so a player who never pushes finishes at the base time; after
@@ -1121,7 +1122,8 @@ export function createArcLive(sim, playerIdx, stats, opts = {}) {
     }
     const boost = boosting ? P.maxBoost * eff : 0;
     const fatiguePenalty = Math.min(P.earlyCap, earlyWaste * P.earlyK) + (exhausted ? P.exhaustedPenalty : 0);
-    const v = baseVel(tau) + boost - fatiguePenalty;
+    let v = baseVel(tau) + boost - fatiguePenalty;
+    if (lateStart && tau < 0.006) v *= 0.55;
     const prev = p;
     p += v * dtTau;
     tau += dtTau;
