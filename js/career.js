@@ -1075,9 +1075,13 @@ export function createArcLive(sim, playerIdx, stats, opts = {}) {
   const P = { ...ARC_PARAMS, ...(opts.params || {}) };
   const distance = sim.ctx.distance;
   const playerGearId = sim.ctx.runners?.[playerIdx]?.horse?.gearId || null;
+  const playerTrainerMods = sim.ctx.runners?.[playerIdx]?.trainerMods || null;
+  const trainerWetMul = sim.ctx.trackCondition !== '良' && playerTrainerMods
+    ? playerTrainerMods.wetStaminaMul
+    : 1;
   const trackDrainMul = Number.isFinite(Number(opts.trackDrainMul))
     ? Number(opts.trackDrainMul)
-    : trackStaminaMultiplier(sim.ctx.race, playerGearId) * courseStaminaMultiplier(sim.ctx.race);
+    : trackStaminaMultiplier(sim.ctx.race, playerGearId) * courseStaminaMultiplier(sim.ctx.race) * trainerWetMul;
   const baseFinish = sim.finish[playerIdx];
   const lateStart = !!sim.tactics?.[playerIdx]?.lateStart;
   const baseProg = (t) => progressAt(sim, playerIdx, t);

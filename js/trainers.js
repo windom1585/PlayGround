@@ -70,6 +70,44 @@ export const TRAINERS = [
       restConditionMul: 1.06,
     },
   },
+  {
+    id: 'futami',
+    name: '双海 湊',
+    field: '芝ダート二刀流',
+    tag: '万能の仕上げ役',
+    short: '芝もダートも同じように仕上げる、万能型の調教師。',
+    effectText: '芝・ダートの実戦補正 +0.20% ／ 調教の伸び +3%',
+    effects: {
+      trainingMul: 1.03,
+      surfaceRaceBonus: { 芝: 0.0020, ダート: 0.0020 },
+    },
+  },
+  {
+    id: 'arashiro',
+    name: '嵐城 巌',
+    field: '道悪・タフ馬場',
+    tag: '雨男の馬場読み',
+    short: '道悪とタフな馬場を得意とし、消耗戦で粘りを引き出す。',
+    effectText: '稍重・重・不良のスタミナ消耗 -18% ／ 道悪の実戦補正 +0.20% ／ 休養の体力回復 +6%',
+    effects: {
+      wetStaminaMul: 0.82,
+      wetAbilityBonus: 0.0020,
+      restRecoveryMul: 1.06,
+    },
+  },
+  {
+    id: 'takamine',
+    name: '高峰 蒼司',
+    field: 'G1特化',
+    tag: '大舞台の名伯楽',
+    short: 'G1・海外GIの大一番で馬を仕上げる、勝負師の調教師。',
+    effectText: 'G1・海外GIの実戦補正 +0.35% ／ 休養の気合回復 +5% ／ 調教の伸び -1%',
+    effects: {
+      topRaceAbilityBonus: 0.0035,
+      restConditionMul: 1.05,
+      trainingMul: 0.99,
+    },
+  },
 ];
 
 const TRAINER_BY_ID = new Map(TRAINERS.map((trainer) => [trainer.id, trainer]));
@@ -82,6 +120,10 @@ const NEUTRAL_MODS = Object.freeze({
   restConditionMul: 1,
   raceAbilityBonus: 0,
   lateStartMul: 1,
+  surfaceRaceBonus: null,
+  wetStaminaMul: 1,
+  wetAbilityBonus: 0,
+  topRaceAbilityBonus: 0,
 });
 
 export function getDefaultTrainer() {
