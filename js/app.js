@@ -1110,7 +1110,7 @@ function handleMuchaBuriResult(entry) {
       ? { speed: 4, stamina: 4, kick: 3, grit: 2 }
       : { speed: 2, stamina: 2, kick: 2, grit: 1 };
     for (const [key, amount] of Object.entries(gains)) {
-      state.stats[key] = Math.min(100, (Number(state.stats[key]) || 0) + amount);
+      state.stats[key] = Math.min(127, (Number(state.stats[key]) || 0) + amount);
     }
     state.condition = Math.min(100, state.condition + (sweep ? 15 : 10));
     const prize = sweep ? 100_000_000 : 50_000_000;
@@ -1443,7 +1443,7 @@ function parentCardHTML(p, sex, selected, action) {
 function foalStatsHTML(stats) {
   return STAT_META.map((m) => {
     const v = stats[m.key];
-    return `<div class="preview-stat"><span>${esc(m.label)}</span><span class="preview-bar"><i style="width:${v}%"></i></span><b>${v}</b></div>`;
+    return `<div class="preview-stat"><span>${esc(m.label)}</span><span class="preview-bar"><i style="width:${clamp(v / 127 * 100, 0, 100)}%"></i></span><b>${v}</b></div>`;
   }).join('');
 }
 
@@ -1810,15 +1810,19 @@ function horseCardHTML(preview) {
     if (t && inten && t.gains[m.key]) {
       const pg = previewTrainingGain(state, t, inten, m.key, { facilities: ensurePersistent().facilities });
       if (pg) {
-        ghost = `<i class="stat-fill is-preview" style="width:${Math.min(100, v + pg.max)}%"></i>`;
-        deltaHTML = `<span class="stat-delta">+${pg.min === pg.max ? pg.max : `${pg.min}〜${pg.max}`}</span>`;
+        ghost = `<i class="stat-fill is-preview" style="width:${clamp((v + pg.max) / 127 * 100, 0, 100)}%"></i>`;
+        const probabilityParts = [];
+        if (pg.probUpMin > 0) probabilityParts.push(`${Math.round(pg.probUpMin * 100)}%で+${pg.min + 1}`);
+        if (pg.max > pg.min && pg.probUpMax > 0) probabilityParts.push(`上限は${Math.round(pg.probUpMax * 100)}%で+${pg.max + 1}`);
+        const probabilityHint = probabilityParts.length ? ` <small>（${probabilityParts.join('・')}）</small>` : '';
+        deltaHTML = `<span class="stat-delta">+${pg.min === pg.max ? pg.max : `${pg.min}〜${pg.max}`}${probabilityHint}</span>`;
       } else {
         deltaHTML = '<span class="stat-delta">MAX</span>';
       }
     }
     return `<div class="stat-row">
       <span class="stat-label">${esc(m.label)}</span>
-      <span class="stat-bar"><i class="stat-fill${t && t.main === m.key ? ' is-main' : ''}" style="width:${v}%"></i>${ghost}</span>
+      <span class="stat-bar"><i class="stat-fill${t && t.main === m.key ? ' is-main' : ''}" style="width:${clamp(v / 127 * 100, 0, 100)}%"></i>${ghost}</span>
       <span class="stat-val">${v}</span>
       ${deltaHTML}
     </div>`;
@@ -2316,7 +2320,7 @@ function preDebutAutoModalHTML() {
     const val = Math.round(Number(state.stats[m.key]) || 0);
     return `<div class="pd-stat-row">
       <span class="pd-stat-label">${esc(m.label)}</span>
-      <span class="pd-stat-bar"><i style="width:${clamp(val, 0, 100)}%"></i></span>
+      <span class="pd-stat-bar"><i style="width:${clamp(val / 127 * 100, 0, 100)}%"></i></span>
       <b class="pd-stat-val">${val}</b>
     </div>`;
   }).join('');
@@ -4786,7 +4790,7 @@ function renderEnding() {
   const statRows = STAT_META.map((m) => `
     <div class="stat-row">
       <span class="stat-label">${esc(m.label)}</span>
-      <span class="stat-bar"><i class="stat-fill" style="width:${state.stats[m.key]}%"></i></span>
+      <span class="stat-bar"><i class="stat-fill" style="width:${clamp(state.stats[m.key] / 127 * 100, 0, 100)}%"></i></span>
       <span class="stat-val">${state.stats[m.key]}</span>
     </div>`).join('');
   const quote = hasFinal

@@ -344,7 +344,7 @@ export function startingStatsForGrowthType(stats, growthType) {
 
 // ---------------------------------------------------------------------------
 // 生産（配合）データ — 実在の牡馬・牝馬
-// stats are 0-100 ratings used to shape the foal's starting ability.
+// stats are 0-127 ratings used to shape the foal's starting ability.
 // ---------------------------------------------------------------------------
 export const BREEDING_SIRES = [
   {
@@ -1074,17 +1074,17 @@ function tierHash(text, salt = 0) {
   return h >>> 0;
 }
 
-function makeTierRivals(names, base, salt = 0) {
+function makeTierRivals(names, base, salt = 0, rivalLimit = 127) {
   return names.map((name, i) => {
     const style = TIER_STYLES[i % TIER_STYLES.length];
     const off = STYLE_OFFSETS[style];
     const jitter = (tierHash(`${name}:${salt}:${i}`, salt) % 7) - 3;
     const stats = [
-      Math.min(99, base + off.speed + jitter),
-      Math.min(99, base + off.stamina + ((i * 2 + salt) % 5) - 2),
-      Math.min(99, base + off.kick + ((i + salt) % 5) - 2),
-      Math.min(99, base + off.start + ((i * 3 + salt) % 5) - 2),
-      Math.min(99, base + off.grit + ((i * 2) % 5) - 2),
+      Math.min(rivalLimit, base + off.speed + jitter),
+      Math.min(rivalLimit, base + off.stamina + ((i * 2 + salt) % 5) - 2),
+      Math.min(rivalLimit, base + off.kick + ((i + salt) % 5) - 2),
+      Math.min(rivalLimit, base + off.start + ((i * 3 + salt) % 5) - 2),
+      Math.min(rivalLimit, base + off.grit + ((i * 2) % 5) - 2),
     ];
     const form = [1 + ((i + salt) % 2), 2 - ((i + salt) % 2), 1 + ((i * 2) % 3)];
     const jockey = i === 1 ? (salt % 2 ? 'L. デュポン' : 'C. ルフェーブル') : TIER_JOCKEYS[(i + salt) % TIER_JOCKEYS.length];
@@ -1125,7 +1125,16 @@ function makeCalendarRace(def) {
     tags: Array.isArray(def.tags) ? def.tags.slice() : [],
     sexRestriction: def.sexRestriction || null,
     series: def.series || null,
-    rivals: makeTierRivals(def.rivals, def.base, def.salt ?? 0),
+    rivals: makeTierRivals(
+      def.rivals,
+      def.base,
+      def.salt ?? 0,
+      def.rivalLimit ?? (
+        def.invitationOnly || /凱旋門賞|ドバイワールドカップ|ブリーダーズカップ|BREEDERS.? CUP|ARC DE TRIOMPHE/i.test(`${def.name || ''} ${def.nameEn || ''}`)
+          ? 127
+          : /^(?:GI|G1)$/i.test(def.grade || '') ? 120 : (def.base >= 78 ? 110 : 100)
+      ),
+    ),
   };
 }
 
