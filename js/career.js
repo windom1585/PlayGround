@@ -146,6 +146,18 @@ export function completeMonth(state) {
     state.monthIndex = before + 1;
     state.trainingsThisMonth = 0;
     syncStatePeriod(state);
+
+    const newMonthIndex = stateMonthIndex(state);
+    const growthProfile = growthProfileAt(state.growthType || 'normal', newMonthIndex);
+    if (growthProfile.status === 'decline' && state.stats) {
+      const decayChance = clamp((0.80 - growthProfile.rate) * 1.2, 0.08, 0.65);
+      const rng = mulberry32(hashString(`${state.seed || 0}:${newMonthIndex}:peak-decline`));
+      for (const stat of ['speed', 'stamina', 'kick', 'start', 'grit']) {
+        if (rng() < decayChance && Number.isFinite(Number(state.stats[stat]))) {
+          state.stats[stat] = Math.max(32, state.stats[stat] - 1);
+        }
+      }
+    }
   }
   return { finished: !!state.finished, monthIndex: stateMonthIndex(state), period: periodFromIndex(stateMonthIndex(state)) };
 }
