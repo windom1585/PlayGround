@@ -2748,16 +2748,18 @@ function paddockJockeyPanelHTML(race) {
       <span class="js-axis-label">脚質<small>${esc(styleSummary)}</small></span>
       <div class="js-pills" role="group" aria-label="脚質">${styleButtons}</div>
     </div>
-    <div class="js-axis">
-      <span class="js-axis-label">仕掛け<small>${esc(setup.tempo.label)}</small></span>
-      <div class="js-pills" role="group" aria-label="仕掛け">${tempoButtons}</div>
-    </div>
+    <details class="js-tempo-disclosure">
+      <summary class="js-axis">
+        <span class="js-axis-label">仕掛け<small>${esc(setup.tempo.label)}</small></span>
+        <span class="js-pills" role="group" aria-label="仕掛け">${tempoButtons}</span>
+      </summary>
+      <p class="js-note js-tempo-desc">${esc(setup.tempo.desc)}${allowBadge ? ` ${allowBadge}` : ''}</p>
+    </details>
     <div class="js-axis js-axis--gear">
       <span class="js-axis-label">馬具<small>${esc(gearSummary)}</small></span>
       <div class="js-pills" role="group" aria-label="馬具">${gearButtons}</div>
     </div>
     <p class="js-note js-gear-note${gearState.isFirstBlinkers ? ' is-first' : ''}">${esc(gearNote)}</p>
-    <p class="js-note">${esc(setup.tempo.desc)}${allowBadge ? ` ${allowBadge}` : ''}</p>
   </div>`;
 }
 
