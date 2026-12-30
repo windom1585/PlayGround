@@ -2620,8 +2620,11 @@ em { font-style: normal; }
   .pc-stat-grid { grid-template-columns: 1fr 1fr; }
   .rv-board { width: 134px; }
   .rv-title h2 { font-size: 18px; }
-  .stat-row { grid-template-columns: 60px minmax(0, 1fr) 28px 52px; gap: 6px; }
-  .stat-val { margin-right: 4px; }
+  .stat-row { grid-template-columns: 60px minmax(0, 1fr) auto auto; gap: 6px; }
+  .stat-val { min-width: 0; margin-right: 0; }
+  .stat-row.has-wrapped-probability .stat-delta { display: contents; }
+  .stat-row.has-wrapped-probability .stat-delta-base { grid-column: 4; grid-row: 1; white-space: nowrap; }
+  .stat-row.has-wrapped-probability .stat-delta small { display: block; grid-column: 2 / -1; grid-row: 2; margin: 0; text-align: right; white-space: nowrap; }
 }
 
 @media (max-width: 900px) {
