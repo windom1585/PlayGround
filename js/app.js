@@ -91,7 +91,7 @@ const COAT_META = [
   { name: '青毛', color: '#3a2f2a' },
   { name: '白毛', color: '#e2ddd2' },
 ];
-const GRADE_LABEL = { maiden: '新馬', one: '1勝クラス', two: '2勝クラス', three: '3勝クラス', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'GI', dubai: 'GI', bc: '海外GI' };
+const GRADE_LABEL = { maiden: '新馬', one: '1勝クラス', two: '2勝クラス', three: '3勝クラス', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: '海外GI', dubai: '海外GI', bc: '海外GI' };
 const GRADE_SHORT = { maiden: '新馬', one: '1勝', two: '2勝', three: '3勝', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'G1', dubai: 'ドバイ', bc: 'BC' };
 
 // ---------------------------------------------------------------------------
