@@ -3779,7 +3779,7 @@ function finishRace(run) {
     && race.surface === route.id;
   const invitationUnlockedNow = invitationRaceWin && !isFinalInvited();
   if (pos === 1) {
-    const majorGrade = ['g1', 'g2', 'g3'].includes(gradeKeyLower);
+    const majorGrade = ['g1', 'g2', 'g3', 'bc'].includes(gradeKeyLower);
     const isMajorRace = race.id === route.qualifierId || race.id === route.finalId;
     if ((majorGrade || isMajorRace) && !state.titles.includes(race.id)) {
       state.titles.push(race.id);
