@@ -1816,7 +1816,9 @@ function horseCardHTML(preview) {
 
   const stats = STAT_META.map((m) => {
     const v = state.stats[m.key];
+    const display = abilityDisplay(v);
     let deltaHTML = '<span class="stat-delta is-empty">—</span>';
+    let wrapProbabilityHint = false;
     let ghost = '';
     if (t && inten && t.gains[m.key]) {
       const pg = previewTrainingGain(state, t, inten, m.key, { facilities: ensurePersistent().facilities });
@@ -1828,15 +1830,14 @@ function horseCardHTML(preview) {
         if (pg.max > pg.min && pg.probUpMax > 0) probabilityParts.push(`上限は${Math.round(pg.probUpMax * 100)}%で+${pg.max + 1}`);
         const probabilityHint = probabilityParts.length ? `<small>（${probabilityParts.join('・')}）</small>` : '';
         const baseDelta = pg.min === pg.max ? pg.min : `${pg.min}〜${pg.max}`;
-        deltaHTML = pg.min === 0 && pg.max === 0 && probabilityHint
-          ? `<span class="stat-delta">${probabilityHint}</span>`
-          : `<span class="stat-delta">+${baseDelta}${probabilityHint ? `<small>（${probabilityParts.join('・')}）</small>` : ''}</span>`;
+        const skipZeroDelta = pg.min === 0 && pg.max === 0 && probabilityHint;
+        wrapProbabilityHint = Boolean(probabilityHint) && (pg.min !== pg.max || probabilityParts.length > 1 || display.text.length >= 7);
+        deltaHTML = `<span class="stat-delta">${skipZeroDelta ? '' : `<span class="stat-delta-base">+${baseDelta}</span>`}${probabilityHint}</span>`;
       } else {
         deltaHTML = '<span class="stat-delta">MAX</span>';
       }
     }
-    const display = abilityDisplay(v);
-    return `<div class="stat-row">
+    return `<div class="stat-row${wrapProbabilityHint ? ' has-wrapped-probability' : ''}">
       <span class="stat-label">${esc(m.label)}</span>
       <span class="stat-bar"><i class="stat-fill${t && t.main === m.key ? ' is-main' : ''} ${display.className}" style="width:${display.bar}%"></i>${ghost}</span>
       <span class="stat-val ${display.className}">${display.text}</span>
