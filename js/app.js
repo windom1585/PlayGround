@@ -1826,8 +1826,11 @@ function horseCardHTML(preview) {
         const probabilityParts = [];
         if (pg.probUpMin > 0) probabilityParts.push(`${Math.round(pg.probUpMin * 100)}%で+${pg.min + 1}`);
         if (pg.max > pg.min && pg.probUpMax > 0) probabilityParts.push(`上限は${Math.round(pg.probUpMax * 100)}%で+${pg.max + 1}`);
-        const probabilityHint = probabilityParts.length ? ` <small>（${probabilityParts.join('・')}）</small>` : '';
-        deltaHTML = `<span class="stat-delta">+${pg.min === pg.max ? pg.max : `${pg.min}〜${pg.max}`}${probabilityHint}</span>`;
+        const probabilityHint = probabilityParts.length ? `<small>（${probabilityParts.join('・')}）</small>` : '';
+        const baseDelta = pg.min === pg.max ? pg.min : `${pg.min}〜${pg.max}`;
+        deltaHTML = pg.min === 0 && pg.max === 0 && probabilityHint
+          ? `<span class="stat-delta">${probabilityHint}</span>`
+          : `<span class="stat-delta">+${baseDelta}${probabilityHint ? `<small>（${probabilityParts.join('・')}）</small>` : ''}</span>`;
       } else {
         deltaHTML = '<span class="stat-delta">MAX</span>';
       }
