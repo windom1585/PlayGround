@@ -1934,7 +1934,7 @@ const VENUE_DIRECTORY = Object.freeze({
   hakodate: { name: '函館競馬場', short: '函館' },
   parislongchamp: { name: ROUTE_INFO['芝'].venue, short: 'ロンシャン' },
   meydan: { name: ROUTE_INFO['ダート'].venue, short: 'メイダン' },
-  churchill: { name: 'チャーチルダウンズ競馬場（持ち回り開催の代表場）', short: 'チャーチル' },
+  churchill: { name: 'チャーチルダウンズ競馬場（代表場）', short: 'チャーチル' },
 });
 
 const RACE_VENUE_OVERRIDES = Object.freeze({
