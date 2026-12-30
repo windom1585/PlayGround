@@ -1053,15 +1053,15 @@ function muchaBuriOfferHTML(route, age) {
   const first = route === '芝' ? '凱旋門賞（10月・芝2400m）' : 'ドバイワールドカップ（3月・ダート2000m）';
   const second = route === '芝' ? 'BCクラシック（11月・ダート2000m）' : '宝塚記念（6月・芝2200m）';
   return `<p class="eyebrow">TRAINER CHALLENGE ／ FUTAMI</p>
-    <h3 class="modal-title">無茶振りローテの提案</h3>
+    <h3 class="modal-title">特別挑戦ローテの提案</h3>
     <div class="modal-body mucha-buri-modal">
-      <p>担当調教師・<b>双海 湊</b>から、${age}歳シーズンの特別な連続挑戦が提案されました。</p>
+      <p>担当調教師・<b>双海 湊</b>が、4歳シーズンに向けた大胆な連戦を持ちかけてきました。</p>
       <div class="mucha-buri-route"><b>第1戦</b><span>${first}</span><i>→</i><b>第2戦</b><span>${second}</span></div>
-      <p>受けると第1戦のあと、指定された第2戦にも挑戦できます。断ってもペナルティはなく、通常どおり進行します。</p>
+      <p>第1戦を走ったあと、そのまま第2戦の大舞台にも挑めます。※今回は見送ることもでき、通常どおり進行します。</p>
     </div>
     <div class="modal-actions">
-      <button type="button" class="btn btn-outline" data-action="decline-mucha-buri">今回は断る</button>
-      <button type="button" class="btn btn-gold" data-action="accept-mucha-buri">ローテを受ける ${ICON.arrow}</button>
+      <button type="button" class="btn btn-outline" data-action="decline-mucha-buri">今回は見送る</button>
+      <button type="button" class="btn btn-gold" data-action="accept-mucha-buri">挑戦を受ける →</button>
     </div>`;
 }
 
@@ -4479,8 +4479,8 @@ function renderResult() {
               <small class="rg-note">成長曲線 ×${displayGrowth.growthRate.toFixed(2)}${displayGrowth.growthStatus ? `（${displayGrowth.growthStatus}）` : ''} ／ 走った距離と勝敗に応じて成長</small>
             </div>`;
   const trainerEventHTML = res.trainerEvent ? `
-            <section class="mucha-buri-result" aria-label="調教師・無茶振りローテ結果">
-              <div class="mbr-head"><span>調教師・特別コメント</span><b>双海 湊 ／ 無茶振りローテ</b></div>
+            <section class="mucha-buri-result" aria-label="調教師・特別挑戦ローテ結果">
+              <div class="mbr-head"><span>調教師・特別コメント</span><b>双海 湊 ／ 特別挑戦ローテ</b></div>
               <p>「${esc(res.trainerEvent.comment)}」</p>
               ${res.trainerEvent.reward ? `<div class="mbr-reward"><b>${res.trainerEvent.reward.sweep ? '連勝・制覇ボーナス' : '連続挑戦ボーナス'}</b><span>能力成長 ${Object.entries(res.trainerEvent.reward.gains).map(([key, value]) => `${STAT_META.find((item) => item.key === key)?.short || key}+${value}`).join(' ／ ')}</span><span>コンディション +${res.trainerEvent.reward.sweep ? 15 : 10} ／ 追加賞金 ${esc(formatMoney(res.trainerEvent.reward.prize))}</span></div>` : '<small>今回は追加報酬なし。挑戦した経験は次につながります。</small>'}
             </section>` : '';
