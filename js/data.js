@@ -772,7 +772,7 @@ export const RACES = [
     id: 'arc', week: 18, no: '6R', age: 3, surface: '芝', name: '凱旋門賞', nameEn: "PRIX DE L'ARC DE TRIOMPHE", grade: 'GI', gradeKey: 'arc',
     distance: 2400, postTime: '17:00', weather: '晴', going: '良', course: '芝・右', theme: 'paris',
     purse: 500000000, tagline: '欧州の頂点。世界最強を決める一戦。', invitationOnly: true, interactive: true,
-    description: 'フランス・ロンシャン競馬場。対象の芝GIを制した者だけが挑める、世界最高峰の2400m。',
+    description: '対象の芝GIを制した者だけが挑める、世界最高峰の2400m。',
     rivals: [
       r(1, 'モンパルナスキング', 'L. デュポン', '先行', [94, 92, 92, 88, 90], [1, 2, 1], '欧州王者。王道の先行策で押し切る。', 'goldBlack', 0, '牡4 58.0kg'),
       r(2, 'エトワールドパリ', 'C. ルフェーブル', '差し', [92, 94, 96, 76, 88], [2, 1, 1], 'パリの星。華麗な末脚で一気に抜け出す。', 'astral', 1, '牝4 56.5kg'),
@@ -927,7 +927,7 @@ RACES.push(
     id: 'sokyu-dirt', week: 16, no: '5R', age: 3, surface: 'ダート', name: '蒼穹ダートグランプリ', nameEn: 'SOKYU DIRT GRAND PRIX', grade: 'GI', gradeKey: 'g1',
     distance: 2000, postTime: '17:10', weather: '晴', going: '良', course: 'ダート・右', theme: 'final',
     purse: 150000000, tagline: '砂の頂点。世代最強を決める2000m。',
-    description: 'ダート2000mのGI。ここを制した者だけが、ドバイワールドカップへの招待を受ける。',
+    description: 'ダート2000mのGI。優勝馬は、ドバイワールドカップへの招待対象となる。',
     rivals: [
       r(1, 'デザートキング', '佐伯 蓮', '先行', [92, 90, 88, 88, 90], [1, 1, 2], '砂の王者。王道の先行策で頂点を狙う。', 'goldBlack', 0, '牡3 57.0kg'),
       r(2, 'ブラックタイガー', '水野 陽菜', '逃げ', [94, 86, 84, 94, 86], [2, 1, 1], '圧巻のスピード。逃げ切れば史上に残る。', 'blackHorizon', 1, '牡3 57.0kg'),
@@ -942,7 +942,7 @@ RACES.push(
     id: 'dubai', week: 18, no: '6R', age: 3, surface: 'ダート', name: 'ドバイワールドカップ', nameEn: 'DUBAI WORLD CUP', grade: 'GI', gradeKey: 'dubai',
     distance: 2000, postTime: '20:40', weather: '晴', going: '良', course: 'ダート・左', theme: 'dubai',
     purse: 600000000, tagline: '砂漠の頂点。世界最強を決める一戦。', invitationOnly: true, interactive: true,
-    description: 'UAE・メイダン競馬場。対象のダートGIを制した者だけが挑める、世界最高峰のダート2000m。',
+    description: '対象のダートGIを制した者だけが挑める、世界最高峰のダート2000m。',
     rivals: [
       r(1, 'メイダンモナーク', 'R. アル・ファラシ', '先行', [95, 93, 92, 90, 92], [1, 2, 1], 'UAEの英雄。王道の先行策で押し切る。', 'goldBlack', 0, '牡5 57.0kg'),
       r(2, 'デザートミラージュ', 'S. オコナー', '差し', [93, 94, 97, 78, 90], [2, 1, 1], '欧州のダート王。華麗な末脚で一気に抜け出す。', 'astral', 1, '牡4 57.0kg'),
@@ -2004,10 +2004,10 @@ export const EVENT_ONLY_RACES = Object.freeze([
     surface: 'ダート', name: 'BCクラシック', nameEn: 'BREEDERS’ CUP CLASSIC',
     grade: '海外GI', gradeKey: 'bc', distance: 2000, postTime: '17:25',
     weather: '晴', going: '良', course: 'ダート・左', theme: 'bc-classic',
-    venueId: 'churchill', venue: VENUE_DIRECTORY.churchill.name, venueShort: VENUE_DIRECTORY.churchill.short,
+    venueId: 'churchill', venue: 'アメリカ・チャーチルダウンズ競馬場', venueShort: VENUE_DIRECTORY.churchill.short,
     purse: 700000000, tagline: 'アメリカの砂の頂点を懸けた世界決戦。',
     interactive: true,
-    description: 'イベント限定の海外ダートGI。世界各地の強豪が集う2000m決戦。',
+    description: '世界各地の強豪が集う、海外ダート2000m決戦。',
     rivals: [
       r(1, 'フリーダムチャージ', 'J. ロサリオ', '先行', [97, 94, 94, 92, 95], [1, 1, 2], '米国のダート王者。力強い先行策で主導権を握る。', 'goldBlack', 0, '牡5 57.0kg'),
       r(2, 'サンダーコマンド', 'F. プラ', '逃げ', [99, 91, 88, 99, 92], [1, 2, 1], '圧倒的なスピードを誇る快速逃げ馬。', 'vanguard', 2, '牡4 57.0kg'),

@@ -3768,6 +3768,10 @@ function finishRace(run) {
   if (playerGearId === 'blinkers') state.horse.usedBlinkers = true;
   state.races.push(entry);
   const gradeKeyLower = String(race.gradeKey || '').toLowerCase();
+  const invitationRaceWin = pos === 1
+    && (race.id === route.qualifierId || gradeKeyLower === 'g1')
+    && race.surface === route.id;
+  const invitationUnlockedNow = invitationRaceWin && !isFinalInvited();
   if (pos === 1) {
     const majorGrade = ['g1', 'g2', 'g3'].includes(gradeKeyLower);
     const isMajorRace = race.id === route.qualifierId || race.id === route.finalId;
@@ -3796,7 +3800,7 @@ function finishRace(run) {
   entry.fundsAfter = persistentData.funds;
   // A race always completes the month. Completing 7y December auto-retires.
   completeMonth(state);
-  ui.result = { ...entry, race };
+  ui.result = { ...entry, race, invitationUnlockedNow };
   ui.lastTraining = null;
   ui.selectedRaceId = null;
   ui.raceProgramSelectedId = null;
@@ -4514,7 +4518,7 @@ function renderResult() {
 
   let actions = '';
   let inviteCallout = '';
-  if (isQualifier && isWin) {
+  if (res.invitationUnlockedNow) {
     const finalRace = getRaceById(route.finalId);
     const flag = route.id === 'ダート'
       ? '<div class="uae-flag" aria-hidden="true"><i></i><i></i><i></i></div>'
