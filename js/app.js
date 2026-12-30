@@ -263,6 +263,14 @@ function winsCount() {
   return state ? state.races.filter((r) => r.pos === 1).length : 0;
 }
 
+function abilityDisplay(value) {
+  const actual = Math.max(0, Math.round(Number(value) || 0));
+  if (actual >= 120) return { text: '100+++', className: 'is-over-120', bar: 100 };
+  if (actual >= 110) return { text: '100++', className: 'is-over-110', bar: 100 };
+  if (actual >= 101) return { text: '100+', className: 'is-over-101', bar: 100 };
+  return { text: String(actual), className: '', bar: Math.min(100, actual) };
+}
+
 function activeSilks() {
   return getSilkById(state ? state.horse.silkId : 'sky');
 }
@@ -1435,15 +1443,18 @@ function parentCardHTML(p, sex, selected, action) {
     </span>
     <span class="parent-note">${esc(p.note)}</span>
     <span class="parent-stats">
-      ${STAT_META.map((m) => `<span class="parent-stat"><i>${esc(m.short)}</i><b>${p.stats[m.key]}</b></span>`).join('')}
+      ${STAT_META.map((m) => {
+        const display = abilityDisplay(p.stats[m.key]);
+        return `<span class="parent-stat"><i>${esc(m.short)}</i><b class="${display.className}">${display.text}</b></span>`;
+      }).join('')}
     </span>
   </button>`;
 }
 
 function foalStatsHTML(stats) {
   return STAT_META.map((m) => {
-    const v = stats[m.key];
-    return `<div class="preview-stat"><span>${esc(m.label)}</span><span class="preview-bar"><i style="width:${clamp(v / 127 * 100, 0, 100)}%"></i></span><b>${v}</b></div>`;
+    const display = abilityDisplay(stats[m.key]);
+    return `<div class="preview-stat"><span>${esc(m.label)}</span><span class="preview-bar"><i class="${display.className}" style="width:${display.bar}%"></i></span><b class="${display.className}">${display.text}</b></div>`;
   }).join('');
 }
 
@@ -1810,7 +1821,8 @@ function horseCardHTML(preview) {
     if (t && inten && t.gains[m.key]) {
       const pg = previewTrainingGain(state, t, inten, m.key, { facilities: ensurePersistent().facilities });
       if (pg) {
-        ghost = `<i class="stat-fill is-preview" style="width:${clamp((v + pg.max) / 127 * 100, 0, 100)}%"></i>`;
+        const previewDisplay = abilityDisplay(v + pg.max);
+        ghost = `<i class="stat-fill is-preview ${previewDisplay.className}" style="width:${previewDisplay.bar}%"></i>`;
         const probabilityParts = [];
         if (pg.probUpMin > 0) probabilityParts.push(`${Math.round(pg.probUpMin * 100)}%で+${pg.min + 1}`);
         if (pg.max > pg.min && pg.probUpMax > 0) probabilityParts.push(`上限は${Math.round(pg.probUpMax * 100)}%で+${pg.max + 1}`);
@@ -1820,10 +1832,11 @@ function horseCardHTML(preview) {
         deltaHTML = '<span class="stat-delta">MAX</span>';
       }
     }
+    const display = abilityDisplay(v);
     return `<div class="stat-row">
       <span class="stat-label">${esc(m.label)}</span>
-      <span class="stat-bar"><i class="stat-fill${t && t.main === m.key ? ' is-main' : ''}" style="width:${clamp(v / 127 * 100, 0, 100)}%"></i>${ghost}</span>
-      <span class="stat-val">${v}</span>
+      <span class="stat-bar"><i class="stat-fill${t && t.main === m.key ? ' is-main' : ''} ${display.className}" style="width:${display.bar}%"></i>${ghost}</span>
+      <span class="stat-val ${display.className}">${display.text}</span>
       ${deltaHTML}
     </div>`;
   }).join('');
@@ -2318,10 +2331,11 @@ function preDebutAutoModalHTML() {
   const endIdx = selectedMonths ? Math.min(MAX_MONTH_INDEX, idx + selectedMonths.months) : idx;
   const statsHTML = STAT_META.map((m) => {
     const val = Math.round(Number(state.stats[m.key]) || 0);
+    const display = abilityDisplay(val);
     return `<div class="pd-stat-row">
       <span class="pd-stat-label">${esc(m.label)}</span>
-      <span class="pd-stat-bar"><i style="width:${clamp(val / 127 * 100, 0, 100)}%"></i></span>
-      <b class="pd-stat-val">${val}</b>
+      <span class="pd-stat-bar"><i class="${display.className}" style="width:${display.bar}%"></i></span>
+      <b class="pd-stat-val ${display.className}">${display.text}</b>
     </div>`;
   }).join('');
   const policyHTML = PRE_DEBUT_POLICIES.map((p) => {
@@ -4787,12 +4801,15 @@ function renderEnding() {
         <span class="hr-money">${r.rewards?.prize ? formatMoney(r.rewards.prize) : '—'}</span>
       </div>`; }).join('')
     : '<p class="preview-note">出走したレースはありませんでした。</p>';
-  const statRows = STAT_META.map((m) => `
+  const statRows = STAT_META.map((m) => {
+    const display = abilityDisplay(state.stats[m.key]);
+    return `
     <div class="stat-row">
       <span class="stat-label">${esc(m.label)}</span>
-      <span class="stat-bar"><i class="stat-fill" style="width:${clamp(state.stats[m.key] / 127 * 100, 0, 100)}%"></i></span>
-      <span class="stat-val">${state.stats[m.key]}</span>
-    </div>`).join('');
+      <span class="stat-bar"><i class="stat-fill ${display.className}" style="width:${display.bar}%"></i></span>
+      <span class="stat-val ${display.className}">${display.text}</span>
+    </div>`;
+  }).join('');
   const quote = hasFinal
     ? `「${state.horse.name}は世界の頂点に立ちました。${route.finalName}制覇、生産からここまで本当にありがとうございました」`
     : hasQualifier
