@@ -772,7 +772,7 @@ export const RACES = [
     id: 'arc', week: 18, no: '6R', age: 3, surface: '芝', name: '凱旋門賞', nameEn: "PRIX DE L'ARC DE TRIOMPHE", grade: 'GI', gradeKey: 'arc',
     distance: 2400, postTime: '17:00', weather: '晴', going: '良', course: '芝・右', theme: 'paris',
     purse: 500000000, tagline: '欧州の頂点。世界最強を決める一戦。', invitationOnly: true, interactive: true,
-    description: 'フランス・ロンシャン競馬場。蒼穹グランプリを制した者だけが挑める、世界最高峰の2400m。',
+    description: 'フランス・ロンシャン競馬場。対象の芝GIを制した者だけが挑める、世界最高峰の2400m。',
     rivals: [
       r(1, 'モンパルナスキング', 'L. デュポン', '先行', [94, 92, 92, 88, 90], [1, 2, 1], '欧州王者。王道の先行策で押し切る。', 'goldBlack', 0, '牡4 58.0kg'),
       r(2, 'エトワールドパリ', 'C. ルフェーブル', '差し', [92, 94, 96, 76, 88], [2, 1, 1], 'パリの星。華麗な末脚で一気に抜け出す。', 'astral', 1, '牝4 56.5kg'),
@@ -942,7 +942,7 @@ RACES.push(
     id: 'dubai', week: 18, no: '6R', age: 3, surface: 'ダート', name: 'ドバイワールドカップ', nameEn: 'DUBAI WORLD CUP', grade: 'GI', gradeKey: 'dubai',
     distance: 2000, postTime: '20:40', weather: '晴', going: '良', course: 'ダート・左', theme: 'dubai',
     purse: 600000000, tagline: '砂漠の頂点。世界最強を決める一戦。', invitationOnly: true, interactive: true,
-    description: 'UAE・メイダン競馬場。蒼穹ダートグランプリを制した者だけが挑める、世界最高峰のダート2000m。',
+    description: 'UAE・メイダン競馬場。対象のダートGIを制した者だけが挑める、世界最高峰のダート2000m。',
     rivals: [
       r(1, 'メイダンモナーク', 'R. アル・ファラシ', '先行', [95, 93, 92, 90, 92], [1, 2, 1], 'UAEの英雄。王道の先行策で押し切る。', 'goldBlack', 0, '牡5 57.0kg'),
       r(2, 'デザートミラージュ', 'S. オコナー', '差し', [93, 94, 97, 78, 90], [2, 1, 1], '欧州のダート王。華麗な末脚で一気に抜け出す。', 'astral', 1, '牡4 57.0kg'),
@@ -1380,7 +1380,7 @@ const TURF_GRADED_RACES = [
   },
   // 日本ダービー枠
   {
-    id: 'tokyo-yushun', month: 5, minAge: 3, maxAge: 3, name: '碧波大賞', nameEn: 'HEKIKA GRAND PRIX', grade: 'GI', gradeKey: 'g1', firstPrize: 300000000,
+    id: 'tokyo-yushun', month: 5, minAge: 3, maxAge: 3, name: '碧波大賞', nameEn: 'HEKIHA GRAND PRIX', grade: 'GI', gradeKey: 'g1', firstPrize: 300000000,
     distance: 2400, course: '左', base: 84, tags: ['クラシック', '三冠', '中距離'], series: 'classic',
     condition: '3歳・GI', salt: 3,
     tagline: '世代の頂点を決める2400m。三冠の第二関門。',
