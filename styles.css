@@ -1077,8 +1077,9 @@ em { font-style: normal; }
 .stat-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2b6f5f, #57b295); transition: width .5s cubic-bezier(.2, .8, .2, 1); position: relative; }
 .stat-fill.is-main { background: linear-gradient(90deg, #b9822c, #f0c45c); }
 .stat-fill.is-preview { position: absolute; left: 0; top: 0; background: repeating-linear-gradient(135deg, rgba(231, 184, 75, .95) 0 4px, rgba(231, 184, 75, .55) 4px 8px); transition: width .3s ease; }
-.stat-val { font-family: var(--cond); font-size: 17px; font-weight: 700; text-align: right; color: var(--forest); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.stat-delta { font-family: var(--cond); font-size: 12.5px; font-weight: 700; color: var(--gold-deep); white-space: nowrap; text-align: left; letter-spacing: .01em; }
+.stat-val { font-family: var(--cond); font-size: 17px; font-weight: 700; text-align: right; color: var(--forest); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 30px; margin-right: 2px; }
+.stat-delta { font-family: var(--cond); font-size: 12.5px; font-weight: 700; color: var(--gold-deep); white-space: nowrap; text-align: left; letter-spacing: .01em; margin-left: 2px; }
+.stat-delta small { margin-left: 5px; }
 .stat-delta.is-empty { color: transparent; }
 
 /* Ability display tiers: bars and numeric text share the same stage colors. */
@@ -2620,6 +2621,7 @@ em { font-style: normal; }
   .rv-board { width: 134px; }
   .rv-title h2 { font-size: 18px; }
   .stat-row { grid-template-columns: 60px minmax(0, 1fr) 28px 52px; gap: 6px; }
+  .stat-val { margin-right: 4px; }
 }
 
 @media (max-width: 900px) {
