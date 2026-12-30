@@ -12,6 +12,7 @@ import { getTrainerMods, hasTrainerId } from './trainers.js';
 import {
   resolveTrackCondition, resolveCourseTags, trackStaminaMultiplier, trackStyleMultiplier,
   courseStaminaMultiplier, courseStyleMultiplier, venueStyleMultiplier, venueAbilityBonus,
+  venueStaminaMultiplier, venueCommentary,
 } from './track.js';
 
 export const STYLES = ['逃げ', '先行', '差し', '追込'];
@@ -263,6 +264,7 @@ export function buildRaceContext(race, horses) {
     // Course feature tags multiply on top of the track-condition modifiers.
     const trackStaminaMul = trackStaminaMultiplier(race, h.gearId)
       * courseStaminaMultiplier(race)
+      * venueStaminaMultiplier(race)
       * ((trackCondition !== '良' && trainerMods) ? trainerMods.wetStaminaMul : 1);
     const trackStyleMul = trackStyleMultiplier(race, h.style)
       * courseStyleMultiplier(race, h.style)
@@ -792,6 +794,12 @@ export function buildCallEvents(sim, opts = {}) {
   }
   push(tau13, t13);
 
+  // Venue color is delivered as a few short standalone calls, not folded into
+  // the position calls, so the live bar stays readable on narrow screens.
+  const race = ctx.race;
+  const earlyVenueCall = venueCommentary(race, 'early', 1);
+  if (earlyVenueCall) push(clampTau(0.22), earlyVenueCall);
+
   const tau33 = clampTau(0.33);
   const o33 = orderAt(tau33);
   const g33 = gapAt(tau33, o33).get(o33[1]);
@@ -839,6 +847,9 @@ export function buildCallEvents(sim, opts = {}) {
   }
   push(tau63, t63);
 
+  const turnVenueCall = venueCommentary(race, 'turn', 2);
+  if (turnVenueCall) push(clampTau(0.69), turnVenueCall);
+
   const tau75 = clampTau(0.75);
   const o75 = orderAt(tau75);
   const g75 = gapAt(tau75, o75).get(o75[1]);
@@ -868,6 +879,9 @@ export function buildCallEvents(sim, opts = {}) {
     if (pp >= 2 && pp <= 4) t85 += `${name(playerIdx)}も外から迫る！`;
   }
   push(tau85, t85);
+
+  const straightVenueCall = venueCommentary(race, 'straight', 3);
+  if (straightVenueCall) push(clampTau(0.89), straightVenueCall);
 
   const tau93 = clampTau(0.93);
   const o93 = orderAt(tau93);

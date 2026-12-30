@@ -28,20 +28,37 @@ export const WET_TRACK_GEAR_IDS = Object.freeze(['shadowroll']);
 // Small venue-specific tendencies. These sit beneath the existing course and
 // going rules so venue knowledge is noticeable but never decisive on its own.
 export const VENUE_PROFILES = Object.freeze({
-  tokyo: Object.freeze({ hint: '長い直線と緩い坂。切れ味を生かす差しがわずかに向きます。', front: 0.998, closing: 1.006, stats: { kick: 0.65, speed: 0.35 } }),
-  nakayama: Object.freeze({ hint: '小回りと急坂。スタートと先行力、最後の粘りが鍵です。', front: 1.006, closing: 0.997, stats: { start: 0.45, grit: 0.4, speed: 0.15 } }),
-  kyoto: Object.freeze({ hint: '右回りの平坦コース。下りからのスピード持続と折り合いが大切です。', front: 1.002, closing: 1.002, stats: { speed: 0.6, stamina: 0.4 } }),
-  hanshin: Object.freeze({ hint: '右回りでゴール前に急坂。根性と末脚が問われます。', front: 0.998, closing: 1.005, stats: { grit: 0.5, kick: 0.5 } }),
-  chukyo: Object.freeze({ hint: '左回りの長い直線と急坂。スタミナを残した差し脚が生きます。', front: 0.997, closing: 1.006, stats: { stamina: 0.45, grit: 0.35, kick: 0.2 } }),
-  niigata: Object.freeze({ hint: '左回りで直線が長く平坦。切れ味を持続できるかがポイントです。', front: 0.997, closing: 1.007, stats: { kick: 0.7, speed: 0.3 } }),
-  fukushima: Object.freeze({ hint: '小回りの右回り。先手を取るスタートと器用な立ち回り向きです。', front: 1.006, closing: 0.996, stats: { start: 0.55, speed: 0.45 } }),
-  kokura: Object.freeze({ hint: '小回りで平坦な右回り。スピードと先行力が少し生きます。', front: 1.005, closing: 0.997, stats: { speed: 0.55, start: 0.45 } }),
-  sapporo: Object.freeze({ hint: '大回りで平坦、洋芝のコース。持続力を保つ運びが向きます。', front: 1.001, closing: 1.001, stats: { stamina: 0.65, grit: 0.35 } }),
-  hakodate: Object.freeze({ hint: '洋芝・小回りで直線は短め。発馬と前めの位置取りが大切です。', front: 1.006, closing: 0.996, stats: { start: 0.6, speed: 0.4 } }),
-  parislongchamp: Object.freeze({ hint: '起伏のある芝と長い直線。折り合いと持続する末脚が鍵です。', front: 0.999, closing: 1.004, stats: { kick: 0.55, stamina: 0.45 } }),
-  meydan: Object.freeze({ hint: '広い左回りのダート。持続力を保ち、前半の位置取りも大切です。', front: 1.003, closing: 0.999, stats: { stamina: 0.55, grit: 0.45 } }),
-  churchill: Object.freeze({ hint: '米国ダートの左回り。前半の位置取りと最後まで粘る力が問われます。', front: 1.004, closing: 0.998, stats: { speed: 0.45, start: 0.3, grit: 0.25 } }),
+  tokyo: Object.freeze({ hint: '長い直線と緩い坂。切れ味を生かす差しがわずかに向きます。', front: 0.998, closing: 1.006, stats: { kick: 0.65, speed: 0.35 }, calls: { early: ['府中の長い直線へ向け、各馬じっくり構える。', '左回りの大きなコース、隊列はまだ動かない。'], turn: ['府中の直線勝負へ、各馬が外へ持ち出す！', '緩やかな坂を前に、末脚を温存する構え。'], straight: ['長い直線、末脚比べに火がついた！', '府中の坂を越えて、もうひと伸び！'] } }),
+  nakayama: Object.freeze({ hint: '小回りと急坂。スタートと先行力、最後の粘りが鍵です。', front: 1.006, closing: 0.997, stats: { start: 0.45, grit: 0.4, speed: 0.15 }, calls: { early: ['中山の小回り、先行争いが早くも激しい！', 'コーナーの多い中山、内で脚をためる。'], turn: ['小回りを立ち回り、先頭との差を詰める！', '中山の急坂へ、先行勢が粘りを見せる！'], straight: ['ゴール前の急坂、ここからが踏ん張りどころ！', '急坂を駆け上がる、先行馬が懸命に粘る！'] } }),
+  kyoto: Object.freeze({ hint: '右回りの平坦コース。下りからのスピード持続と折り合いが大切です。', front: 1.002, closing: 1.002, stats: { speed: 0.6, stamina: 0.4 }, calls: { early: ['淀の流れ、各馬折り合いをつけて進む。', '京都の広いコース、ペースは落ち着いた。'], turn: ['3コーナーの上りから、淀の下りへ！', '下り坂を利用して、各馬一気に加速する！'], straight: ['平坦な直線、スピードを持続できるか！', '淀の直線、脚色の差が出てきた！'] } }),
+  hanshin: Object.freeze({ hint: '右回りでゴール前に急坂。根性と末脚が問われます。', front: 0.998, closing: 1.005, stats: { grit: 0.5, kick: 0.5 }, calls: { early: ['阪神の大回り、前半は折り合い重視。', '阪神外回り、長い直線を見据えて進む。'], turn: ['外回りの長い直線へ、後続が動き出す！', '阪神の坂を前に、先行勢が踏ん張る！'], straight: ['ゴール前の急坂、タフな叩き合い！', '阪神の坂を越えて、末脚を振り絞る！'] } }),
+  chukyo: Object.freeze({ hint: '左回りの長い直線と急坂。スタミナを残した差し脚が生きます。', front: 0.997, closing: 1.006, stats: { stamina: 0.45, grit: 0.35, kick: 0.2 }, calls: { early: ['中京の長い直線、仕掛けどころを探る。', '左回りの中京、隊列は縦長になってきた。'], turn: ['直線の急坂へ、差し勢が外から進出！', '中京の坂を前に、各馬が追い出しを開始！'], straight: ['坂を上がってからが勝負、差し込んでくる！', '長い直線、坂上でもうひと踏ん張り！'] } }),
+  niigata: Object.freeze({ hint: '左回りで直線が長く平坦。切れ味を持続できるかがポイントです。', front: 0.997, closing: 1.007, stats: { kick: 0.7, speed: 0.3 }, calls: { early: ['新潟の広いコース、ゆったりと流れる。', '平坦な直線を見据え、各馬じっくり構える。'], turn: ['長い直線へ向けて、後続が差を詰める！', '新潟の直線勝負、外から進出してきた！'], straight: ['日本最長クラスの直線、瞬発力勝負！', '平坦な長い直線、末脚が一気にはじける！'] } }),
+  fukushima: Object.freeze({ hint: '小回りの右回り。先手を取るスタートと器用な立ち回り向きです。', front: 1.006, closing: 0.996, stats: { start: 0.55, speed: 0.45 }, calls: { early: ['福島の小回り、先行争いが活発になる。', 'コーナーまで短い福島、前を取りに行く！'], turn: ['小回りを器用に回って、前との差を詰める！', '福島のコーナー、内を突いて進出！'], straight: ['立ち回りを生かして、先行勢が粘り込む！', '小回りを抜けて、最後のひと伸び！'] } }),
+  kokura: Object.freeze({ hint: '小回りで平坦な右回り。スピードと先行力が少し生きます。', front: 1.005, closing: 0.997, stats: { speed: 0.55, start: 0.45 }, calls: { early: ['小倉の小回り、前半から速い流れ！', '平坦コース、スピード比べが始まった。'], turn: ['小回りのコーナー、先行勢が押し切りを狙う！', '小倉の平坦コース、前が止まらない！'], straight: ['ハイペースを乗り越え、前が粘り込む！', '平坦な直線、スピード勝負は続く！'] } }),
+  sapporo: Object.freeze({ hint: '大回りで平坦、洋芝のコース。持続力を保つ運びが向きます。', front: 1.001, closing: 1.001, stats: { stamina: 0.65, grit: 0.35 }, calls: { early: ['札幌の大回り、洋芝を踏んで淡々と進む。', '洋芝の札幌、持続力が試される流れ。'], turn: ['平坦な大回り、各馬が長く脚を使う！', '洋芝を力強く踏んで、先頭へ迫る！'], straight: ['洋芝のタフな直線、持続力勝負！', '平坦でも脚を使う札幌、最後の追い比べ！'] } }),
+  hakodate: Object.freeze({ hint: '洋芝・小回りで直線は短め。発馬と前めの位置取りが大切です。', front: 1.006, closing: 0.996, stats: { start: 0.6, speed: 0.4 }, calls: { early: ['函館の短い直線、スタートから機動力勝負！', '小回り洋芝の函館、前を取る争い！'], turn: ['短い直線を意識して、各馬早めに動く！', '函館のコーナー、前の馬が粘りを見せる！'], straight: ['短い直線、先行勢がパワーで押し切る！', '函館の洋芝、最後は機動力と粘り！'] } }),
+  parislongchamp: Object.freeze({ hint: '長い起伏の芝。フォルスストレートの早仕掛けに注意、重い芝でスタミナとパワーが鍵です。', front: 0.998, closing: 1.005, stats: { kick: 0.35, stamina: 0.4, grit: 0.25 }, staminaMultiplier: 1.012, calls: { early: ['ロンシャンの起伏、まだ脚をためている。', '長い上り坂、各馬じっくり折り合う。'], turn: ['下りからフォルスストレートへ、早仕掛けに注意！', 'フォルスストレート、各馬の手が動き始めた！'], straight: ['重い芝を踏みしめ、末脚比べはタフな展開！', 'ロンシャンの起伏を越えて、最後の追い比べ！'], wet: ['雨を含む重い芝、消耗戦の様相です！'] } }),
+  meydan: Object.freeze({ hint: '広く平坦な左回りのダート。持続力を保ち、長い直線で脚を伸ばしたい。', front: 1.003, closing: 1.001, stats: { stamina: 0.55, grit: 0.45 }, calls: { early: ['メイダンの砂、隊列は落ち着いて流れる。', '照明に包まれたメイダン、前半は淡々と。'], turn: ['平坦なダート、各馬スピードを保って進出！', '長い直線を見据え、外から動き出す！'], straight: ['メイダンの長い直線、スピード持続戦！', '平坦な砂の直線、追い比べに持ち込んだ！'] } }),
+  churchill: Object.freeze({ hint: '深めでタフな砂。米ダートとしては長めの直線で差しも届きます。道悪では砂が締まり、時計が速まりやすい。', front: 1.003, closing: 1.002, stats: { speed: 0.35, stamina: 0.35, start: 0.15, grit: 0.15 }, staminaMultiplier: 1.008, calls: { early: ['ツインスパイアーズを望むダート戦！', '深い砂のチャーチル、前半から力比べ。'], turn: ['長めの直線へ、差し勢も射程に入った！', '深い砂を蹴って、外から追い上げる！'], straight: ['米ダートでは長めの直線、差しも届く！', 'タフな砂の追い比べ、後続が迫る！'], wet: ['道悪で砂が締まり、時計が速まる！'] } }),
 });
+
+/** Small venue-specific commentary snippets, selected deterministically per race. */
+export function venueCommentary(race, phase, salt = 0) {
+  const calls = VENUE_PROFILES[String(race?.venueId || '')]?.calls;
+  if (!calls) return '';
+  const wet = resolveTrackCondition(race) !== '良';
+  const pool = wet && calls.wet && phase === 'turn' ? calls.wet : calls[phase];
+  if (!pool?.length) return '';
+  const id = String(race?.id || race?.name || 'race');
+  let hash = Math.abs(Number(salt) || 0);
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  return pool[hash % pool.length];
+}
+
+export function venueStaminaMultiplier(race) {
+  return VENUE_PROFILES[String(race?.venueId || '')]?.staminaMultiplier || 1;
+}
 
 export function venueStyleMultiplier(race, style) {
   const profile = VENUE_PROFILES[String(race?.venueId || '')];
@@ -61,7 +78,15 @@ export function venueAbilityBonus(race, stats) {
 }
 
 export function venueFeatureHint(race) {
-  return VENUE_PROFILES[String(race?.venueId || '')]?.hint || '';
+  const profile = VENUE_PROFILES[String(race?.venueId || '')];
+  if (!profile) return '';
+  if (race?.venueId === 'parislongchamp' && resolveTrackCondition(race) !== '良') {
+    return `${profile.hint} 道悪ならさらにタフさが増します。`;
+  }
+  if (race?.venueId === 'churchill' && resolveTrackCondition(race) !== '良') {
+    return '深めの砂は道悪で締まり、時計が速まりやすい。長めの直線で差しも届きます。';
+  }
+  return profile.hint;
 }
 
 

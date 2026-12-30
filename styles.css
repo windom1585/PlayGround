@@ -882,6 +882,7 @@ em { font-style: normal; }
   color: #7a5413;
 }
 .rg-badge.is-strong { background: rgba(231, 184, 75, .3); color: #f6de9c; border-color: rgba(231, 184, 75, .55); }
+.race-growth.is-strong .rg-badge.is-win { background: #f4d27b; color: #173326; border-color: #fff0bd; box-shadow: 0 0 0 1px rgba(23, 51, 38, .22); }
 .rg-message { margin: 5px 0 0; font-size: 11.5px; line-height: 1.55; font-weight: 700; color: #8a5e14; }
 .rg-message.is-strong { color: #f8e6b8; }
 .rg-chips { margin-top: 7px; }
