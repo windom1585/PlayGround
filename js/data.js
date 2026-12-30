@@ -1918,7 +1918,82 @@ function assignRaceWeather(race) {
   race.trackCondition = RACE_TRACK_CONDITIONS.includes(trackCondition) ? trackCondition : '良';
 }
 
-for (const race of RACES) assignRaceWeather(race);
+// Venue assignments for the existing fictional race program. Named race-frame
+// analogues are mapped explicitly; generic program races use a direction-safe
+// central-course rotation. This is metadata only and does not alter schedules.
+const VENUE_DIRECTORY = Object.freeze({
+  tokyo: { name: '東京競馬場', short: '東京' },
+  nakayama: { name: '中山競馬場', short: '中山' },
+  kyoto: { name: '京都競馬場', short: '京都' },
+  hanshin: { name: '阪神競馬場', short: '阪神' },
+  chukyo: { name: '中京競馬場', short: '中京' },
+  niigata: { name: '新潟競馬場', short: '新潟' },
+  fukushima: { name: '福島競馬場', short: '福島' },
+  kokura: { name: '小倉競馬場', short: '小倉' },
+  sapporo: { name: '札幌競馬場', short: '札幌' },
+  hakodate: { name: '函館競馬場', short: '函館' },
+  parislongchamp: { name: ROUTE_INFO['芝'].venue, short: 'ロンシャン' },
+  meydan: { name: ROUTE_INFO['ダート'].venue, short: 'メイダン' },
+  churchill: { name: 'チャーチルダウンズ競馬場（持ち回り開催の代表場）', short: 'チャーチル' },
+});
+
+const RACE_VENUE_OVERRIDES = Object.freeze({
+  // Existing main program and overseas finals.
+  debut: 'nakayama', 'debut-sprint': 'hakodate', 'wakaba-mile': 'nakayama', 'seiran-mile': 'nakayama',
+  'seisou-juvenile': 'hanshin', 'sokyu-kinen': 'tokyo', 'grand-prix': 'tokyo',
+  'debut-dirt': 'hanshin', 'debut-dirt-sprint': 'kokura', 'wakaba-dirt': 'nakayama',
+  'wakaba-dirt-sprint': 'fukushima', 'seisou-dirt': 'hanshin', 'seiran-dirt': 'hanshin',
+  'seiran-dirt-mile': 'hanshin', 'sokyu-dirt-kinen': 'nakayama', 'sokyu-dirt': 'nakayama',
+  arc: 'parislongchamp', dubai: 'meydan', 'bc-classic': 'churchill',
+  // Juvenile and classic race frames.
+  'prog-2y-natsugumo': 'hakodate', 'prog-2y-shiokaze': 'niigata', 'shurei-juvenile': 'tokyo',
+  'prog-2y-akibare': 'tokyo', 'shimotsuki-juvenile': 'kyoto', 'prog-2y-momiji': 'tokyo',
+  'kyoraku-juvenile': 'kyoto', 'yukitsubaki-juvenile-fillies': 'hanshin', 'prog-2y-fuyuboshi': 'nakayama',
+  'baika-stakes': 'kyoto', 'kangetsu-stakes': 'nakayama', 'prog-akibare-mile': 'tokyo',
+  'yukima-stakes': 'tokyo', 'hanadayori-sho': 'hanshin', 'wakaba-taisho': 'nakayama',
+  'haruhayate-stakes': 'chukyo', 'filly-sprint-crown': 'hanshin', 'satsuki-sho': 'nakayama',
+  'shunyo-taisho': 'nakayama', 'hanazono-taisho': 'tokyo', 'filly-middle-crown': 'tokyo',
+  'tokyo-yushun': 'tokyo', 'prog-aoba-sprint': 'fukushima', 'akizakura-taisho': 'hanshin',
+  'prog-tsukimi-middle': 'hanshin', 'filly-autumn-crown': 'kyoto', 'kikka-sho': 'kyoto',
+  // Turf graded race frames (the existing race names remain unchanged).
+  'wakamatsu-stakes': 'nakayama', 'prog-kanbai-mile': 'kyoto', 'prog-shinshun-cup': 'kyoto',
+  'prog-yukidoke-sprint': 'kyoto', 'prog-hayate-sprint': 'chukyo', 'prog-risshun-kinen': 'nakayama',
+  'prog-wakakusa-kinen': 'chukyo', 'prog-minazuki-middle': 'hanshin', 'prog-natsuowari-long': 'nakayama',
+  'osaka-hai': 'hanshin', 'hanameguri-sho': 'kyoto', 'prog-hanashin-sprint': 'nakayama',
+  'tenno-sho-spring': 'kyoto', 'kunpu-queen-sho': 'tokyo', 'prog-shinryoku-mile': 'tokyo',
+  'prog-harukaze-mile': 'tokyo', 'prog-konpeki-mile': 'tokyo', 'takarazuka-kinen': 'hanshin',
+  'prog-natsugumo-mile': 'fukushima', 'prog-hoshimatsuri-mile': 'niigata',
+  'prog-shiokaze-sprint': 'sapporo', 'prog-seika-middle': 'sapporo',
+  'tsukishiro-stakes': 'hanshin', 'prog-akibare-sprint': 'nakayama',
+  'prog-momiji-mile': 'tokyo', 'prog-kinshu-middle': 'kyoto', 'tenno-sho-autumn': 'tokyo',
+  'shiragiku-queen-sho': 'kyoto', 'prog-banshu-middle': 'kyoto', 'japan-cup': 'tokyo',
+  'prog-saibo-middle': 'nakayama', 'prog-fuyuboshi-mile': 'nakayama',
+  'prog-kogarashi-sprint': 'hanshin', 'arima-kinen': 'nakayama',
+  // Domestic dirt program. Venue is course metadata; surface stays as authored.
+  'japan-dirt-classic': 'nakayama', 'february-stakes': 'tokyo', 'kawasaki-kinen': 'tokyo',
+  'teio-sho': 'tokyo', 'jbc-classic': 'kyoto', 'champions-cup': 'chukyo', 'tokyo-daishoten': 'tokyo',
+});
+
+const LEFT_VENUE_ROTATION = ['tokyo', 'chukyo', 'niigata'];
+const RIGHT_VENUE_ROTATION = ['nakayama', 'kyoto', 'hanshin', 'fukushima', 'kokura', 'sapporo', 'hakodate'];
+
+function assignRaceVenue(race) {
+  const explicitId = RACE_VENUE_OVERRIDES[race.id];
+  const left = String(race.course || '').includes('左');
+  const month = Math.max(1, Math.min(12, Number(race.month) || 1));
+  const distanceBucket = Math.floor((Number(race.distance) || 1600) / 600);
+  const pool = left ? LEFT_VENUE_ROTATION : RIGHT_VENUE_ROTATION;
+  const venueId = explicitId || pool[(month + distanceBucket) % pool.length];
+  const venue = VENUE_DIRECTORY[venueId] || VENUE_DIRECTORY.tokyo;
+  race.venueId = venueId;
+  race.venue = venue.name;
+  race.venueShort = venue.short;
+}
+
+for (const race of RACES) {
+  assignRaceVenue(race);
+  assignRaceWeather(race);
+}
 
 // Event-only overseas race. Kept outside RACES so it never enters the normal
 // calendar, race picker, or graded-race directory. Event handlers can resolve
@@ -1929,6 +2004,7 @@ export const EVENT_ONLY_RACES = Object.freeze([
     surface: 'ダート', name: 'BCクラシック', nameEn: 'BREEDERS’ CUP CLASSIC',
     grade: '海外GI', gradeKey: 'bc', distance: 2000, postTime: '17:25',
     weather: '晴', going: '良', course: 'ダート・左', theme: 'bc-classic',
+    venueId: 'churchill', venue: VENUE_DIRECTORY.churchill.name, venueShort: VENUE_DIRECTORY.churchill.short,
     purse: 700000000, tagline: 'アメリカの砂の頂点を懸けた世界決戦。',
     interactive: true,
     description: 'イベント限定の海外ダートGI。世界各地の強豪が集う2000m決戦。',
