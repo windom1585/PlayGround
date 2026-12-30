@@ -674,6 +674,17 @@ em { font-style: normal; }
 .mucha-buri-result > small { color: #6a7870; }
 .mbr-reward { display: grid; gap: 3px; padding-top: 7px; border-top: 1px solid #e5d8b5; font-size: 11px; }
 .mbr-reward b { color: #8b6415; }
+/* TEST_SHORTCUT: low-profile, temporary event test panel. */
+.test-shortcut-panel { margin-top: 10px; padding: 7px 9px; border: 1px dashed #c9c5b6; border-radius: 9px; color: #788078; background: rgba(248, 247, 241, .72); font-size: 10px; }
+.test-shortcut-panel summary { cursor: pointer; font-weight: 700; color: #69756d; }
+.test-shortcut-panel summary b { margin-left: 6px; color: #9b6b17; }
+.tsp-body { display: grid; gap: 5px; padding-top: 7px; }
+.tsp-status { display: grid; gap: 2px; padding: 5px 7px; border-radius: 6px; background: #f1f0e9; color: #68736b; }
+.tsp-status b { color: #35483e; }
+.tsp-body > button { width: 100%; padding: 5px 7px; border: 1px solid #d8d8ce; border-radius: 6px; background: #faf9f4; color: #626c65; font: inherit; text-align: left; cursor: pointer; }
+.tsp-body > button:hover { border-color: #aaa38e; color: #32473b; }
+.tsp-body > button.tsp-end { border-color: #cfb978; color: #795d22; font-weight: 700; }
+.tsp-body > small { font-size: 9px; line-height: 1.4; color: #858b85; }
 @media (max-width: 560px) {
   .mucha-buri-route { grid-template-columns: auto minmax(0, 1fr); }
   .mucha-buri-route i { display: none; }

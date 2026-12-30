@@ -405,7 +405,7 @@ function loadSave() {
       || (Array.isArray(s.races)
         && s.races.some((r) => r && (!r.rewards || !r.rewards.gains || !r.rewards.raceGrowth || !r.rewards.raceGrowth.gains)));
     const normalized = normalizeState(s);
-    if (needsMigration) {
+    if (needsMigration && !testShortcutActive) { // TEST_SHORTCUT: never migrate/write a slot during an isolated trial.
       // Persist normalized fields additively so legacy saves keep all prior data.
       try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...normalized, version: SAVE_VERSION })); } catch { /* ignore */ }
     }
@@ -414,9 +414,11 @@ function loadSave() {
 }
 function saveState() {
   if (!state) return;
+  if (testShortcutActive) return; // TEST_SHORTCUT: the trial horse is memory-only.
   try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...state, version: SAVE_VERSION })); } catch { /* ignore */ }
 }
 function clearSave() {
+  if (testShortcutActive) return; // TEST_SHORTCUT: preserve the user's existing career slot.
   try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
 }
 
@@ -448,16 +450,20 @@ function loadPersistent() {
     if (raw) parsed = JSON.parse(raw);
   } catch { /* fall through to defaults */ }
   const normalized = normalizePersistent(parsed);
-  try { localStorage.setItem(PERSIST_KEY, JSON.stringify(normalized)); } catch { /* ignore */ }
+  if (!testShortcutActive) { // TEST_SHORTCUT: avoid normalization writes in an isolated trial.
+    try { localStorage.setItem(PERSIST_KEY, JSON.stringify(normalized)); } catch { /* ignore */ }
+  }
   return normalized;
 }
 
 function savePersistent() {
   if (!persistent) return;
+  if (testShortcutActive) return; // TEST_SHORTCUT: rewards/facility changes stay in the disposable in-memory copy.
   try { localStorage.setItem(PERSIST_KEY, JSON.stringify({ ...persistent, version: PERSIST_VERSION })); } catch { /* ignore */ }
 }
 
 function clearPersistent() {
+  if (testShortcutActive) return; // TEST_SHORTCUT: preserve the user's persistent wallet and facilities.
   try { localStorage.removeItem(PERSIST_KEY); } catch { /* ignore */ }
 }
 
@@ -580,6 +586,8 @@ function ensurePersistent() {
 
 let state = null;
 let persistent = null;
+let testShortcutActive = false; // TEST_SHORTCUT: non-persistent disposable race/event test mode.
+let testShortcutBackup = null; // TEST_SHORTCUT: original in-memory career/meta snapshot for immediate restoration.
 let titleSave = null;
 let renderedScreen = null;
 let titleAnim = null;
@@ -1112,6 +1120,125 @@ function handleMuchaBuriResult(entry) {
       ? '厳しい連戦をよく乗り切ったね。世界を相手に走った経験は、きっとこの馬の力になるよ。'
       : '今回は結果が届かなかったけれど、最後まで挑戦したことが大切だよ。次はもっといい形に仕上げよう。';
   return { comment, reward };
+}
+
+// TEST_SHORTCUT: isolate all test careers in memory and preserve the live save/meta snapshots.
+function beginTestShortcut(route, skipToBc = false) {
+  if (!state || testShortcutActive) return;
+  const isDirt = route === 'ダート';
+  const prompt = skipToBc
+    ? '専用の芝ルート仮馬を作り、凱旋門賞1着完走済み・11月のBC出走候補状態にします。既存セーブは変更されません。続けますか？'
+    : `専用の${isDirt ? 'ダート' : '芝'}ルート仮馬に一時切替します。既存の馬・セーブ・所持金は変更されません。続けますか？`;
+  if (!window.confirm(prompt)) return;
+  const meta = ensurePersistent();
+  testShortcutBackup = {
+    state: structuredClone(state),
+    persistent: structuredClone(meta),
+  };
+  testShortcutActive = true;
+
+  const testState = structuredClone(state);
+  const testRoute = skipToBc ? '芝' : (isDirt ? 'ダート' : '芝');
+  const eventAge = 4;
+  const eventMonth = testRoute === '芝' ? 10 : 3;
+  const offerIndex = periodIndexFromAgeMonth(eventAge, eventMonth);
+  testState.route = testRoute;
+  testState.horse = {
+    ...testState.horse,
+    name: `試走用ホース（${testRoute}）`,
+    trainerId: 'futami',
+    style: testRoute === '芝' ? '差し' : '先行',
+    gearId: testState.horse?.gearId || DEFAULT_GEAR_ID,
+    usedBlinkers: false,
+  };
+  testState.stats = { ...testState.stats, speed: 100, stamina: 100, kick: 100, start: 100, grit: 100 };
+  testState.condition = 100;
+  testState.energy = 100;
+  testState.monthIndex = skipToBc ? periodIndexFromAgeMonth(4, 11) : offerIndex;
+  syncStatePeriod(testState);
+  testState.trainingsThisMonth = 0;
+  testState.money = 0;
+  testState.races = [{
+    raceId: 'test-shortcut-qualification', raceName: '試走用・G1勝利実績', gradeKey: 'g1', pos: 1,
+    monthIndex: 0, age: 3, period: '3歳6月', rewards: { gains: {}, raceGrowth: { gains: {} } },
+  }];
+  testState.titles = [];
+  testState.finalInvited = true;
+  testState.arcInvited = true;
+  testState.g1Result = { raceId: 'test-shortcut-qualification', pos: 1, period: '3歳6月' };
+  testState.finalResult = null;
+  testState.arcResult = null;
+  testState.distanceAptitude = { sprint: '◎', mile: '○', middle: '◎', long: '○' };
+  testState.distanceRevealed = { sprint: true, mile: true, middle: true, long: true };
+  testState.eventRaceAcceptedId = null;
+  testState.muchaBuri = {
+    status: 'none', offeredAge: null, route: testRoute, firstLeg: null, secondLeg: null, rewardGranted: false,
+  };
+  if (skipToBc) {
+    const arcEntry = {
+      raceId: 'arc', raceName: '凱旋門賞', gradeKey: 'arc', pos: 1,
+      monthIndex: offerIndex, age: 4, period: '4歳10月', rewards: { gains: {}, raceGrowth: { gains: {} } },
+    };
+    testState.races.push(arcEntry);
+    testState.titles.push('arc');
+    testState.eventRaceAcceptedId = 'bc-classic';
+    testState.muchaBuri = {
+      status: 'accepted', offeredAge: 4, route: '芝', firstLeg: { raceId: 'arc', pos: 1, age: 4, period: '4歳10月' },
+      secondLeg: null, rewardGranted: false,
+    };
+    testState.finalResult = { raceId: 'arc', pos: 1, age: 4, period: '4歳10月' };
+    testState.arcResult = testState.finalResult;
+  }
+  state = testState;
+  ui.result = null;
+  ui.lastTraining = null;
+  ui.selectedRaceId = null;
+  ui.raceProgramSelectedId = null;
+  ui.screen = 'stable';
+  render();
+}
+
+// TEST_SHORTCUT: restore the original in-memory objects; no test progress is ever saved.
+function endTestShortcut() {
+  if (!testShortcutActive || !testShortcutBackup) return;
+  if (!window.confirm('試走を終了し、試走前の馬と画面に戻りますか？')) return;
+  testShortcutActive = false;
+  state = testShortcutBackup.state;
+  persistent = testShortcutBackup.persistent;
+  testShortcutBackup = null;
+  ui.muchaBuriModalOpen = false;
+  ui.result = null;
+  ui.lastTraining = null;
+  ui.selectedRaceId = null;
+  ui.raceProgramSelectedId = null;
+  ui.screen = 'stable';
+  closeModal();
+  render();
+}
+
+// TEST_SHORTCUT: read-only view of the live event and candidate checks.
+function testShortcutPanelHTML() {
+  const acceptedId = state?.eventRaceAcceptedId || '';
+  const arcComplete = state?.muchaBuri?.firstLeg?.raceId === 'arc'
+    || (state?.races || []).some((entry) => entry?.raceId === 'arc');
+  const bcAvailable = statePeriod().month === 11
+    && currentRaceCandidates().some((race) => race.id === 'bc-classic');
+  return `<details class="test-shortcut-panel">
+    <summary>試走用（仮）${testShortcutActive ? '<b>試走中</b>' : ''}</summary>
+    <div class="tsp-body">
+      <div class="tsp-status" aria-live="polite">
+        <span>BC受諾フラグ：<b>${acceptedId ? `ON（${esc(acceptedId)}）` : 'OFF'}</b></span>
+        <span>凱旋門賞 第1戦：<b>${arcComplete ? '済' : '未'}</b></span>
+        <span>BC出走候補：<b>${bcAvailable ? '可' : '不可'}</b></span>
+      </div>
+      ${testShortcutActive
+        ? '<button type="button" class="tsp-end" data-action="end-test-shortcut">試走を終了して元に戻す</button>'
+        : `<button type="button" data-action="start-test-shortcut" data-route="芝">試走：仮馬（芝・10月・最強）</button>
+           <button type="button" data-action="start-test-shortcut" data-route="ダート">試走：仮馬（ダート・3月・最強）</button>
+           <button type="button" data-action="start-test-shortcut" data-route="芝" data-skip-to-bc="true">試走：仮馬で凱旋門1着スキップ→11月</button>`}
+      <small>仮馬の進行・報酬は保存されません。リロードでも試走を終了できます。</small>
+    </div>
+  </details>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -2343,6 +2470,7 @@ function renderStable() {
           ${nextRaceCardHTML()}
           ${canRetire(state) ? `<button type="button" class="btn btn-outline retire-btn" data-action="open-retire">任意引退する <small>4歳1月以降</small></button>` : ''}
           <p class="goal-note">${esc(route.goalText)}<br>1ヶ月に最大2回の調教。休養・レースで月が進みます。進行状況は自動保存されます。</p>
+          ${testShortcutPanelHTML()}<!-- TEST_SHORTCUT: temporary disposable test controls/status -->
         </aside>
       </div>
       ${mobileSkipBarHTML(period, isLastMonth, races.length)}
@@ -4924,12 +5052,20 @@ function handleAction(action, el, e) {
       sound.select();
       render();
       break;
+    case 'start-test-shortcut': // TEST_SHORTCUT: each button swaps only the in-memory career copy.
+      beginTestShortcut(el.dataset.route, el.dataset.skipToBc === 'true');
+      break;
+    case 'end-test-shortcut': // TEST_SHORTCUT: return to the untouched in-memory snapshot.
+      endTestShortcut();
+      break;
     case 'modal-overlay':
       if (e.target === el) closeModal();
       break;
     case 'toggle-sound':
       sound.setEnabled(!sound.enabled);
-      try { localStorage.setItem(SOUND_KEY, sound.enabled ? '1' : '0'); } catch { /* ignore */ }
+      if (!testShortcutActive) { // TEST_SHORTCUT: do not write any localStorage key while the disposable trial is active.
+        try { localStorage.setItem(SOUND_KEY, sound.enabled ? '1' : '0'); } catch { /* ignore */ }
+      }
       renderChrome();
       break;
     case 'open-reset':
@@ -4987,6 +5123,7 @@ function handleAction(action, el, e) {
       break;
     }
     case 'import-save-code': {
+      if (testShortcutActive) { toast('試走中はセーブデータを復元できません'); break; } // TEST_SHORTCUT
       const input = document.getElementById('save-code-import');
       const feedback = document.getElementById('transfer-feedback');
       if (!input) break;
@@ -5019,6 +5156,7 @@ function handleAction(action, el, e) {
       break;
     }
     case 'confirm-full-reset':
+      if (testShortcutActive) { toast('試走中は初期化できません。試走を終了してください'); break; } // TEST_SHORTCUT
       stopRaceLoop();
       clearSave();
       clearPersistent();
