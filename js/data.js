@@ -318,13 +318,17 @@ export function isGradedRace(race) {
 }
 
 // Stage-based soft cap: low stats grow normally, high stats slow down stepwise.
-// 75+ ≈60%, 85+ ≈35%, 92+ ≈15% so prime seasons gradually approach 99-100.
+// 75+ 60%, 85+ 35%, 92+ 15%, then 100+ 8%, 110+ 4%, 120+ 2% toward 127.
 export function statGrowthBrake(value) {
   const v = Number(value) || 0;
   if (v < 75) return 1;
   if (v < 85) return 0.6;
   if (v < 92) return 0.35;
-  return 0.15;
+  if (v < 100) return 0.15;
+  if (v < 110) return 0.08;
+  if (v < 120) return 0.04;
+  if (v < 127) return 0.02;
+  return 0;
 }
 
 // Growth-type starting ability differences (early high / normal standard / late modest).
@@ -333,7 +337,7 @@ export function startingStatsForGrowthType(stats, growthType) {
   const out = {};
   for (const m of STAT_META) {
     const base = Number.isFinite(Number(stats?.[m.key])) ? Number(stats[m.key]) : 50;
-    out[m.key] = Math.max(20, Math.min(100, Math.round(base + bonus)));
+    out[m.key] = Math.max(20, Math.min(127, Math.round(base + bonus)));
   }
   return out;
 }
