@@ -617,6 +617,7 @@ const ui = {
   preDebutAuto: null,
   helpOpen: false,
   paddockHorseNum: 8,
+  trainerJockeyDisclosure: { raceKey: null, open: false },
 };
 
 // ---------------------------------------------------------------------------
@@ -2672,6 +2673,11 @@ function raceIsScheduledNow(race) {
 
 function paddockJockeyPanelHTML(race) {
   const manualRace = isFinalRace(race);
+  const disclosureRaceKey = `${stateMonthIndex(state)}:${race?.id || ''}`;
+  if (ui.trainerJockeyDisclosure?.raceKey !== disclosureRaceKey) {
+    ui.trainerJockeyDisclosure = { raceKey: disclosureRaceKey, open: false };
+  }
+  const trainerJockeyDisclosureOpen = manualRace && ui.trainerJockeyDisclosure.open;
   const setup = getHorseJockeySetup(state.horse);
   const gearState = getHorseGearState(state.horse);
   const jockey = setup.jockey;
@@ -2710,7 +2716,7 @@ function paddockJockeyPanelHTML(race) {
     : '';
   const trainerJockeyControls = manualRace
     ? `<p class="js-manual-note">現在の調教師・騎手補正と作戦（脚質・仕掛け・馬具）は基礎走行に反映されます。仕掛け操作はあなたの入力で行われます。</p>
-      <details class="js-trainer-jockey-disclosure">
+      <details class="js-trainer-jockey-disclosure" data-race-key="${esc(disclosureRaceKey)}"${trainerJockeyDisclosureOpen ? ' open' : ''}>
         <summary>調教師・騎手を確認・変更</summary>
         <div class="js-trainer-jockey-body">
           ${trainerChoiceHTML(trainer.id, 'select-trainer', '担当調教師')}
@@ -5495,6 +5501,14 @@ document.addEventListener('click', (e) => {
   if (action === 'arc-push') return;
   handleAction(action, el, e);
 });
+
+document.addEventListener('toggle', (e) => {
+  const details = e.target;
+  if (!(details instanceof HTMLDetailsElement) || !details.matches('.js-trainer-jockey-disclosure')) return;
+  const raceKey = details.dataset.raceKey;
+  if (!raceKey || raceKey !== ui.trainerJockeyDisclosure?.raceKey) return;
+  ui.trainerJockeyDisclosure.open = details.open;
+}, true);
 
 document.addEventListener('input', (e) => {
   if (e.target && e.target.id === 'horse-name') {
