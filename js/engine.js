@@ -11,7 +11,7 @@ import { buildGearMods, formatGearName, isHighTensionHorse } from './gear.js';
 import { getTrainerMods, hasTrainerId } from './trainers.js';
 import {
   resolveTrackCondition, resolveCourseTags, trackStaminaMultiplier, trackStyleMultiplier,
-  courseStaminaMultiplier, courseStyleMultiplier,
+  courseStaminaMultiplier, courseStyleMultiplier, venueStyleMultiplier, venueAbilityBonus,
 } from './track.js';
 
 export const STYLES = ['逃げ', '先行', '差し', '追込'];
@@ -264,7 +264,9 @@ export function buildRaceContext(race, horses) {
     const trackStaminaMul = trackStaminaMultiplier(race, h.gearId)
       * courseStaminaMultiplier(race)
       * ((trackCondition !== '良' && trainerMods) ? trainerMods.wetStaminaMul : 1);
-    const trackStyleMul = trackStyleMultiplier(race, h.style) * courseStyleMultiplier(race, h.style);
+    const trackStyleMul = trackStyleMultiplier(race, h.style)
+      * courseStyleMultiplier(race, h.style)
+      * venueStyleMultiplier(race, h.style);
     // Hidden and revealed distance aptitudes both lightly shape race performance.
     const aptitudeTerm = (Number.isFinite(Number(h.aptitudeMod)) ? Number(h.aptitudeMod) : 0) * 0.45;
     const surface = race?.surface === 'ダート' ? 'ダート' : '芝';
@@ -291,7 +293,7 @@ export function buildRaceContext(race, horses) {
       abilityTerm: (raw[i] - meanRaw) * ABILITY_COEF + formBoost + aptitudeTerm
         + (jockeyMods?.abilityBonus || 0) + (gearMods?.abilityBonus || 0)
         + (trainerMods?.raceAbilityBonus || 0) + surfaceTrainerBonus
-        + wetTrainerBonus + topRaceTrainerBonus,
+        + wetTrainerBonus + topRaceTrainerBonus + venueAbilityBonus(race, s),
       startTerm: ((s.start - 70) / 100) * START_COEF + (jockeyMods?.startBonus || 0) + (gearMods?.startBonus || 0),
       gritTerm: ((s.grit - 80) / 100) * GRIT_COEF + (jockeyMods?.gritBonus || 0) + (gearMods?.gritBonus || 0),
       kickAmp,

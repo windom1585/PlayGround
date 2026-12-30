@@ -25,6 +25,45 @@ export const TRACK_STYLE_MULTIPLIERS = Object.freeze({
 // 道悪対策の馬具（シャドーロール）.
 export const WET_TRACK_GEAR_IDS = Object.freeze(['shadowroll']);
 
+// Small venue-specific tendencies. These sit beneath the existing course and
+// going rules so venue knowledge is noticeable but never decisive on its own.
+export const VENUE_PROFILES = Object.freeze({
+  tokyo: Object.freeze({ hint: '長い直線と緩い坂。切れ味を生かす差しがわずかに向きます。', front: 0.998, closing: 1.006, stats: { kick: 0.65, speed: 0.35 } }),
+  nakayama: Object.freeze({ hint: '小回りと急坂。スタートと先行力、最後の粘りが鍵です。', front: 1.006, closing: 0.997, stats: { start: 0.45, grit: 0.4, speed: 0.15 } }),
+  kyoto: Object.freeze({ hint: '右回りの平坦コース。下りからのスピード持続と折り合いが大切です。', front: 1.002, closing: 1.002, stats: { speed: 0.6, stamina: 0.4 } }),
+  hanshin: Object.freeze({ hint: '右回りでゴール前に急坂。根性と末脚が問われます。', front: 0.998, closing: 1.005, stats: { grit: 0.5, kick: 0.5 } }),
+  chukyo: Object.freeze({ hint: '左回りの長い直線と急坂。スタミナを残した差し脚が生きます。', front: 0.997, closing: 1.006, stats: { stamina: 0.45, grit: 0.35, kick: 0.2 } }),
+  niigata: Object.freeze({ hint: '左回りで直線が長く平坦。切れ味を持続できるかがポイントです。', front: 0.997, closing: 1.007, stats: { kick: 0.7, speed: 0.3 } }),
+  fukushima: Object.freeze({ hint: '小回りの右回り。先手を取るスタートと器用な立ち回り向きです。', front: 1.006, closing: 0.996, stats: { start: 0.55, speed: 0.45 } }),
+  kokura: Object.freeze({ hint: '小回りで平坦な右回り。スピードと先行力が少し生きます。', front: 1.005, closing: 0.997, stats: { speed: 0.55, start: 0.45 } }),
+  sapporo: Object.freeze({ hint: '大回りで平坦、洋芝のコース。持続力を保つ運びが向きます。', front: 1.001, closing: 1.001, stats: { stamina: 0.65, grit: 0.35 } }),
+  hakodate: Object.freeze({ hint: '洋芝・小回りで直線は短め。発馬と前めの位置取りが大切です。', front: 1.006, closing: 0.996, stats: { start: 0.6, speed: 0.4 } }),
+  parislongchamp: Object.freeze({ hint: '起伏のある芝と長い直線。折り合いと持続する末脚が鍵です。', front: 0.999, closing: 1.004, stats: { kick: 0.55, stamina: 0.45 } }),
+  meydan: Object.freeze({ hint: '広い左回りのダート。持続力を保ち、前半の位置取りも大切です。', front: 1.003, closing: 0.999, stats: { stamina: 0.55, grit: 0.45 } }),
+  churchill: Object.freeze({ hint: '米国ダートの左回り。前半の位置取りと最後まで粘る力が問われます。', front: 1.004, closing: 0.998, stats: { speed: 0.45, start: 0.3, grit: 0.25 } }),
+});
+
+export function venueStyleMultiplier(race, style) {
+  const profile = VENUE_PROFILES[String(race?.venueId || '')];
+  if (!profile) return 1;
+  const front = style === '逃げ' || style === '先行';
+  return front ? profile.front : profile.closing;
+}
+
+export function venueAbilityBonus(race, stats) {
+  const profile = VENUE_PROFILES[String(race?.venueId || '')];
+  if (!profile || !stats) return 0;
+  const weightedDeviation = Object.entries(profile.stats).reduce((sum, [key, weight]) => {
+    const value = Number(stats[key]);
+    return sum + (Number.isFinite(value) ? (value - 70) * weight : 0);
+  }, 0);
+  return weightedDeviation * 0.000008;
+}
+
+export function venueFeatureHint(race) {
+  return VENUE_PROFILES[String(race?.venueId || '')]?.hint || '';
+}
+
 
 // ---------------------------------------------------------------------------
 // Course feature tags (コース特徴)

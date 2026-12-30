@@ -43,7 +43,7 @@ import {
 } from './gear.js';
 import {
   resolveTrackCondition, resolveCourseTags, courseFeatureHint,
-  trackPreRaceHint, trackPostRaceMemo,
+  trackPreRaceHint, trackPostRaceMemo, venueFeatureHint,
 } from './track.js';
 import {
   TRAINERS, DEFAULT_TRAINER_ID, hasTrainerId, getHorseTrainer, normalizeHorseTrainer,
@@ -168,6 +168,10 @@ function weatherFXHTML(race) {
 
 function raceSurface(race) {
   return race && race.surface ? race.surface : '芝';
+}
+
+function raceVenueShort(race) {
+  return String(race?.venueShort || race?.venue || '');
 }
 
 function isDirtRace(race) {
@@ -961,6 +965,7 @@ function gradedRacesModalHTML() {
       return `<article class="gr-card is-${gradeKey}${isDirt ? ' is-dirt' : ''}">
         <div class="gr-card-top">
           ${gradeBadge(race)}
+          <span class="gr-venue" title="${esc(race.venue || '')}">${esc(raceVenueShort(race))}</span>
           <span class="gr-surface${isDirt ? ' is-dirt' : ''}">${esc(surface)} ${esc(String(race.distance))}m</span>
           <span class="gr-age">${esc(raceAgeLabel(race))}</span>
           ${statusChip}
@@ -1709,11 +1714,11 @@ function calendarRailHTML() {
         if (races.length > 1 && !res) tag += '+';
       }
       const title = race
-        ? `${age}歳${month}月：${race.name}（${race.grade}）${res ? ` → ${res.pos}着` : finalLocked ? '／招待制' : ''}`
+        ? `${age}歳${month}月：${race.name}（${race.grade}・${race.venue || raceVenueShort(race)}）${res ? ` → ${res.pos}着` : finalLocked ? '／招待制' : ''}`
         : isPreDebutPeriod(age, month)
           ? `${age}歳${month}月：デビュー前（調教・休養）`
           : `${age}歳${month}月：調教・休養`;
-      cells.push(`<div class="${classes.join(' ')}" title="${esc(title)}"><span class="week-num">${month}</span><span class="week-tag">${esc(tag)}</span></div>`);
+       cells.push(`<div class="${classes.join(' ')}" title="${esc(title)}"><span class="week-num">${month}</span><span class="week-tag">${esc(tag)}</span>${race ? `<span class="week-venue">${esc(raceVenueShort(race))}</span>` : ''}</div>`);
     }
     const isCurrentAge = currentPeriod.age === age;
     return `<div class="calendar-year${isCurrentAge ? ' is-current-age' : ''}">
@@ -1881,7 +1886,7 @@ function nextRaceCardHTML() {
   <section class="next-race" aria-label="次のレース">
     <div class="nr-top"><span class="nr-label">NEXT RACE</span><span class="nr-when">${esc(whenLabel)} ・ ${when}</span></div>
     <div class="nr-name">${esc(race.name)}</div>
-    <div class="nr-meta">${gradeBadge(race)}<span>${raceSurface(race)} ${race.distance}m</span><span class="dot">・</span><span>${esc(race.course)}</span>${note ? `<span class="dot">・</span><span>${esc(note)}</span>` : ''}</div>
+    <div class="nr-meta">${gradeBadge(race)}<span class="nr-venue">${esc(raceVenueShort(race))}</span><span>${raceSurface(race)} ${race.distance}m</span><span class="dot">・</span><span>${esc(race.course)}</span>${note ? `<span class="dot">・</span><span>${esc(note)}</span>` : ''}</div>
   </section>`;
 }
 
@@ -2134,11 +2139,13 @@ function raceProgramDetailHTML(race, route, period) {
     <div class="rd-meta-grid">
       <span><i>条件</i>${esc(condition)}</span>
       <span><i>馬場</i>${esc(raceSurface(race))} ${esc(String(race.distance))}m（${esc(race.course)}）</span>
+      <span><i>競馬場</i>${esc(race.venue || raceVenueShort(race))}</span>
       <span><i>馬場状態</i>${weatherBadgeHTML(race)}</span>
       <span><i>発走</i>${esc(race.postTime)} ／ ${period.age}歳${period.month}月</span>
       <span><i>1着賞金</i>${esc(formatMoney(firstPrize))}</span>
       <span><i>グレード</i>${esc(raceProgramGradeInfo(race).label)}</span>
     </div>
+    <div class="rd-hint rd-venue-hint"><b>競馬場のクセ</b>${esc(venueFeatureHint(race))}</div>
     <div class="rd-hint"><b>展開ヒント</b>${esc(racePaceHint(race))}${raceCourseHintHTML(race)}</div>
     <div class="rd-hint rd-track-hint"><b>馬場ヒント</b>${esc(trackPreRaceHint(race))}</div>
     <p class="rd-desc">${esc(race.description)}</p>
@@ -2180,7 +2187,7 @@ function raceSelectPanelHTML() {
       <button type="button" class="race-row${selected ? ' is-selected' : ''}" data-action="toggle-race-detail" data-id="${esc(race.id)}" aria-expanded="${selected ? 'true' : 'false'}" aria-controls="race-detail-${esc(race.id)}">
         <span class="race-row-no" aria-label="レース番号 ${esc(race.no)}">${esc(race.no)}</span>
         <span class="race-row-badge-cell"><span class="grade-badge race-row-badge grade-${info.key}">${esc(info.label)}</span></span>
-        <span class="race-row-name"><span class="rrn-text">${esc(race.name)}</span>${fillyOnly ? '<span class="filly-chip" title="牝馬限定" aria-label="牝馬限定">牝</span>' : ''}</span>
+        <span class="race-row-name"><span class="race-row-venue" title="${esc(race.venue || '')}">${esc(raceVenueShort(race))}</span><span class="rrn-text">${esc(race.name)}</span>${fillyOnly ? '<span class="filly-chip" title="牝馬限定" aria-label="牝馬限定">牝</span>' : ''}</span>
         <span class="race-row-dist" title="${esc(raceSurface(race))} ${esc(String(race.distance))}m">${esc(raceSurface(race))}${esc(String(race.distance))}</span>
         <span class="race-row-apt ${aptitudeGradeClass(apt.grade)}" title="${esc(aptTitle)}" aria-label="${esc(aptTitle)}">${esc(apt.grade)}</span>
         <span class="race-row-prize" aria-label="1着賞金 ${esc(formatMoney(firstPrize))}">${esc(formatMoney(firstPrize))}</span>
@@ -2861,6 +2868,7 @@ function renderRaceDay() {
         <div class="paddock-race-title">
           <span>${esc(race.no)} / ${esc(GRADE_LABEL[race.gradeKey] || race.grade)}</span>
           <strong>${esc(race.name)}</strong>
+          <small class="paddock-venue-hint"><b>${esc(race.venue || raceVenueShort(race))}</b> ／ ${esc(venueFeatureHint(race))}</small>
         </div>
         <div class="paddock-race-meta">${raceSurface(race)} ${race.distance}m　${weatherBadgeHTML(race)}　発走 ${esc(race.postTime)}　距離適性 ${esc(raceApt.cat.label)} <b>${esc(raceApt.grade)}</b></div>
       </header>
@@ -2986,7 +2994,7 @@ function renderRaceView() {
           ${gradeBadge(race)}
           <h2>${esc(race.name)}</h2>
           ${weatherBadgeHTML(race)}
-          <span class="rv-meta">${esc(periodLabel(stateMonthIndex(state)))} ／ ${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span>
+          <span class="rv-meta">${esc(periodLabel(stateMonthIndex(state)))} ／ ${esc(raceVenueShort(race))} ／ ${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span>
         </div>
         <div class="rv-place" id="rv-place"><b>8</b>番手</div>
       </div>
@@ -3760,6 +3768,9 @@ function finishRace(run) {
     if (pos === 1 && !state.titles.includes(race.id)) state.titles.push(race.id);
   }
   entry.trainerEvent = handleMuchaBuriResult(entry);
+  // The event reward is added after the race-prize snapshot above; keep the
+  // result card in sync with the header's post-event wallet total.
+  entry.fundsAfter = persistentData.funds;
   // A race always completes the month. Completing 7y December auto-retires.
   completeMonth(state);
   ui.result = { ...entry, race };
@@ -4545,7 +4556,7 @@ function renderResult() {
           <div class="res-headline">
             <p class="res-kicker">${esc(kicker)}</p>
             <h2 class="res-title">${esc(title)}</h2>
-            <div class="res-race">${gradeBadge(race)}<b>${esc(race.name)}</b><span>${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span><span class="res-track-badge"><i>馬場状態</i>${weatherBadgeHTML(resultWeatherRace)}</span>${res.photoFinish ? '<span class="photo-chip">PHOTO FINISH</span>' : ''}</div>
+            <div class="res-race">${gradeBadge(race)}<span class="res-venue">${esc(raceVenueShort(race))}</span><b>${esc(race.name)}</b><span>${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span><span class="res-track-badge"><i>馬場状態</i>${weatherBadgeHTML(resultWeatherRace)}</span>${res.photoFinish ? '<span class="photo-chip">PHOTO FINISH</span>' : ''}</div>
             <div class="res-time">
               <div><span>タイム</span><b>${formatTime(res.time)}</b></div>
               <div><span>上がり3F</span><b>${formatLast3f(res.last3f)}</b></div>
