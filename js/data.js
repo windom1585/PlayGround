@@ -344,7 +344,7 @@ export function startingStatsForGrowthType(stats, growthType) {
 
 // ---------------------------------------------------------------------------
 // 生産（配合）データ — 実在の牡馬・牝馬
-// stats are 0-127 ratings used to shape the foal's starting ability.
+// 基礎能力は0〜100を基準に表示し、条件次第でさらに伸びる能力値として配合の初期能力に反映する。
 // ---------------------------------------------------------------------------
 export const BREEDING_SIRES = [
   {
