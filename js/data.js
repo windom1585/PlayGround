@@ -769,9 +769,9 @@ export const RACES = [
     ],
   },
   {
-    id: 'arc', week: 18, no: '6R', age: 3, surface: '芝', name: '凱旋門賞', nameEn: "PRIX DE L'ARC DE TRIOMPHE", grade: 'GI', gradeKey: 'arc',
+    id: 'arc', week: 18, no: '6R', age: 3, surface: '芝', name: '凱旋門賞', nameEn: "PRIX DE L'ARC DE TRIOMPHE", grade: '海外GI', gradeKey: 'arc',
     distance: 2400, postTime: '17:00', weather: '晴', going: '良', course: '芝・右', theme: 'paris',
-    purse: 500000000, tagline: '欧州の頂点。世界最強を決める一戦。', invitationOnly: true, interactive: true,
+    purse: 700000000, tagline: '欧州の頂点。世界最強を決める一戦。', invitationOnly: true, interactive: true,
     description: '対象の芝GIを制した者だけが挑める、世界最高峰の2400m。',
     rivals: [
       r(1, 'モンパルナスキング', 'L. デュポン', '先行', [94, 92, 92, 88, 90], [1, 2, 1], '欧州王者。王道の先行策で押し切る。', 'goldBlack', 0, '牡4 58.0kg'),
@@ -939,9 +939,9 @@ RACES.push(
     ],
   },
   {
-    id: 'dubai', week: 18, no: '6R', age: 3, surface: 'ダート', name: 'ドバイワールドカップ', nameEn: 'DUBAI WORLD CUP', grade: 'GI', gradeKey: 'dubai',
+    id: 'dubai', week: 18, no: '6R', age: 3, surface: 'ダート', name: 'ドバイワールドカップ', nameEn: 'DUBAI WORLD CUP', grade: '海外GI', gradeKey: 'dubai',
     distance: 2000, postTime: '20:40', weather: '晴', going: '良', course: 'ダート・左', theme: 'dubai',
-    purse: 600000000, tagline: '砂漠の頂点。世界最強を決める一戦。', invitationOnly: true, interactive: true,
+    purse: 700000000, tagline: '砂漠の頂点。世界最強を決める一戦。', invitationOnly: true, interactive: true,
     description: '対象のダートGIを制した者だけが挑める、世界最高峰のダート2000m。',
     rivals: [
       r(1, 'メイダンモナーク', 'R. アル・ファラシ', '先行', [95, 93, 92, 90, 92], [1, 2, 1], 'UAEの英雄。王道の先行策で押し切る。', 'goldBlack', 0, '牡5 57.0kg'),
@@ -2005,7 +2005,7 @@ export const EVENT_ONLY_RACES = Object.freeze([
     grade: '海外GI', gradeKey: 'bc', distance: 2000, postTime: '17:25',
     weather: '晴', going: '良', course: 'ダート・左', theme: 'bc-classic',
     venueId: 'churchill', venue: 'アメリカ・チャーチルダウンズ競馬場', venueShort: VENUE_DIRECTORY.churchill.short,
-    purse: 700000000, tagline: 'アメリカの砂の頂点を懸けた世界決戦。',
+    purse: 600000000, tagline: 'アメリカの砂の頂点を懸けた世界決戦。',
     interactive: true,
     description: '世界各地の強豪が集う、海外ダート2000m決戦。',
     rivals: [
