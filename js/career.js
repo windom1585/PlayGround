@@ -411,6 +411,7 @@ function statWeightsFor(distance, style) {
 export const TRAINING_SCALE = 0.86;
 // Even a peak-growth, max-facility, successful hard session stays in the +6..7 band.
 export const MAX_SESSION_STAT_GAIN = 7;
+export const MAX_ABILITY_STAT = 127;
 
 const AUTO_REASONS = {
   hill: 'スピードと根性を伸ばします。',
@@ -584,7 +585,7 @@ export function previewTrainingGain(state, t, inten, statKey, opts = {}) {
   const gainDef = t.gains[statKey];
   if (!gainDef) return null;
   const cur = state.stats[statKey];
-  if (cur >= 100) return null;
+  if (cur >= MAX_ABILITY_STAT) return null;
   const [lo, hi] = gainDef;
   const { eff } = trainingParams(state, t, inten, opts);
   const facilities = opts.facilities || state?.facilities || {};
@@ -603,8 +604,8 @@ export function previewTrainingGain(state, t, inten, statKey, opts = {}) {
   const scale = inten.gain * eff * dim * potential * growthMod * TRAINING_SCALE * facilityBonus * trainerBonus;
   const minRaw = lo * scale * (inten.risk ? inten.failFactor : 1);
   const maxRaw = hi * scale * (inten.risk ? inten.successBonus : 1.08);
-  const min = Math.min(100 - cur, MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(minRaw)));
-  const max = Math.min(100 - cur, MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(maxRaw)));
+  const min = Math.min(MAX_ABILITY_STAT - cur, MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(minRaw)));
+  const max = Math.min(MAX_ABILITY_STAT - cur, MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(maxRaw)));
   return { min, max };
 }
 
@@ -649,7 +650,7 @@ export function applyTraining(state, monthIndex, trainingId, intensityId, opts =
     if (inten.risk) g *= riskSuccess ? inten.successBonus : inten.failFactor;
     const before = state.stats[stat];
     const gain = Math.min(MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(g)));
-    state.stats[stat] = Math.min(100, state.stats[stat] + gain);
+    state.stats[stat] = Math.min(MAX_ABILITY_STAT, state.stats[stat] + gain);
     if (state.stats[stat] > before) gains[stat] = state.stats[stat] - before;
   }
   if (isRest) {
@@ -968,7 +969,7 @@ export function grantRaceRewards(state, race, pos) {
   const raceGrowthGains = {};
   const growRaceStat = (key, minAmount, maxAmount, totalCap = 2) => {
     const cur = Number(state.stats?.[key]);
-    if (!Number.isFinite(cur) || cur >= 100) return 0;
+    if (!Number.isFinite(cur) || cur >= MAX_ABILITY_STAT) return 0;
     const alreadyGained = raceGrowthGains[key] || 0;
     const remainingCap = Math.max(0, totalCap - alreadyGained);
     if (remainingCap <= 0) return 0;
@@ -981,7 +982,7 @@ export function grantRaceRewards(state, race, pos) {
     const rounded = whole + (raceRng() < rawScaled - whole ? 1 : 0);
     const scaled = Math.min(maxAmount, remainingCap, rounded);
     if (scaled <= 0) return 0;
-    const after = Math.min(100, cur + scaled);
+    const after = Math.min(MAX_ABILITY_STAT, cur + scaled);
     const actual = after - cur;
     if (actual > 0) {
       state.stats[key] = after;
