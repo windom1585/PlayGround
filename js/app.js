@@ -1865,7 +1865,8 @@ function horseCardHTML(preview) {
       ${state.titles.length ? state.titles.map((id) => {
         const race = getRaceById(id);
         if (!race) return '';
-        const cls = String(race.gradeKey || '').toLowerCase() === 'g1' ? ' is-g1' : ' is-major';
+        const gradeKey = String(race.gradeKey || '').toLowerCase();
+        const cls = ['g1', 'arc', 'dubai', 'bc'].includes(gradeKey) ? ' is-g1' : ' is-major';
         return `<span class="title-badge${cls}">${esc(race.name)}</span>`;
       }).join('') : '<span class="title-empty">まだなし</span>'}
     </div>
