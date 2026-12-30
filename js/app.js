@@ -327,6 +327,15 @@ function normalizeState(s) {
   // Keep the legacy flag in sync so older v4 saves keep loading cleanly.
   s.arcInvited = !!s.finalInvited;
   if (!s.finalResult && s.arcResult) s.finalResult = s.arcResult;
+  if (!s.muchaBuri || typeof s.muchaBuri !== 'object') {
+    s.muchaBuri = { status: 'none', offeredAge: null, route: null, firstLeg: null, secondLeg: null, rewardGranted: false };
+  } else {
+    if (typeof s.muchaBuri.status !== 'string') s.muchaBuri.status = 'none';
+    if (s.muchaBuri.offeredAge != null && !Number.isFinite(Number(s.muchaBuri.offeredAge))) s.muchaBuri.offeredAge = null;
+    if (s.muchaBuri.firstLeg && typeof s.muchaBuri.firstLeg !== 'object') s.muchaBuri.firstLeg = null;
+    if (s.muchaBuri.secondLeg && typeof s.muchaBuri.secondLeg !== 'object') s.muchaBuri.secondLeg = null;
+    if (typeof s.muchaBuri.rewardGranted !== 'boolean') s.muchaBuri.rewardGranted = false;
+  }
   if (typeof s.finished !== 'boolean') s.finished = false;
   if (!s.growthType || !GROWTH_TYPES.some((g) => g.id === s.growthType)) {
     s.growthType = 'normal';
@@ -667,6 +676,7 @@ function createState(naming) {
     titles: [],
     finalInvited: false,
     arcInvited: false,
+    muchaBuri: { status: 'none', offeredAge: null, route: null, firstLeg: null, secondLeg: null, rewardGranted: false },
     finished: false,
     retired: false,
     autoRetired: false,
@@ -1019,6 +1029,89 @@ function openModal(html, extraClass = '') {
 function closeModal() {
   const root = document.getElementById('modal-root');
   if (root) root.innerHTML = '';
+  if (ui.muchaBuriModalOpen && state?.muchaBuri?.status === 'offered') {
+    state.muchaBuri.status = 'declined';
+    state.muchaBuriModalOpen = false;
+    saveState();
+  }
+}
+
+function muchaBuriOfferHTML(route, age) {
+  const first = route === '芝' ? '凱旋門賞（10月・芝2400m）' : 'ドバイワールドカップ（3月・ダート2000m）';
+  const second = route === '芝' ? 'BCクラシック（11月・ダート2000m）' : '宝塚記念（6月・芝2200m）';
+  return `<p class="eyebrow">TRAINER CHALLENGE ／ FUTAMI</p>
+    <h3 class="modal-title">無茶振りローテの提案</h3>
+    <div class="modal-body mucha-buri-modal">
+      <p>担当調教師・<b>双海 湊</b>から、${age}歳シーズンの特別な連続挑戦が提案されました。</p>
+      <div class="mucha-buri-route"><b>第1戦</b><span>${first}</span><i>→</i><b>第2戦</b><span>${second}</span></div>
+      <p>受けると第1戦のあと、指定された第2戦にも挑戦できます。断ってもペナルティはなく、通常どおり進行します。</p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-action="decline-mucha-buri">今回は断る</button>
+      <button type="button" class="btn btn-gold" data-action="accept-mucha-buri">ローテを受ける ${ICON.arrow}</button>
+    </div>`;
+}
+
+function maybeOfferMuchaBuri() {
+  if (!state || ui.screen !== 'stable' || state.finished
+    || getHorseTrainer(state.horse).id !== 'futami'
+    || !isFinalInvited()) return;
+  const period = statePeriod();
+  if (period.age < 4 || period.age > 7) return;
+  const route = state.route === 'ダート' ? 'ダート' : '芝';
+  const offerMonth = route === '芝' ? 10 : 3;
+  if (period.month !== offerMonth) return;
+  const event = state.muchaBuri;
+  if (event.status === 'accepted' || event.status === 'completed') return;
+  if (event.status === 'declined' && Number(event.offeredAge) === period.age) return;
+  const root = document.getElementById('modal-root');
+  if (root?.innerHTML) return;
+  event.status = 'offered';
+  event.offeredAge = period.age;
+  event.route = route;
+  saveState();
+  ui.muchaBuriModalOpen = true;
+  openModal(muchaBuriOfferHTML(route, period.age), 'mucha-buri-modal');
+}
+
+function handleMuchaBuriResult(entry) {
+  const event = state?.muchaBuri;
+  if (!event || event.status !== 'accepted') return null;
+  const firstId = event.route === '芝' ? 'arc' : 'dubai';
+  const secondId = event.route === '芝' ? 'bc-classic' : 'takarazuka-kinen';
+  const legResult = { raceId: entry.raceId, pos: entry.pos, period: entry.period, age: entry.age };
+  if (entry.raceId === firstId) {
+    event.firstLeg = legResult;
+    saveState();
+    return null;
+  }
+  if (entry.raceId !== secondId || !event.firstLeg || event.rewardGranted) return null;
+  event.secondLeg = legResult;
+  event.status = 'completed';
+  const strongFinish = event.firstLeg.pos <= 5 || entry.pos <= 5;
+  const sweep = event.firstLeg.pos === 1 && entry.pos === 1;
+  let reward = null;
+  if (strongFinish || sweep) {
+    const gains = sweep
+      ? { speed: 4, stamina: 4, kick: 3, grit: 2 }
+      : { speed: 2, stamina: 2, kick: 2, grit: 1 };
+    for (const [key, amount] of Object.entries(gains)) {
+      state.stats[key] = Math.min(100, (Number(state.stats[key]) || 0) + amount);
+    }
+    state.condition = Math.min(100, state.condition + (sweep ? 15 : 10));
+    const prize = sweep ? 100_000_000 : 50_000_000;
+    state.money += prize;
+    ensurePersistent().funds += prize / 10000;
+    savePersistent();
+    event.rewardGranted = true;
+    reward = { gains, prize, sweep };
+  }
+  const comment = sweep
+    ? 'いやあ、無茶振りどころか最高のローテになったね。二つとも勝ち切るとは、君とこの馬の底力に驚いたよ。'
+    : strongFinish
+      ? '厳しい連戦をよく乗り切ったね。世界を相手に走った経験は、きっとこの馬の力になるよ。'
+      : '今回は結果が届かなかったけれど、最後まで挑戦したことが大切だよ。次はもっといい形に仕上げよう。';
+  return { comment, reward };
 }
 
 // ---------------------------------------------------------------------------
@@ -1931,7 +2024,7 @@ function raceSelectPanelHTML() {
   const route = stateRoute();
   const idx = stateMonthIndex(state);
   const period = periodFromIndex(idx);
-  const races = getAvailableRaces(state, idx);
+  const races = currentRaceCandidates();
   const isLastMonth = idx >= MAX_MONTH_INDEX;
   const activeFilter = RACE_PROGRAM_FILTERS.some((item) => item.id === ui.raceProgramFilter)
     ? ui.raceProgramFilter
@@ -2221,7 +2314,7 @@ function renderStable() {
   const route = stateRoute();
   const idx = stateMonthIndex(state);
   const period = periodFromIndex(idx);
-  const races = getAvailableRaces(state, idx);
+  const races = currentRaceCandidates();
   const isRaceMonth = races.length > 0;
   const isLastMonth = idx >= MAX_MONTH_INDEX;
   const nextIdx = idx + 1;
@@ -2411,7 +2504,20 @@ function paddockCommentFor(stateInfo, weightInfo) {
 }
 
 function currentRaceCandidates() {
-  return getAvailableRaces(state, stateMonthIndex(state));
+  const available = getAvailableRaces(state, stateMonthIndex(state));
+  const event = state?.muchaBuri;
+  if (event?.status !== 'accepted' || !event.firstLeg) return available;
+  const period = statePeriod();
+  let eventRace = null;
+  if (event.route === '芝' && event.firstLeg.raceId === 'arc' && period.month === 11) {
+    eventRace = getRaceById('bc-classic');
+  } else if (event.route === 'ダート' && event.firstLeg.raceId === 'dubai' && period.month === 6) {
+    eventRace = getRaceById('takarazuka-kinen');
+  }
+  if (eventRace && period.age >= 4 && period.age <= 7 && !available.some((race) => race.id === eventRace.id)) {
+    return [...available, eventRace];
+  }
+  return available;
 }
 
 function raceIsScheduledNow(race) {
@@ -2419,6 +2525,8 @@ function raceIsScheduledNow(race) {
   if (isEventOnlyRace(race)) {
     const period = statePeriod();
     return state.eventRaceAcceptedId === race.id
+      && state.muchaBuri?.status === 'accepted'
+      && state.muchaBuri?.firstLeg?.raceId === 'arc'
       && period.month === race.month
       && period.age >= race.minAge
       && period.age <= race.maxAge;
@@ -3523,6 +3631,7 @@ function finishRace(run) {
     state.arcResult = state.finalResult;
     if (pos === 1 && !state.titles.includes(race.id)) state.titles.push(race.id);
   }
+  entry.trainerEvent = handleMuchaBuriResult(entry);
   // A race always completes the month. Completing 7y December auto-retires.
   completeMonth(state);
   ui.result = { ...entry, race };
@@ -4230,6 +4339,12 @@ function renderResult() {
               </div>
               <small class="rg-note">成長曲線 ×${displayGrowth.growthRate.toFixed(2)}${displayGrowth.growthStatus ? `（${displayGrowth.growthStatus}）` : ''} ／ 走った距離と勝敗に応じて成長</small>
             </div>`;
+  const trainerEventHTML = res.trainerEvent ? `
+            <section class="mucha-buri-result" aria-label="調教師・無茶振りローテ結果">
+              <div class="mbr-head"><span>調教師・特別コメント</span><b>双海 湊 ／ 無茶振りローテ</b></div>
+              <p>「${esc(res.trainerEvent.comment)}」</p>
+              ${res.trainerEvent.reward ? `<div class="mbr-reward"><b>${res.trainerEvent.reward.sweep ? '連勝・制覇ボーナス' : '連続挑戦ボーナス'}</b><span>能力成長 ${Object.entries(res.trainerEvent.reward.gains).map(([key, value]) => `${STAT_META.find((item) => item.key === key)?.short || key}+${value}`).join(' ／ ')}</span><span>コンディション +${res.trainerEvent.reward.sweep ? 15 : 10} ／ 追加賞金 ${esc(formatMoney(res.trainerEvent.reward.prize))}</span></div>` : '<small>今回は追加報酬なし。挑戦した経験は次につながります。</small>'}
+            </section>` : '';
   const aptitudeReveal = rawRewards.aptitudeReveal && typeof rawRewards.aptitudeReveal === 'object'
     ? rawRewards.aptitudeReveal
     : null;
@@ -4346,6 +4461,7 @@ function renderResult() {
             </div>
             ${arcExtra}
             ${raceGrowthHTML}
+            ${trainerEventHTML}
             ${aptitudeRevealBlock}
           </section>
           ${jockeyComment ? `
@@ -4587,6 +4703,7 @@ function render() {
   renderedScreen = ui.screen;
   if (ui.screen === 'title') startTitleAnimation();
   if (ui.screen === 'raceview') startRaceView();
+  if (ui.screen === 'stable') maybeOfferMuchaBuri();
 }
 
 // ---------------------------------------------------------------------------
@@ -4780,6 +4897,32 @@ function handleAction(action, el, e) {
     }
     case 'close-modal':
       closeModal();
+      break;
+    case 'accept-mucha-buri': {
+      if (!state || state.muchaBuri?.status !== 'offered') break;
+      const event = state.muchaBuri;
+      event.status = 'accepted';
+      event.route = state.route === 'ダート' ? 'ダート' : '芝';
+      event.firstLeg = null;
+      event.secondLeg = null;
+      event.rewardGranted = false;
+      event.acceptedAt = stateMonthIndex(state);
+      if (event.route === '芝') state.eventRaceAcceptedId = 'bc-classic';
+      ui.muchaBuriModalOpen = false;
+      saveState();
+      closeModal();
+      sound.select();
+      render();
+      break;
+    }
+    case 'decline-mucha-buri':
+      if (!state || state.muchaBuri?.status !== 'offered') break;
+      state.muchaBuri.status = 'declined';
+      ui.muchaBuriModalOpen = false;
+      saveState();
+      closeModal();
+      sound.select();
+      render();
       break;
     case 'modal-overlay':
       if (e.target === el) closeModal();
