@@ -3327,6 +3327,11 @@ em { font-style: normal; }
 /* Jockey & race instructions (compact pre-race panel) */
 .paddock-info { grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .jockey-setup { padding: 8px 10px 9px; display: grid; gap: 5px; }
+.js-manual-note { margin: 0; padding: 7px 8px; border: 1px solid #dce4dd; border-radius: 7px; background: #f6f8f4; color: #53675c; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.js-trainer-jockey-disclosure { min-width: 0; }
+.js-trainer-jockey-disclosure > summary { width: fit-content; max-width: 100%; color: #52675b; font-size: 10px; line-height: 1.4; font-weight: 700; cursor: pointer; }
+.js-trainer-jockey-disclosure[open] > summary { margin-bottom: 5px; }
+.js-trainer-jockey-body { display: grid; gap: 5px; }
 .js-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .js-open { border: 0; background: transparent; color: #7a5413; font-size: 10.5px; font-weight: 800; text-decoration: underline; cursor: pointer; padding: 2px 0; }
 .js-jockey { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; align-items: center; width: 100%; border: 1px solid #dde2dc; border-radius: 8px; background: #fbfaf4; padding: 6px 8px; text-align: left; cursor: pointer; color: inherit; font: inherit; }

@@ -2671,6 +2671,7 @@ function raceIsScheduledNow(race) {
 
 
 function paddockJockeyPanelHTML(race) {
+  const manualRace = isFinalRace(race);
   const setup = getHorseJockeySetup(state.horse);
   const gearState = getHorseGearState(state.horse);
   const jockey = setup.jockey;
@@ -2707,20 +2708,36 @@ function paddockJockeyPanelHTML(race) {
       ? `<span class="js-allow">減量 ${jockey.allowanceKg}kg 有効</span>`
       : allowanceOff ? `<span class="js-allow is-off">減量 ${jockey.allowanceKg}kg 対象外</span>` : '')
     : '';
+  const trainerJockeyControls = manualRace
+    ? `<p class="js-manual-note">現在の調教師・騎手補正と作戦（脚質・仕掛け・馬具）は基礎走行に反映されます。仕掛け操作はあなたの入力で行われます。</p>
+      <details class="js-trainer-jockey-disclosure">
+        <summary>調教師・騎手を確認・変更</summary>
+        <div class="js-trainer-jockey-body">
+          ${trainerChoiceHTML(trainer.id, 'select-trainer', '担当調教師')}
+          <button type="button" class="js-jockey" data-action="open-jockey-picker" aria-label="騎手を選ぶ">
+            <span class="js-rank is-${esc(jockey.rank)}">${esc(jockey.rank)}</span>
+            <span class="js-jockey-main">
+              <strong>${esc(jockey.name)}<small>${esc(jockey.tag)}</small></strong>
+              <small class="js-fit-text">${fitBadge} ${esc(jockey.fitText)}</small>
+            </span>
+          </button>
+        </div>
+      </details>`
+    : `${trainerChoiceHTML(trainer.id, 'select-trainer', '担当調教師')}
+      <button type="button" class="js-jockey" data-action="open-jockey-picker" aria-label="騎手を選ぶ">
+        <span class="js-rank is-${esc(jockey.rank)}">${esc(jockey.rank)}</span>
+        <span class="js-jockey-main">
+          <strong>${esc(jockey.name)}<small>${esc(jockey.tag)}</small></strong>
+          <small class="js-fit-text">${fitBadge} ${esc(jockey.fitText)}</small>
+        </span>
+      </button>`;
   return `
-  <div class="paddock-card jockey-setup" aria-label="愛馬の騎手とレース指示">
+  <div class="paddock-card jockey-setup" aria-label="${manualRace ? '愛馬の作戦・レース補正' : '愛馬の騎手とレース指示'}">
     <div class="js-head">
-      <span class="paddock-kicker">愛馬の調教師・騎手・作戦</span>
-      <button type="button" class="js-open" data-action="open-jockey-picker">騎手を変更</button>
+      <span class="paddock-kicker">${manualRace ? '作戦・レース補正' : '愛馬の調教師・騎手・作戦'}</span>
+      ${manualRace ? '' : '<button type="button" class="js-open" data-action="open-jockey-picker">騎手を変更</button>'}
     </div>
-    ${trainerChoiceHTML(trainer.id, 'select-trainer', '担当調教師')}
-    <button type="button" class="js-jockey" data-action="open-jockey-picker" aria-label="騎手を選ぶ">
-      <span class="js-rank is-${esc(jockey.rank)}">${esc(jockey.rank)}</span>
-      <span class="js-jockey-main">
-        <strong>${esc(jockey.name)}<small>${esc(jockey.tag)}</small></strong>
-        <small class="js-fit-text">${fitBadge} ${esc(jockey.fitText)}</small>
-      </span>
-    </button>
+    ${trainerJockeyControls}
     <div class="js-axis">
       <span class="js-axis-label">脚質<small>${esc(styleSummary)}</small></span>
       <div class="js-pills" role="group" aria-label="脚質">${styleButtons}</div>
