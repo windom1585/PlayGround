@@ -472,15 +472,15 @@ function bestTrainingFor(state, intensityId) {
     for (const [key, [lo, hi]] of Object.entries(t.gains)) {
       const avg = (lo + hi) / 2;
       const cur = state.stats[key] || 40;
-      const priority = 1 + ((100 - cur) / 100) * 1.6;
+      const priority = 1 + ((MAX_ABILITY_STAT - cur) / MAX_ABILITY_STAT) * 1.6;
       score += avg * inten.gain * weights[key] * priority;
       if (t.main === key) score *= 1.04;
     }
     // 併せ馬は気合も伸びるため、余力がある時に少し優先する。
     if (t.id === 'workout' && state.condition < 70) score *= 1.06;
-    // Slight penalty for training above 90: returns are naturally lower, but avoid waste.
+    // Slight penalty for training near the soft-cap ceiling: returns are naturally lower.
     const mainCur = state.stats[t.main] || 0;
-    if (mainCur >= 96) score *= 0.7;
+    if (mainCur >= 120) score *= 0.7;
     if (!best || score > best.score) best = { trainingId: t.id, score };
   }
   return best.trainingId;
@@ -604,9 +604,13 @@ export function previewTrainingGain(state, t, inten, statKey, opts = {}) {
   const scale = inten.gain * eff * dim * potential * growthMod * TRAINING_SCALE * facilityBonus * trainerBonus;
   const minRaw = lo * scale * (inten.risk ? inten.failFactor : 1);
   const maxRaw = hi * scale * (inten.risk ? inten.successBonus : 1.08);
-  const min = Math.min(MAX_ABILITY_STAT - cur, MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(minRaw)));
-  const max = Math.min(MAX_ABILITY_STAT - cur, MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(maxRaw)));
-  return { min, max };
+  const roundMin = Math.floor(minRaw);
+  const roundMax = Math.floor(maxRaw);
+  const min = Math.min(MAX_ABILITY_STAT - cur, MAX_SESSION_STAT_GAIN, Math.max(0, roundMin));
+  const max = Math.min(MAX_ABILITY_STAT - cur, MAX_SESSION_STAT_GAIN, Math.max(0, roundMax));
+  const probUpMin = minRaw - roundMin;
+  const probUpMax = maxRaw - roundMax;
+  return { min, max, probUpMin, probUpMax };
 }
 
 /**
@@ -649,7 +653,8 @@ export function applyTraining(state, monthIndex, trainingId, intensityId, opts =
     let g = base * inten.gain * eff * dim * growth * TRAINING_SCALE * facilityBonus * trainerBonus;
     if (inten.risk) g *= riskSuccess ? inten.successBonus : inten.failFactor;
     const before = state.stats[stat];
-    const gain = Math.min(MAX_SESSION_STAT_GAIN, Math.max(0, Math.round(g)));
+    const whole = Math.floor(g);
+    const gain = Math.min(MAX_SESSION_STAT_GAIN, Math.max(0, whole + (rng() < g - whole ? 1 : 0)));
     state.stats[stat] = Math.min(MAX_ABILITY_STAT, state.stats[stat] + gain);
     if (state.stats[stat] > before) gains[stat] = state.stats[stat] - before;
   }
