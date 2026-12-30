@@ -692,6 +692,7 @@ function createState(naming) {
     energy: 85,
     condition: 70,
     stats: startingStatsForGrowthType(foal.stats, growthType),
+    statCaps: { ...foal.statCaps },
     money: 0,
     races: [],
     titles: [],

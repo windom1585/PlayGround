@@ -50,8 +50,19 @@ export function breedFoal(sire, dam, seed) {
   const parentAvg = allStats.reduce((a, b) => a + b, 0) / allStats.length;
   const variance = (rng() * 2 - 1) * 0.035;
   const potential = clamp(0.88 + (parentAvg - 65) * 0.01 + variance, 0.86, 1.13);
+  const statCaps = {};
+  for (const m of STAT_META) {
+    const weightedParent = sire.stats[m.key] * 0.52 + dam.stats[m.key] * 0.48;
+    const randomJitter = (rng() * 2 - 1) * 3;
+    statCaps[m.key] = clamp(
+      Math.round(weightedParent * 1.15 * potential + randomJitter),
+      stats[m.key] + 10,
+      127,
+    );
+  }
   return {
     stats,
+    statCaps,
     style,
     styleFrom: styleFromSire ? '父ゆずり' : '母ゆずり',
     coat,
@@ -413,6 +424,11 @@ export const TRAINING_SCALE = 0.86;
 export const MAX_SESSION_STAT_GAIN = 7;
 export const MAX_ABILITY_STAT = 127;
 
+function statCapFor(state, key) {
+  const cap = Number(state?.statCaps?.[key]);
+  return Number.isFinite(cap) ? clamp(Math.floor(cap), 0, MAX_ABILITY_STAT) : MAX_ABILITY_STAT;
+}
+
 const AUTO_REASONS = {
   hill: 'スピードと根性を伸ばします。',
   canter: 'スタミナの土台を作ります。',
@@ -585,7 +601,8 @@ export function previewTrainingGain(state, t, inten, statKey, opts = {}) {
   const gainDef = t.gains[statKey];
   if (!gainDef) return null;
   const cur = state.stats[statKey];
-  if (cur >= MAX_ABILITY_STAT) return null;
+  const statCap = statCapFor(state, statKey);
+  if (cur >= statCap) return null;
   const [lo, hi] = gainDef;
   const { eff } = trainingParams(state, t, inten, opts);
   const facilities = opts.facilities || state?.facilities || {};
@@ -606,8 +623,8 @@ export function previewTrainingGain(state, t, inten, statKey, opts = {}) {
   const maxRaw = hi * scale * (inten.risk ? inten.successBonus : 1.08);
   const roundMin = Math.floor(minRaw);
   const roundMax = Math.floor(maxRaw);
-  const min = Math.min(MAX_ABILITY_STAT - cur, MAX_SESSION_STAT_GAIN, Math.max(0, roundMin));
-  const max = Math.min(MAX_ABILITY_STAT - cur, MAX_SESSION_STAT_GAIN, Math.max(0, roundMax));
+  const min = Math.min(statCap - cur, MAX_SESSION_STAT_GAIN, Math.max(0, roundMin));
+  const max = Math.min(statCap - cur, MAX_SESSION_STAT_GAIN, Math.max(0, roundMax));
   const probUpMin = minRaw - roundMin;
   const probUpMax = maxRaw - roundMax;
   return { min, max, probUpMin, probUpMax };
@@ -655,7 +672,7 @@ export function applyTraining(state, monthIndex, trainingId, intensityId, opts =
     const before = state.stats[stat];
     const whole = Math.floor(g);
     const gain = Math.min(MAX_SESSION_STAT_GAIN, Math.max(0, whole + (rng() < g - whole ? 1 : 0)));
-    state.stats[stat] = Math.min(MAX_ABILITY_STAT, state.stats[stat] + gain);
+    state.stats[stat] = Math.min(statCapFor(state, stat), state.stats[stat] + gain);
     if (state.stats[stat] > before) gains[stat] = state.stats[stat] - before;
   }
   if (isRest) {
@@ -974,7 +991,8 @@ export function grantRaceRewards(state, race, pos) {
   const raceGrowthGains = {};
   const growRaceStat = (key, minAmount, maxAmount, totalCap = 2) => {
     const cur = Number(state.stats?.[key]);
-    if (!Number.isFinite(cur) || cur >= MAX_ABILITY_STAT) return 0;
+    const statCap = statCapFor(state, key);
+    if (!Number.isFinite(cur) || cur >= statCap) return 0;
     const alreadyGained = raceGrowthGains[key] || 0;
     const remainingCap = Math.max(0, totalCap - alreadyGained);
     if (remainingCap <= 0) return 0;
@@ -987,7 +1005,7 @@ export function grantRaceRewards(state, race, pos) {
     const rounded = whole + (raceRng() < rawScaled - whole ? 1 : 0);
     const scaled = Math.min(maxAmount, remainingCap, rounded);
     if (scaled <= 0) return 0;
-    const after = Math.min(MAX_ABILITY_STAT, cur + scaled);
+    const after = Math.min(statCap, cur + scaled);
     const actual = after - cur;
     if (actual > 0) {
       state.stats[key] = after;
