@@ -471,8 +471,8 @@ export const BREEDING_SIRES = [
     stats: { speed: 94, stamina: 86, kick: 86, start: 90, grit: 88 },
     line: 'dm', pedigree: { sire: 'フレンチデピュティ', damSire: 'フォーティナイナー', dam: 'ブルーアヴェニュー' },
     pedigreeTree: {
-      sire: { name: 'フレンチデピュティ', line: 'dm', sire: { name: 'デピュティミニスター', line: 'dm' }, dam: { name: 'パトル' } },
-      dam: { name: 'ブルーアヴェニュー', line: 'brSeattle', sire: { name: 'クラシックゴーゴー', line: 'br' }, dam: { name: 'エルバジール' } },
+      sire: { name: 'フレンチデピュティ', line: 'dm', sire: { name: 'デピュティミニスター', line: 'dm' }, dam: { name: 'ミッテラン' } },
+      dam: { name: 'ブルーアヴェニュー', line: 'brSeattle', sire: { name: 'クラシックゴーゴー', line: 'br' }, dam: { name: 'イライザブルー' } },
     },
   },
   {
@@ -502,10 +502,10 @@ export const BREEDING_SIRES = [
     id: 'henny-hughes', name: 'ヘニーヒューズ', nameEn: 'Henny Hughes', born: 2003, coat: 0, style: '先行',
     note: '米国の快速スプリンター。種牡馬として日本でダートの短距離〜マイル路線を中心に活躍馬を送り出した。',
     stats: { speed: 95, stamina: 78, kick: 84, start: 93, grit: 85 },
-    line: 'sc', pedigree: { sire: 'ヘネシー', damSire: 'ストームキャット', dam: 'メジェールス' },
+    line: 'sc', pedigree: { sire: 'ヘネシー', damSire: 'ストームキャット', dam: 'メジレス' },
     pedigreeTree: {
       sire: { name: 'ヘネシー', line: 'sc', sire: { name: 'ストームキャット', line: 'sc' }, dam: { name: 'アイランドキトゥン' } },
-      dam: { name: 'メジェールス', line: 'mrp', sire: { name: 'ミスタープロスペクター', line: 'mrp' }, dam: { name: 'メジェール' } },
+      dam: { name: 'メジレス', line: 'mrp', sire: { name: 'ミスタープロスペクター', line: 'mrp' }, dam: { name: 'メジレス' } },
     },
   },
   {
@@ -649,10 +649,10 @@ export const BREEDING_DAMS = [
     id: 'marche-lorraine', name: 'マルシュロレーヌ', nameEn: 'Marche Lorraine', born: 2016, coat: 1, style: '差し',
     note: '2021年のブリーダーズカップ・ディスタフを制し、日本の牝馬としてダートの世界制覇を果たした。',
     stats: { speed: 88, stamina: 92, kick: 90, start: 82, grit: 94 },
-    line: 'ss', pedigree: { sire: 'オルフェーヴル', damSire: 'ストームキャット', dam: 'ヴィルナ' },
+    line: 'ss', pedigree: { sire: 'オルフェーヴル', damSire: 'ストームキャット', dam: 'ヴィートマルシェ' },
     pedigreeTree: {
       sire: { name: 'オルフェーヴル', line: 'ss', sire: { name: 'ステイゴールド', line: 'ss' }, dam: { name: 'オリエンタルアート' } },
-      dam: { name: 'ヴィルナ', line: 'dm', sire: { name: 'フレンチデピュティ', line: 'dm' }, dam: { name: 'シルクドリーム' } },
+      dam: { name: 'ヴィートマルシェ', line: 'dm', sire: { name: 'フレンチデピュティ', line: 'dm' }, dam: { name: 'キョウエイマーチ' } },
     },
   },
   {
@@ -728,7 +728,7 @@ export const BREEDING_DAMS = [
     stats: { speed: 93, stamina: 90, kick: 90, start: 90, grit: 95 },
     line: 'sc', pedigree: { sire: 'ヘニーヒューズ', damSire: 'ストームキャット', dam: 'レスビホルダ' },
     pedigreeTree: {
-      sire: { name: 'ヘニーヒューズ', line: 'sc', sire: { name: 'ヘネシー', line: 'sc' }, dam: { name: 'メジェールス', line: 'mrp' } },
+      sire: { name: 'ヘニーヒューズ', line: 'sc', sire: { name: 'ヘネシー', line: 'sc' }, dam: { name: 'メジレス', line: 'mrp' } },
       dam: { name: 'レスビホルダ', line: 'sc', sire: { name: 'ストームキャット', line: 'sc' }, dam: { name: 'レスビホルダ' } },
     },
   },
