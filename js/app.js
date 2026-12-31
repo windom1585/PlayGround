@@ -300,6 +300,12 @@ function formComment(energy, condition) {
 function normalizeState(s) {
   if (!s || typeof s !== 'object') return null;
   if (!s.breeding) s.breeding = { potential: 1, potentialGrade: 'B', sireName: '—', damName: '—' };
+  if (!s.horse || typeof s.horse !== 'object') s.horse = {};
+  if (!s.horse.pedigree || typeof s.horse.pedigree !== 'object') s.horse.pedigree = null;
+  s.horse.pedigreeTree = normalizePedigreeTree(s.horse.pedigreeTree, s.horse);
+  if (s.breeding && typeof s.breeding === 'object') {
+    s.breeding.pedigreeTree = normalizePedigreeTree(s.breeding.pedigreeTree, s.horse);
+  }
   if (!Array.isArray(s.races)) s.races = [];
   if (!Array.isArray(s.titles)) {
     s.titles = [];
@@ -476,6 +482,7 @@ function normalizePersistent(p) {
       stats: Object.fromEntries(STAT_META.map((m) => [m.key, Number.isFinite(Number(item.stats[m.key])) ? Number(item.stats[m.key]) : 40])),
       line: typeof item.line === 'string' ? item.line : '自家育成系',
       pedigree: item.pedigree && typeof item.pedigree === 'object' ? item.pedigree : null,
+      pedigreeTree: normalizePedigreeTree(item.pedigreeTree, item),
       custom: true,
     }));
   }
@@ -665,6 +672,122 @@ function ensureBreeding() {
   return ui.breeding;
 }
 
+function pedigreeNodeName(node, fallback = '') {
+  if (typeof node === 'string') return node || fallback;
+  if (!node || typeof node !== 'object') return fallback;
+  return node.name || node.nameEn || fallback;
+}
+
+function normalizePedigreeNode(node, fallbackName = '') {
+  if (typeof node === 'string') {
+    return node ? { name: node } : null;
+  }
+  if (!node || typeof node !== 'object') {
+    return fallbackName ? { name: fallbackName } : null;
+  }
+  const name = pedigreeNodeName(node, fallbackName);
+  if (!name) return null;
+  const normalized = { name };
+  if (typeof node.line === 'string' && node.line) normalized.line = node.line;
+  const sire = normalizePedigreeNode(node.sire);
+  const dam = normalizePedigreeNode(node.dam);
+  if (sire) normalized.sire = sire;
+  if (dam) normalized.dam = dam;
+  return normalized;
+}
+
+function fallbackPedigreeNode(horse, role) {
+  if (!horse) return null;
+  const ped = horse.pedigree && typeof horse.pedigree === 'object' ? horse.pedigree : {};
+  const preferredTree = role === 'sire'
+    ? (horse.pedigreeTree?.sire || horse.pedigreeTree?.dam)
+    : (horse.pedigreeTree?.dam || horse.pedigreeTree?.sire);
+  const name = role === 'dam'
+    ? (ped.dam || horse.name || horse.nameEn || '')
+    : role === 'sire'
+      ? (ped.sire || horse.name || horse.nameEn || '')
+      : '';
+
+  const node = normalizePedigreeNode(preferredTree, name);
+  if (node) return node;
+  if (!name) return null;
+
+  const result = { name };
+  if (typeof horse.line === 'string' && horse.line) result.line = horse.line;
+
+  // 旧形式 pedigree: sire=父名, damSire=父父名, dam=母名
+  const sireName = ped.sire || '';
+  const damName = ped.dam || '';
+  if (role === 'sire') {
+    const father = ped.damSire || '';
+    if (father) result.sire = normalizePedigreeNode(father);
+    if (damName) result.dam = normalizePedigreeNode(damName);
+  } else if (role === 'dam') {
+    if (sireName) result.sire = normalizePedigreeNode(sireName);
+    if (damName) result.dam = normalizePedigreeNode(damName);
+  }
+  return result;
+}
+
+function normalizePedigreeTree(tree, horse = null) {
+  if (tree && typeof tree === 'object') {
+    const normalizedSire = normalizePedigreeNode(tree.sire);
+    const normalizedDam = normalizePedigreeNode(tree.dam);
+    if (normalizedSire || normalizedDam) {
+      return {
+        ...(normalizedSire ? { sire: normalizedSire } : {}),
+        ...(normalizedDam ? { dam: normalizedDam } : {}),
+      };
+    }
+  }
+  if (!horse) return null;
+  const fallbackSire = fallbackPedigreeNode(horse, 'sire');
+  const fallbackDam = fallbackPedigreeNode(horse, 'dam');
+  return fallbackSire || fallbackDam ? {
+    ...(fallbackSire ? { sire: fallbackSire } : {}),
+    ...(fallbackDam ? { dam: fallbackDam } : {}),
+  } : null;
+}
+
+function trimPedigreeNode(node, depth) {
+  if (!node || depth < 1) return null;
+  const out = { name: pedigreeNodeName(node) };
+  if (!out.name) return null;
+  if (typeof node.line === 'string' && node.line) out.line = node.line;
+  if (depth > 1) {
+    const sire = trimPedigreeNode(node.sire, depth - 1);
+    const dam = trimPedigreeNode(node.dam, depth - 1);
+    if (sire) out.sire = sire;
+    if (dam) out.dam = dam;
+  }
+  return out;
+}
+
+function buildFoalPedigreeTree(sire, dam) {
+  if (!sire && !dam) return null;
+  const sireTree = normalizePedigreeTree(sire?.pedigreeTree, sire);
+  const damTree = normalizePedigreeTree(dam?.pedigreeTree, dam);
+  const sireName = sire?.name || sire?.nameEn || sire?.pedigree?.sire || '不明';
+  const damName = dam?.name || dam?.nameEn || dam?.pedigree?.dam || '不明';
+
+  const sireNode = normalizePedigreeNode(sireTree?.sire || sireTree?.dam || null, sireName);
+  const damNode = normalizePedigreeNode(damTree?.dam || damTree?.sire || null, damName);
+
+  if (sireNode && !sireNode.sire) {
+    const sireFather = sire?.pedigree?.damSire || sire?.pedigree?.sire || '';
+    if (sireFather) sireNode.sire = normalizePedigreeNode(sireFather);
+  }
+  if (damNode && !damNode.sire) {
+    const damSire = dam?.pedigree?.damSire || dam?.pedigree?.sire || '';
+    if (damSire) damNode.sire = normalizePedigreeNode(damSire);
+  }
+
+  return {
+    ...(sireNode ? { sire: trimPedigreeNode(sireNode, 3) } : {}),
+    ...(damNode ? { dam: trimPedigreeNode(damNode, 3) } : {}),
+  };
+}
+
 function currentFoal() {
   const b = ensureBreeding();
   const sire = b.sireId ? getSireById(b.sireId) : null;
@@ -696,6 +819,7 @@ function createState(naming) {
       damName: dam.name,
       potential: foal.potential,
       potentialGrade: foal.potentialGrade,
+      pedigreeTree: foal.pedigreeTree || buildFoalPedigreeTree(sire, dam),
     },
     horse: {
       name: naming.name.trim() || DEFAULT_HORSE.name,
@@ -711,6 +835,7 @@ function createState(naming) {
       coat: foal.coat,
       line: foal.line,
       pedigree: foal.pedigree,
+      pedigreeTree: foal.pedigreeTree || buildFoalPedigreeTree(sire, dam),
     },
     monthIndex: startIndex,
     startMonth,
@@ -1457,13 +1582,56 @@ function startTitleAnimation() {
 // ---------------------------------------------------------------------------
 // Production (breeding) screen — choose a real stallion and a real mare
 // ---------------------------------------------------------------------------
+function pedigreeLineLabel(p) {
+  const line = p?.line;
+  if (line && BREEDING_LINES[line]) return BREEDING_LINES[line].line;
+  return typeof line === 'string' && line ? line : '系統未設定';
+}
+
 function pedigreeSummaryHTML(p) {
   const ped = p?.pedigree || null;
   const sire = ped?.sire || p?.nameEn || '不明';
   const damSire = ped?.damSire || '不明';
   const dam = ped?.dam || '不明';
-  const line = p?.line || '系統未設定';
-  return `<span class="pedigree-summary"><span><b>系統：</b>${esc(line)}</span><span><b>簡易血統表</b> 父：${esc(sire)} ／ 母父：${esc(damSire)} ／ 母：${esc(dam)}</span></span>`;
+  return `<span class="pedigree-summary"><span><b>系統：</b>${esc(pedigreeLineLabel(p))}</span><span><b>簡易血統表</b> 父：${esc(sire)} ／ 母父：${esc(damSire)} ／ 母：${esc(dam)}</span></span>`;
+}
+
+function pedigreeTableHTML(tree) {
+  const normalized = normalizePedigreeTree(tree);
+  const nodeName = (node) => typeof node?.name === 'string' && node.name ? node.name : '不明';
+  const sire = normalized?.sire || null;
+  const dam = normalized?.dam || null;
+  const sireSire = sire?.sire || null;
+  const sireDam = sire?.dam || null;
+  const damSire = dam?.sire || null;
+  const damDam = dam?.dam || null;
+
+  const cell = (label, node, lineKey = '') => {
+    const name = nodeName(node);
+    const line = typeof node?.line === 'string' && node.line
+      ? (BREEDING_LINES[node.line]?.line || node.line)
+      : (lineKey && BREEDING_LINES[lineKey]?.line ? BREEDING_LINES[lineKey].line : '系統未設定');
+    return `<div class="pedigree-cell"><span>${esc(label)}</span><strong>${esc(name)}</strong><small>${esc(line)}</small></div>`;
+  };
+
+  return `<div class="pedigree-table" aria-label="血統表">
+    <div class="pedigree-table-row pedigree-table-row--parent">
+      ${cell('父', sire)}
+      ${cell('母', dam)}
+    </div>
+    <div class="pedigree-table-row pedigree-table-row--grand">
+      ${cell('父父', sireSire)}
+      ${cell('父母', sireDam)}
+      ${cell('母父', damSire)}
+      ${cell('母母', damDam)}
+    </div>
+    <div class="pedigree-table-row pedigree-table-row--great">
+      ${cell('父父父', sireSire?.sire)}${cell('父父母', sireSire?.dam)}
+      ${cell('父母父', sireDam?.sire)}${cell('父母母', sireDam?.dam)}
+      ${cell('母父父', damSire?.sire)}${cell('母父母', damSire?.dam)}
+      ${cell('母母父', damDam?.sire)}${cell('母母母', damDam?.dam)}
+    </div>
+  </div>`;
 }
 
 function parentCardHTML(p, sex, selected, action) {
@@ -1523,7 +1691,7 @@ function breedingPreviewHTML() {
     <div class="preview-top">
       <div class="preview-silk preview-silk--foal"><span style="background:${COAT_META[foal.coat].color}"></span></div>
       <div>
-        <div class="preview-name">${esc(sire.name)} × ${esc(dam.name)}</div>
+        <div class="preview-name"><span>${esc(sire.name)}</span><b>×</b><span>${esc(dam.name)}</span></div>
         <div class="preview-meta">
           <span class="preview-chip">${esc(foal.style)}・${esc(foal.styleFrom)}</span>
           <span class="preview-chip">${esc(COAT_META[foal.coat].name)}・${esc(foal.coatFrom)}</span>
@@ -1532,6 +1700,7 @@ function breedingPreviewHTML() {
       </div>
     </div>
     <p class="preview-desc">${esc(STYLE_DESC[foal.style])}</p>
+    ${pedigreeTableHTML(buildFoalPedigreeTree(sire, dam))}
     <div class="preview-stats">${foalStatsHTML(foal.stats)}</div>
     <div class="preview-rating">
       <span>初期総合 <b>${foal.overall}</b></span>
@@ -2507,6 +2676,7 @@ function registerBreedingStock() {
     stats: { ...(state.stats || {}) },
     line: horse.line || '自家育成系',
     pedigree: horse.pedigree || null,
+    pedigreeTree: normalizePedigreeTree(horse.pedigreeTree, horse),
     syndicateEligible: eligibility.syndicateEligible,
     custom: true,
   };
@@ -2538,8 +2708,12 @@ function retireModalHTML() {
       <p>引退後はここまでの戦績を振り返り、所持金と育成施設を次の周回へ引き継げます。</p>
       <p class="reset-carry-note"><b>ここまでの成績：</b>${state.races.length}戦${winsCount()}勝 ／ 獲得賞金 ${esc(formatMoney(state.money))}</p>
       <div class="retire-pedigree">
-        <b>簡易血統表</b><span>父：${esc(ped.sire || '不明')} ／ 母父：${esc(ped.damSire || '不明')} ／ 母：${esc(ped.dam || '不明')}</span>
-        <span>${esc(horse.line || '系統未設定')} ／ ${esc(horse.sex || '性別不明')} ／ ${esc(route.id)}</span>
+        <div class="retire-pedigree-summary">
+          <span><b>系統：</b>${esc(pedigreeLineLabel(horse))}</span>
+          <span><b>簡易血統表</b> 父：${esc(ped.sire || '不明')} ／ 母父：${esc(ped.damSire || '不明')} ／ 母：${esc(ped.dam || '不明')}</span>
+          <span>${esc(horse.sex || '性別不明')} ／ ${esc(route.id)}</span>
+        </div>
+        ${pedigreeTableHTML(normalizePedigreeTree(horse.pedigreeTree, horse))}
       </div>
       ${eligibility.eligible ? `
         <label class="breeding-register-choice">

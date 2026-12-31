@@ -28,6 +28,68 @@ export function potentialGrade(p) {
   return 'D';
 }
 
+function buildCareerPedigreeTree(sire, dam) {
+  const nodeName = (node, fallback = '') => typeof node === 'string'
+    ? (node || fallback)
+    : (node?.name || node?.nameEn || fallback);
+  const normalizeNode = (node, fallback = '') => {
+    const name = nodeName(node, fallback);
+    if (!name) return null;
+    const out = { name };
+    if (typeof node === 'object' && typeof node?.line === 'string' && node.line) out.line = node.line;
+    const sireNode = normalizeNode(node?.sire);
+    const damNode = normalizeNode(node?.dam);
+    if (sireNode) out.sire = sireNode;
+    if (damNode) out.dam = damNode;
+    return out;
+  };
+  const trimNode = (node, depth) => {
+    if (!node || depth < 1) return null;
+    const name = nodeName(node);
+    if (!name) return null;
+    const out = { name };
+    if (typeof node === 'object' && typeof node.line === 'string' && node.line) out.line = node.line;
+    if (depth > 1) {
+      const sireNode = trimNode(node.sire, depth - 1);
+      const damNode = trimNode(node.dam, depth - 1);
+      if (sireNode) out.sire = sireNode;
+      if (damNode) out.dam = damNode;
+    }
+    return out;
+  };
+  const fallbackNode = (horse, side) => {
+    if (!horse) return null;
+    const ped = horse.pedigree && typeof horse.pedigree === 'object' ? horse.pedigree : {};
+    if (side === 'sire') {
+      const root = normalizeNode(horse.pedigreeTree?.sire || horse.pedigreeTree?.dam, ped.sire || horse.name || horse.nameEn || '');
+      if (root) return root;
+      const name = ped.sire || horse.name || horse.nameEn || '';
+      if (!name) return null;
+      const out = { name };
+      if (typeof horse.line === 'string' && horse.line) out.line = horse.line;
+      const father = ped.damSire || ped.sire || '';
+      if (father) out.sire = normalizeNode(father);
+      if (ped.dam) out.dam = normalizeNode(ped.dam);
+      return out;
+    }
+    const root = normalizeNode(horse.pedigreeTree?.dam || horse.pedigreeTree?.sire, ped.dam || horse.name || horse.nameEn || '');
+    if (root) return root;
+    const name = ped.dam || horse.name || horse.nameEn || '';
+    if (!name) return null;
+    const out = { name };
+    if (typeof horse.line === 'string' && horse.line) out.line = horse.line;
+    if (ped.sire) out.sire = normalizeNode(ped.sire);
+    if (ped.dam) out.dam = normalizeNode(ped.dam);
+    return out;
+  };
+  const sireNode = fallbackNode(sire, 'sire');
+  const damNode = fallbackNode(dam, 'dam');
+  return {
+    ...(sireNode ? { sire: trimNode(sireNode, 3) } : {}),
+    ...(damNode ? { dam: trimNode(damNode, 3) } : {}),
+  };
+}
+
 /** Deterministically combine a real stallion and mare into a foal profile. */
 export function breedFoal(sire, dam, seed) {
   const rng = mulberry32(hashString(`${seed}:${sire.id}:${dam.id}:foal`));
@@ -76,6 +138,7 @@ export function breedFoal(sire, dam, seed) {
       damSire: sire.pedigree?.damSire || sire.pedigree?.sire || '',
       dam: dam.name || dam.nameEn || '',
     },
+    pedigreeTree: buildCareerPedigreeTree(sire, dam),
   };
 }
 
