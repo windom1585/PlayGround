@@ -70,6 +70,12 @@ export function breedFoal(sire, dam, seed) {
     potential,
     potentialGrade: potentialGrade(potential),
     overall: Math.round(STAT_META.reduce((a, m) => a + stats[m.key], 0) / STAT_META.length),
+    line: rng() < 0.5 ? (sire.line || '') : (dam.line || ''),
+    pedigree: {
+      sire: sire.name || sire.nameEn || '',
+      damSire: sire.pedigree?.damSire || sire.pedigree?.sire || '',
+      dam: dam.name || dam.nameEn || '',
+    },
   };
 }
 
@@ -289,6 +295,41 @@ export function hasGradedWin(state) {
     });
   }
   return false;
+}
+
+export function hasGIWin(state) {
+  function isGIEntry(entry) {
+    if (!entry || Number(entry.pos) !== 1) return false;
+    const gradeKey = String(entry.gradeKey || '').toLowerCase();
+    if (['g1', 'arc', 'dubai'].includes(gradeKey)) return true;
+    const grade = String(entry.grade || '').toUpperCase().trim();
+    if (/^(GI|海外GI|G1)$/i.test(grade)) return true;
+    const race = getRaceById(entry.raceId || entry.id);
+    if (!race) return false;
+    const key = String(race.gradeKey || '').toLowerCase();
+    return ['g1', 'arc', 'dubai'].includes(key)
+      || /^(GI|海外GI|G1)$/i.test(String(race.grade || '').toUpperCase().trim());
+  }
+  if (Array.isArray(state?.races) && state.races.some(isGIEntry)) return true;
+  if (Array.isArray(state?.titles)) {
+    return state.titles.some((id) => {
+      const race = getRaceById(id);
+      if (!race) return false;
+      const key = String(race.gradeKey || '').toLowerCase();
+      return ['g1', 'arc', 'dubai'].includes(key)
+        || /^(GI|海外GI|G1)$/i.test(String(race.grade || '').toUpperCase().trim());
+    });
+  }
+  return false;
+}
+
+export function breedingRegistrationEligibility(state) {
+  const sex = state?.horse?.sex;
+  if (sex === '牝') return { eligible: true, syndicateEligible: false, reason: '牝馬は戦績を問わず登録できます' };
+  if (sex === '牡' && hasGradedWin(state)) {
+    return { eligible: true, syndicateEligible: hasGIWin(state), reason: hasGIWin(state) ? '重賞・GI勝利済み／クラブ登録候補' : '重賞勝利済み／繁殖登録候補' };
+  }
+  return { eligible: false, syndicateEligible: false, reason: '牡馬は重賞勝利以上が必要です' };
 }
 
 export function horseHasOpenStatus(state) {

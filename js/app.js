@@ -26,6 +26,7 @@ import {
   rollGrowthType, growthFor, getScheduledRaces, raceEntryMonthIndex,
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
+  hasGradedWin, hasGIWin, breedingRegistrationEligibility,
 } from './career.js';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
@@ -441,6 +442,8 @@ function normalizePersistent(p) {
     version: PERSIST_VERSION,
     funds: 0,
     facilities: { ...DEFAULT_FACILITIES },
+    customSires: [],
+    customDams: [],
   };
   if (!p || typeof p !== 'object') return out;
   const funds = Number(p.funds);
@@ -452,6 +455,32 @@ function normalizePersistent(p) {
       ? Math.min(5, Math.floor(level))
       : DEFAULT_FACILITIES[key];
   }
+  function normalizeHorseStock(items) {
+    if (!Array.isArray(items)) return [];
+    const seen = new Set();
+    return items.filter((item) => {
+      if (!item || typeof item !== 'object' || typeof item.id !== 'string') return false;
+      const id = item.id;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      if (!item.stats || typeof item.stats !== 'object') return false;
+      return true;
+    }).map((item) => ({
+      ...item,
+      name: typeof item.name === 'string' ? item.name : '登録繁殖馬',
+      nameEn: typeof item.nameEn === 'string' ? item.nameEn : 'HOME-BRED',
+      surface: item.surface === 'ダート' ? 'ダート' : '芝',
+      style: typeof item.style === 'string' ? item.style : '差し',
+      coat: Number.isFinite(Number(item.coat)) ? Number(item.coat) : 0,
+      born: Number.isFinite(Number(item.born)) ? Number(item.born) : 0,
+      stats: Object.fromEntries(STAT_META.map((m) => [m.key, Number.isFinite(Number(item.stats[m.key])) ? Number(item.stats[m.key]) : 40])),
+      line: typeof item.line === 'string' ? item.line : '自家育成系',
+      pedigree: item.pedigree && typeof item.pedigree === 'object' ? item.pedigree : null,
+      custom: true,
+    }));
+  }
+  out.customSires = normalizeHorseStock(p.customSires);
+  out.customDams = normalizeHorseStock(p.customDams);
   return out;
 }
 
@@ -680,6 +709,8 @@ function createState(naming) {
       trainerId: hasTrainerId(naming.trainerId) ? String(naming.trainerId) : DEFAULT_TRAINER_ID,
       silkId: naming.silkId,
       coat: foal.coat,
+      line: foal.line,
+      pedigree: foal.pedigree,
     },
     monthIndex: startIndex,
     startMonth,
@@ -1426,6 +1457,15 @@ function startTitleAnimation() {
 // ---------------------------------------------------------------------------
 // Production (breeding) screen — choose a real stallion and a real mare
 // ---------------------------------------------------------------------------
+function pedigreeSummaryHTML(p) {
+  const ped = p?.pedigree || null;
+  const sire = ped?.sire || p?.nameEn || '不明';
+  const damSire = ped?.damSire || '不明';
+  const dam = ped?.dam || '不明';
+  const line = p?.line || '系統未設定';
+  return `<span class="pedigree-summary"><span><b>系統：</b>${esc(line)}</span><span><b>簡易血統表</b> 父：${esc(sire)} ／ 母父：${esc(damSire)} ／ 母：${esc(dam)}</span></span>`;
+}
+
 function parentCardHTML(p, sex, selected, action) {
   const coat = COAT_META[p.coat] || COAT_META[0];
   const isDirt = p.surface === 'ダート';
@@ -1438,11 +1478,13 @@ function parentCardHTML(p, sex, selected, action) {
         <small>${esc(p.nameEn)} ／ ${p.born}年 ／ <i class="coat-dot coat-dot--sm" style="background:${coat.color}"></i>${esc(coat.name)}</small>
       </span>
       <span class="parent-badges">
+        ${p.custom ? '<span class="parent-self">自家</span>' : ''}
         <span class="parent-surface${isDirt ? ' is-dirt' : ''}">${esc(p.surface)}</span>
         ${styleTag(p.style)}
       </span>
     </span>
-    <span class="parent-note">${esc(p.note)}</span>
+    ${pedigreeSummaryHTML(p)}
+    <span class="parent-note">${esc(p.note || '永続繁殖ストック')}</span>
     <span class="parent-stats">
       ${STAT_META.map((m) => {
         const display = abilityDisplay(p.stats[m.key]);
@@ -1503,8 +1545,9 @@ function renderBreeding() {
   const route = selectedRoute();
   const b = ensureBreeding();
   const { foal } = currentFoal();
-  const sires = getSiresForSurface(route.id);
-  const dams = getDamsForSurface(route.id);
+  const persistent = ensurePersistent();
+  const sires = [...getSiresForSurface(route.id), ...persistent.customSires.filter((p) => p.surface === route.id)];
+  const dams = [...getDamsForSurface(route.id), ...persistent.customDams.filter((p) => p.surface === route.id)];
   const sireCards = sires.map((p) => parentCardHTML(p, '牡', b.sireId === p.id, 'select-sire')).join('');
   const damCards = dams.map((p) => parentCardHTML(p, '牝', b.damId === p.id, 'select-dam')).join('');
   const sire = b.sireId ? getSireById(b.sireId) : null;
@@ -2444,16 +2487,67 @@ function finalBannerHTML(route) {
   return `<div class="arc-banner${isDirt ? ' is-dubai' : ''}">${flag}<span><b>来月は${esc(route.finalName)}（GI）。</b>${esc(route.venue)} ${raceSurface(race)}${race ? race.distance : ''}m。今月は体調を整え、万全の状態で本番へ挑みましょう。</span></div>`;
 }
 
+function registerBreedingStock() {
+  const eligibility = breedingRegistrationEligibility(state);
+  if (!eligibility.eligible) return false;
+  const horse = state?.horse || {};
+  const route = stateRoute();
+  const seed = String(state.seed || state.breeding?.seed || state.horse?.name || 'home-bred');
+  const idBase = `home-${seed}-${horse.name || 'horse'}`;
+  const id = `home-${hashString(idBase)}-${horse.sex === '牝' ? 'd' : 's'}`;
+  const stock = {
+    id,
+    name: horse.name || '登録繁殖馬',
+    nameEn: horse.name || 'HOME-BRED',
+    sex: horse.sex,
+    surface: route.id,
+    style: horse.style || '差し',
+    coat: Number.isFinite(Number(horse.coat)) ? Number(horse.coat) : 0,
+    born: state.startMonthIndex || 0,
+    stats: { ...(state.stats || {}) },
+    line: horse.line || '自家育成系',
+    pedigree: horse.pedigree || null,
+    syndicateEligible: eligibility.syndicateEligible,
+    custom: true,
+  };
+  const p = ensurePersistent();
+  if (horse.sex === '牝') {
+    p.customDams = Array.isArray(p.customDams) ? p.customDams : [];
+    if (p.customDams.some((item) => item.id === id)) return false;
+    p.customDams.push(stock);
+  } else {
+    p.customSires = Array.isArray(p.customSires) ? p.customSires : [];
+    if (p.customSires.some((item) => item.id === id)) return false;
+    p.customSires.push(stock);
+  }
+  savePersistent();
+  return true;
+}
+
 function retireModalHTML() {
   const p = statePeriod();
   const route = stateRoute();
+  const eligibility = breedingRegistrationEligibility(state);
+  const horse = state?.horse || {};
+  const ped = horse.pedigree || {};
   return `
     <p class="eyebrow">RETIRE HORSE</p>
     <h3 class="modal-title">愛馬を引退させますか？</h3>
     <div class="modal-body">
-      <p>「${esc(state?.horse?.name || '')}」は現在<b>${p.age}歳${p.month}月</b>。${esc(route.finalName)}への挑戦を残して、ここで現役生活に別れを告げます。</p>
+      <p>「${esc(horse.name || '')}」は現在<b>${p.age}歳${p.month}月</b>。${esc(route.finalName)}への挑戦を残して、ここで現役生活に別れを告げます。</p>
       <p>引退後はここまでの戦績を振り返り、所持金と育成施設を次の周回へ引き継げます。</p>
       <p class="reset-carry-note"><b>ここまでの成績：</b>${state.races.length}戦${winsCount()}勝 ／ 獲得賞金 ${esc(formatMoney(state.money))}</p>
+      <div class="retire-pedigree">
+        <b>簡易血統表</b><span>父：${esc(ped.sire || '不明')} ／ 母父：${esc(ped.damSire || '不明')} ／ 母：${esc(ped.dam || '不明')}</span>
+        <span>${esc(horse.line || '系統未設定')} ／ ${esc(horse.sex || '性別不明')} ／ ${esc(route.id)}</span>
+      </div>
+      ${eligibility.eligible ? `
+        <label class="breeding-register-choice">
+          <input type="checkbox" name="register-breeding" checked>
+          <span><b>繁殖登録する</b><small>${esc(eligibility.reason)}</small></span>
+          ${eligibility.syndicateEligible ? '<em>GI勝利：クラブ登録候補</em>' : ''}
+        </label>` : `
+        <p class="breeding-register-unavailable"><b>繁殖登録：</b>登録できません。${esc(eligibility.reason)}</p>`}
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" data-action="close-modal">まだ続ける</button>
@@ -4944,10 +5038,9 @@ function handleAutoTraining() {
     sound.rest();
     saveState();
     if (state.finished) {
-      render();
-      ui.screen = 'ending';
-      render();
-      toast(`${periodText} 休養完了。7歳12月を終え、愛馬は引退しました`);
+      ui.lastTraining = null;
+      openModal(retireModalHTML());
+      saveState();
       return;
     }
     const nextLabel = periodLabel(stateMonthIndex(state));
@@ -4983,9 +5076,8 @@ function handleSkipWeek() {
   sound.rest();
   saveState();
   if (state.finished) {
-    ui.screen = 'ending';
-    render();
-    toast(`${periodText} 休養完了。7歳12月を終え、愛馬は引退しました`);
+    openModal(retireModalHTML());
+    saveState();
     return;
   }
   render();
@@ -5500,6 +5592,8 @@ function handleAction(action, el, e) {
       break;
     case 'confirm-retire':
       if (state && canRetire(state)) {
+        const checkbox = document.querySelector('input[name="register-breeding"]');
+        if (checkbox?.checked) registerBreedingStock();
         retireState(state);
         saveState();
         ui.lastTraining = null;
@@ -5520,6 +5614,11 @@ function handleAction(action, el, e) {
       render();
       break;
     case 'go-ending':
+      if (state?.finished && stateMonthIndex(state) >= MAX_MONTH_INDEX) {
+        openModal(retireModalHTML());
+        saveState();
+        break;
+      }
       if (state) { state.finished = true; saveState(); }
       ui.screen = 'ending';
       render();
