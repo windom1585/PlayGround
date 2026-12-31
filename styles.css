@@ -2880,7 +2880,16 @@ em { font-style: normal; }
 @media (max-width: 640px) {
   .facility-grid { grid-template-columns: minmax(0, 1fr); }
   .market-grid, .stud-grid { grid-template-columns: minmax(0, 1fr); }
-  .market-tabs { grid-template-columns: repeat(3, minmax(92px, 1fr)); overflow-x: auto; }
+  .market-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .market-tab {
+    display: grid;
+    grid-template-rows: auto 22px;
+    place-items: center;
+    min-height: 58px;
+    padding: 7px 4px 5px;
+    line-height: 1.15;
+  }
+  .market-tab span { min-width: 26px; height: 22px; margin: 4px 0 0; }
   .market-modal { max-height: calc(100dvh - 24px); }
   .stud-quote { grid-template-columns: minmax(0, 1fr); }
   .market-card { min-width: 0; padding: 12px; }
