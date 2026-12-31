@@ -2875,11 +2875,49 @@ em { font-style: normal; }
 }
 
 /* Persistent funds header + reset flow */
-@media (max-width: 860px) {
+@media (max-width: 860px) and (min-width: 641px) {
   .topbar-inner { flex-wrap: nowrap; row-gap: 6px; }
   .topbar-meta { order: 0; flex: 0 1 auto; margin-left: 0; gap: 5px; flex-wrap: nowrap; }
   .topbar-actions { margin-left: auto; }
   .facility-open-btn, .market-open-btn { min-height: 30px; padding: 4px 8px; }
+}
+
+@media (max-width: 640px) {
+  .topbar-inner {
+    display: grid;
+    grid-template-columns: minmax(34px, 1fr) auto;
+    grid-template-areas:
+      "brand actions"
+      "meta meta";
+    align-items: center;
+    gap: 6px 8px;
+    min-height: 96px;
+    padding: 7px 10px;
+  }
+  .topbar-inner > .brand { grid-area: brand; width: fit-content; }
+  .topbar-inner > .topbar-meta {
+    grid-area: meta;
+    width: 100%;
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .topbar-inner > .topbar-actions { grid-area: actions; margin-left: 0; gap: 3px; }
+  .topbar-meta .meta-chip--gold,
+  .topbar-meta .meta-optional { display: none; }
+  .topbar-meta .meta-chip--funds { flex: 0 1 auto; min-width: 0; }
+  .facility-open-btn,
+  .market-open-btn {
+    position: relative;
+    flex: 0 1 auto;
+    min-height: 32px;
+    min-width: 0;
+    padding: 5px 9px;
+  }
+  .market-new { right: -4px; }
 }
 @media (max-width: 430px) {
   .topbar-inner { gap: 5px; padding-inline: 8px; }
