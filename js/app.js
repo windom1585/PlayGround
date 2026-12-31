@@ -518,6 +518,7 @@ function normalizePersistent(p) {
     lots,
     unseen: market.unseen !== false,
   };
+  normalizeMarketHorseNames(out);
   return out;
 }
 
@@ -678,6 +679,93 @@ function marketLotId(surface, horseId, cycleKey) {
   return `market-${hashString(`${cycleKey}:${surface}:${horseId}`)}`;
 }
 
+const MARKET_TURF_PREFIXES = [
+  ['アズール', 'Azure'], ['ルミエール', 'Lumiere'], ['セルリアン', 'Cerulean'],
+  ['セレナ', 'Selena'], ['クレール', 'Claire'], ['アイリス', 'Iris'],
+  ['フローラ', 'Flora'], ['グレース', 'Grace'], ['ノーブル', 'Noble'], ['ミモザ', 'Mimosa'],
+];
+const MARKET_DIRT_PREFIXES = [
+  ['アンバー', 'Amber'], ['クリムゾン', 'Crimson'], ['スカーレット', 'Scarlet'],
+  ['サハラ', 'Sahara'], ['シエラ', 'Sierra'], ['コッパー', 'Copper'],
+  ['サンダー', 'Thunder'], ['ブロンズ', 'Bronze'], ['テラ', 'Terra'], ['キャニオン', 'Canyon'],
+];
+const MARKET_SUFFIXES = [
+  ['ミューズ', 'Muse'], ['ソング', 'Song'], ['ティアラ', 'Tiara'],
+  ['フェアリー', 'Fairy'], ['ウィッシュ', 'Wish'], ['メロディ', 'Melody'],
+  ['ブリーズ', 'Breeze'], ['レディ', 'Lady'], ['ローズ', 'Rose'], ['ベル', 'Belle'],
+];
+
+function marketReservedHorseNames(p = ensurePersistent()) {
+  const used = new Set();
+  for (const dam of BREEDING_DAMS) {
+    if (dam?.name) used.add(dam.name);
+    if (dam?.nameEn) used.add(dam.nameEn);
+  }
+  for (const horse of p?.customDams || []) {
+    if (horse?.name) used.add(horse.name);
+    if (horse?.nameEn) used.add(horse.nameEn);
+  }
+  for (const lot of p?.market?.lots || []) {
+    if (lot?.horse?.name) used.add(lot.horse.name);
+    if (lot?.horse?.nameEn) used.add(lot.horse.nameEn);
+  }
+  return used;
+}
+
+function generateMarketHorseName(surface, seed, p = ensurePersistent()) {
+  const used = marketReservedHorseNames(p);
+  const prefixes = surface === 'ダート' ? MARKET_DIRT_PREFIXES : MARKET_TURF_PREFIXES;
+  let x = (Number(seed) >>> 0) || 1;
+  const random = () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; };
+  for (let attempt = 0; attempt < prefixes.length * MARKET_SUFFIXES.length; attempt++) {
+    const prefixIndex = (Math.floor(random() * prefixes.length) + attempt) % prefixes.length;
+    const suffixIndex = (Math.floor(random() * MARKET_SUFFIXES.length) + attempt) % MARKET_SUFFIXES.length;
+    const [prefixJa, prefixEn] = prefixes[prefixIndex];
+    const [suffixJa, suffixEn] = MARKET_SUFFIXES[suffixIndex];
+    const name = `${prefixJa}・${suffixJa}`;
+    const nameEn = `${prefixEn} ${suffixEn}`;
+    if (!used.has(name) && !used.has(nameEn)) return { name, nameEn };
+  }
+  let n = 1;
+  while (true) {
+    const [prefixJa, prefixEn] = prefixes[n % prefixes.length];
+    const [suffixJa, suffixEn] = MARKET_SUFFIXES[n % MARKET_SUFFIXES.length];
+    const name = `${prefixJa}・${suffixJa}${n}`;
+    const nameEn = `${prefixEn} ${suffixEn} ${n}`;
+    if (!used.has(name) && !used.has(nameEn)) return { name, nameEn };
+    n++;
+  }
+}
+
+function normalizeMarketHorseNames(p) {
+  if (!p || !p.market) return;
+  const used = marketReservedHorseNames(p);
+  for (const lot of p.market.lots || []) {
+    const horse = lot?.horse;
+    if (!horse) continue;
+    const isTemporary = typeof horse.name === 'string'
+      && (/^(芝繁殖牝馬|ダート繁殖牝馬)/.test(horse.name) || /^MARKET DAM/i.test(horse.nameEn || ''));
+    if (!isTemporary) continue;
+    used.delete(horse.name);
+    used.delete(horse.nameEn);
+    const generated = generateMarketHorseName(horse.surface === 'ダート' ? 'ダート' : '芝', hashString(`${lot.id || ''}:${horse.id || ''}:rename`), p);
+    horse.name = generated.name;
+    horse.nameEn = generated.nameEn;
+    used.add(generated.name);
+    used.add(generated.nameEn);
+  }
+  for (const horse of p.customDams || []) {
+    if (!horse) continue;
+    if (typeof horse.name === 'string' && /^(芝繁殖牝馬|ダート繁殖牝馬)/.test(horse.name)) {
+      const generated = generateMarketHorseName(horse.surface === 'ダート' ? 'ダート' : '芝', hashString(`${horse.id || ''}:owned-rename`), p);
+      horse.name = generated.name;
+      horse.nameEn = generated.nameEn;
+      used.add(generated.name);
+      used.add(generated.nameEn);
+    }
+  }
+}
+
 function marketHorseStats(base, horseId, cycleKey) {
   const rngSeed = hashString(`${cycleKey}:lot:${horseId}`);
   // Deterministic within a cycle, with a moderately strong cap band.
@@ -710,10 +798,11 @@ function generateMarketLots(cycleKey) {
       const average = STAT_META.reduce((sum, meta) => sum + stats[meta.key], 0) / STAT_META.length;
       const rank = average >= 62 ? 'S' : average >= 57 ? 'A' : 'B';
       const price = rank === 'S' ? 2600 : rank === 'A' ? 1800 : 1200;
+      const marketName = generateMarketHorseName(surface, seed ^ (i + 1) * 2654435761, ensurePersistent());
       const horse = {
         id: marketLotId(surface, `${dam.id}:${i}`, cycleKey),
-        name: `${surface}繁殖牝馬 ${i === 0 ? '壱' : '弐'}`,
-        nameEn: 'MARKET DAM',
+        name: marketName.name,
+        nameEn: marketName.nameEn,
         sex: '牝',
         surface,
         style: foal.style,

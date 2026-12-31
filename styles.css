@@ -2715,6 +2715,41 @@ em { font-style: normal; }
 }
 
 /* Breeding dam auction market */
+.market-modal .pedigree-table {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #cbd7cf;
+  border-radius: 10px;
+  background: #f8faf7;
+}
+.market-modal .pedigree-table-grid {
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  background: #edf3ef;
+}
+.market-modal .pedigree-table-column { min-width: 0; }
+.market-modal .pedigree-cell {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #b9c9bf;
+  background: #fff;
+  color: #263b31;
+  box-sizing: border-box;
+}
+.market-modal .pedigree-cell span { color: #718078; }
+.market-modal .pedigree-cell strong {
+  min-width: 0;
+  color: #263b31;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.25;
+}
+.market-modal .pedigree-cell small { color: #607469; overflow-wrap: anywhere; }
+.market-modal .pedigree-cell.is-cross-main { border-color: #c99a3d; background: #fff8dc; box-shadow: none; }
+.market-modal .pedigree-cell.is-cross-derived { border-color: #7ba58f; background: #edf7f1; }
 .market-open-btn {
   position: relative;
   min-height: 34px;
@@ -2831,7 +2866,12 @@ em { font-style: normal; }
   .facility-grid { grid-template-columns: minmax(0, 1fr); }
   .market-grid { grid-template-columns: minmax(0, 1fr); }
   .market-modal { max-height: calc(100dvh - 24px); }
-  .market-card { padding: 12px; }
+  .market-card { min-width: 0; padding: 12px; }
+  .market-modal .pedigree-table-grid { gap: 3px; }
+  .market-modal .pedigree-table-column { gap: 3px; }
+  .market-modal .pedigree-cell { padding: 5px 4px; }
+  .market-modal .pedigree-cell strong { font-size: 10px; }
+  .market-modal .pedigree-cell small { font-size: 8px; }
 }
 
 /* Persistent funds header + reset flow */
