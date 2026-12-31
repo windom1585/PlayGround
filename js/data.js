@@ -502,10 +502,10 @@ export const BREEDING_SIRES = [
     id: 'henny-hughes', name: 'ヘニーヒューズ', nameEn: 'Henny Hughes', born: 2003, coat: 0, style: '先行',
     note: '米国の快速スプリンター。種牡馬として日本でダートの短距離〜マイル路線を中心に活躍馬を送り出した。',
     stats: { speed: 95, stamina: 78, kick: 84, start: 93, grit: 85 },
-    line: 'sc', pedigree: { sire: 'ヘネシー', damSire: 'ストームキャット', dam: 'メジレス' },
+    line: 'sc', pedigree: { sire: 'ヘネシー', damSire: 'ストームキャット', dam: 'メドウフライヤー' },
     pedigreeTree: {
-      sire: { name: 'ヘネシー', line: 'sc', sire: { name: 'ストームキャット', line: 'sc' }, dam: { name: 'アイランドキトゥン' } },
-      dam: { name: 'メジレス', line: 'mrp', sire: { name: 'ミスタープロスペクター', line: 'mrp' }, dam: { name: 'メジレス' } },
+      sire: { name: 'ヘネシー', line: 'sc', sire: { name: 'ストームキャット', line: 'sc' }, dam: { name: 'アイランドキティ' } },
+      dam: { name: 'メドウフライヤー', sire: { name: 'メドウレイク' }, dam: { name: 'ショートリイ' } },
     },
   },
   {
@@ -527,7 +527,7 @@ export const BREEDING_SIRES = [
     line: 'ss', pedigree: { sire: 'ゴールドアリュール', damSire: 'サンデーサイレンス', dam: 'エミネントシチー' },
     pedigreeTree: {
       sire: { name: 'ゴールドアリュール', line: 'ss', sire: { name: 'サンデーサイレンス', line: 'ss' }, dam: { name: 'グッバイハロー' } },
-      dam: { name: 'エミネントシチー', line: 'dm', sire: { name: 'ブライアンズタイム', line: 'dm' }, dam: { name: 'エミネントガール' } },
+      dam: { name: 'エミネントシチー', line: 'dm', sire: { name: 'ブライアンズタイム', line: 'roberto' }, dam: { name: 'エミネントガール' } },
     },
   },
   {
@@ -684,8 +684,8 @@ export const BREEDING_DAMS = [
     stats: { speed: 92, stamina: 78, kick: 84, start: 92, grit: 84 },
     line: 'mrp', pedigree: { sire: 'ブライアンズタイム', damSire: 'サンデーサイレンス', dam: 'ゴールドティアラ' },
     pedigreeTree: {
-      sire: { name: 'ブライアンズタイム', line: 'ss', sire: { name: 'ロベルト', line: 'roberto' }, dam: { name: 'ケルソズダーティ' } },
-      dam: { name: 'ゴールドティアラ', line: 'dm', sire: { name: 'デピュティミニスター', line: 'dm' }, dam: { name: 'ゴールドティアラ' } },
+      sire: { name: 'ブライアンズタイム', line: 'roberto', sire: { name: 'ロベルト', line: 'roberto' }, dam: { name: 'ケリーズデイ' } },
+      dam: { name: 'ゴールドティアラ', line: 'mrp', sire: { name: 'シーキングザゴールド', line: 'mrp' }, dam: { name: 'ゴールドティアラ' } },
     },
   },
   {
@@ -728,7 +728,7 @@ export const BREEDING_DAMS = [
     stats: { speed: 93, stamina: 90, kick: 90, start: 90, grit: 95 },
     line: 'sc', pedigree: { sire: 'ヘニーヒューズ', damSire: 'ストームキャット', dam: 'レスビホルダ' },
     pedigreeTree: {
-      sire: { name: 'ヘニーヒューズ', line: 'sc', sire: { name: 'ヘネシー', line: 'sc' }, dam: { name: 'メジレス', line: 'mrp' } },
+      sire: { name: 'ヘニーヒューズ', line: 'sc', sire: { name: 'ヘネシー', line: 'sc' }, dam: { name: 'メドウフライヤー' } },
       dam: { name: 'レスビホルダ', line: 'sc', sire: { name: 'ストームキャット', line: 'sc' }, dam: { name: 'レスビホルダ' } },
     },
   },
