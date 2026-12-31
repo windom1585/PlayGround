@@ -4879,6 +4879,21 @@ function renderResult() {
     trackCondition: res.trackCondition || race.trackCondition,
   };
   const live = res.final || res.arc;
+  const fatigue = Number.isFinite(rewards.fatigue) ? Math.max(0, Math.round(rewards.fatigue)) : null;
+  const fatigueMultValue = state?.horse?.breedingEffects?.fatigueMult;
+  const fatigueMult = Number.isFinite(fatigueMultValue) ? fatigueMultValue : 1;
+  let fatigueComment = '';
+  let fatigueCommentColor = '';
+  if (fatigue !== null && fatigueMult >= 1.25 && fatigue >= 28) {
+    fatigueComment = '激しい消耗。濃い血ゆえか疲れが残りやすい様子…';
+    fatigueCommentColor = '#b42318';
+  } else if (fatigue !== null && fatigue >= 28) {
+    fatigueComment = 'かなり消耗した様子。次走前にしっかり休ませたい';
+    fatigueCommentColor = '#c26716';
+  } else if (fatigue !== null && fatigueMult <= 0.90 && fatigue <= 22) {
+    fatigueComment = 'ケロッとした表情。丈夫な体質が光る！';
+    fatigueCommentColor = '#56813b';
+  }
   const arcExtra = live ? `
     <div class="pc-stat-grid" style="margin-top:8px">
       <div class="pc-stat"><span>スタミナ残量</span><b>${Math.round(live.staminaLeft)}</b></div>
@@ -4935,10 +4950,11 @@ function renderResult() {
             </div>
             <div class="pc-stat-grid">
               <div class="pc-stat"><span>成長合計</span><b>+${totalXp}</b></div>
-              <div class="pc-stat"><span>体力</span><b>${Math.round(rewards.energyAfter)}</b></div>
+              <div class="pc-stat"><span>体力 ／ 消耗</span><b>${Math.round(rewards.energyAfter)}${fatigue !== null ? ` <small>（-${fatigue}）</small>` : ''}</b></div>
               <div class="pc-stat"><span>気合</span><b>${Math.round(rewards.conditionAfter)}</b></div>
               <div class="pc-stat"><span>通算賞金</span><b>${esc(formatMoney(state.money))}</b></div>
             </div>
+            ${fatigueComment ? `<p role="status" style="margin:8px 0 0;color:${fatigueCommentColor};font-weight:600">${esc(fatigueComment)}</p>` : ''}
             ${arcExtra}
             ${raceGrowthHTML}
             ${trainerEventHTML}
