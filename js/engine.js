@@ -351,14 +351,23 @@ function makeNoise(rng, runner, pace) {
   const mods = runner.jockeyMods;
   const gear = runner.gearMods;
   const horse = runner.horse;
+  const breedingEffects = horse?.breedingEffects;
+  const lateStartAdd = Number.isFinite(Number(breedingEffects?.lateStartAdd))
+    ? clamp(Number(breedingEffects.lateStartAdd), -0.003, 0.15)
+    : 0;
+  const breedingHangMult = Number.isFinite(Number(breedingEffects?.hangMult))
+    ? clamp(Number(breedingEffects.hangMult), 0.75, 2.5)
+    : 1;
   let lateStartChance = 0.004;
   if (isHighTensionHorse(horse)) lateStartChance += 0.15;
   lateStartChance += Math.max(0, 65 - runner.startStat) * 0.0008;
+  lateStartChance += lateStartAdd;
   if (gear?.id === 'blinkers') lateStartChance *= 0.72;
   else if (gear?.id === 'cheekpieces') lateStartChance *= 0.82;
   else if (gear?.id === 'hood' && gear.highTension) lateStartChance *= 0.8;
   if (mods) lateStartChance *= 1 - clamp((mods.executionProb - 0.72) * 0.2, 0, 0.08);
   if (runner.trainerMods) lateStartChance *= runner.trainerMods.lateStartMul;
+  lateStartChance = clamp(lateStartChance, 0.001, 0.45);
   const lateStart = rng() < lateStartChance;
   let goTau = st.goTau + goJitter;
   if (pace === 'high' && st.frontness >= 0.6) goTau -= 0.012;
@@ -380,7 +389,7 @@ function makeNoise(rng, runner, pace) {
       ? (mods.special === 'relaxHang' ? 0 : 0.25)
       : 1;
     const hangRoll = rng();
-    hang = hangRoll < baseHang * hangMul * (gear?.hangChanceMul ?? 1);
+    hang = hangRoll < clamp(baseHang * hangMul * (gear?.hangChanceMul ?? 1) * breedingHangMult, 0, 0.95);
     if (mods.upsetFlag) {
       const upsetRoll = rng();
       upset = upsetRoll < 0.35;
@@ -391,7 +400,7 @@ function makeNoise(rng, runner, pace) {
   } else if (gear && gear.rivalHangRisk > 0) {
     // Rivals only ever hang from a gear side effect (blinkers / cheekpieces).
     const hangRoll = rng();
-    hang = hangRoll < baseHang * gear.rivalHangRisk * 10;
+    hang = hangRoll < clamp(baseHang * gear.rivalHangRisk * 10 * breedingHangMult, 0, 0.95);
   }
 
   const isCloser = st.key === 'sashi' || st.key === 'oikomi';

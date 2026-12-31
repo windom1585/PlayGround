@@ -12,6 +12,7 @@ import {
   generateDistanceAptitude, createRevealedAptitudeMap, isRaceEligibleForSex, statGrowthBrake,
   isNewHorseRace, isMaidenRace, isGradedRace,
   PRIZE_PLACE_SHARES, getRacePrize,
+  BREEDING_SIRES, BREEDING_DAMS,
 } from './data.js';
 import { clamp, mulberry32, hashString, progressAt } from './engine.js';
 import { trackStaminaMultiplier, courseStaminaMultiplier } from './track.js';
@@ -57,47 +58,300 @@ function buildCareerPedigreeTree(sire, dam) {
     }
     return out;
   };
-  const fallbackNode = (horse, side) => {
+  const horseNode = (horse) => {
     if (!horse) return null;
-    const ped = horse.pedigree && typeof horse.pedigree === 'object' ? horse.pedigree : {};
-    if (side === 'sire') {
-      const root = normalizeNode(horse.pedigreeTree?.sire || horse.pedigreeTree?.dam, ped.sire || horse.name || horse.nameEn || '');
-      if (root) return root;
-      const name = ped.sire || horse.name || horse.nameEn || '';
-      if (!name) return null;
-      const out = { name };
-      if (typeof horse.line === 'string' && horse.line) out.line = horse.line;
-      const father = ped.damSire || ped.sire || '';
-      if (father) out.sire = normalizeNode(father);
-      if (ped.dam) out.dam = normalizeNode(ped.dam);
-      return out;
-    }
-    const root = normalizeNode(horse.pedigreeTree?.dam || horse.pedigreeTree?.sire, ped.dam || horse.name || horse.nameEn || '');
-    if (root) return root;
-    const name = ped.dam || horse.name || horse.nameEn || '';
+    const name = horse.name || horse.nameEn || '';
     if (!name) return null;
     const out = { name };
     if (typeof horse.line === 'string' && horse.line) out.line = horse.line;
-    if (ped.sire) out.sire = normalizeNode(ped.sire);
-    if (ped.dam) out.dam = normalizeNode(ped.dam);
+    const tree = horse.pedigreeTree && typeof horse.pedigreeTree === 'object' ? horse.pedigreeTree : {};
+    const ped = horse.pedigree && typeof horse.pedigree === 'object' ? horse.pedigree : {};
+    let sireNode = normalizeNode(tree.sire);
+    let damNode = normalizeNode(tree.dam);
+    if (!sireNode && ped.sire) {
+      sireNode = normalizeNode(ped.sire);
+      const paternalGrandsire = ped.damSire || '';
+      if (sireNode && paternalGrandsire && !sireNode.sire) sireNode.sire = normalizeNode(paternalGrandsire);
+    }
+    if (!damNode && ped.dam) damNode = normalizeNode(ped.dam);
+    if (sireNode) out.sire = sireNode;
+    if (damNode) out.dam = damNode;
     return out;
   };
-  const sireNode = fallbackNode(sire, 'sire');
-  const damNode = fallbackNode(dam, 'dam');
+  const sireNode = horseNode(sire);
+  const damNode = horseNode(dam);
   return {
     ...(sireNode ? { sire: trimNode(sireNode, 3) } : {}),
     ...(damNode ? { dam: trimNode(damNode, 3) } : {}),
   };
 }
 
+export const BREEDING_NICKS = [
+  { lines: ['ss', 'mrp'], label: 'SS×ミスプロ', description: 'スピードと万能性を引き出す王道ニックス。' },
+  { lines: ['ss', 'roberto'], label: 'SS×ロベルト', description: '瞬発力と底力を兼ね備えるニックス。' },
+  { lines: ['ss', 'danzig'], label: 'SS×ダンジグ', description: '切れ味とスピードを高めるニックス。' },
+  { lines: ['ss', 'lyphard'], label: 'SS×リファール', description: 'しなやかな切れ味が期待できるニックス。' },
+  { lines: ['ss', 'nijinsky'], label: 'SS×ニジンスキー', description: 'スピードに豊かなスタミナを補うニックス。' },
+  { lines: ['mrp', 'sc'], label: 'ミスプロ×ストームキャット', description: 'スピードを強化する王道ニックス。' },
+  { lines: ['mrp', 'dm'], label: 'ミスプロ×デピュティミニスター', description: 'パワーとスピードの融合が期待できるニックス。' },
+  { lines: ['roberto', 'danzig'], label: 'ロベルト×ダンジグ', description: '底力とスピードを引き出すニックス。' },
+  { lines: ['bg', 'dm'], label: 'ブラッシンググルーム×デピュティミニスター', description: '持続力とパワーが噛み合うニックス。' },
+];
+
+export function buildKnownLineMap() {
+  const knownLines = new Map();
+  const visit = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.name && node.line && !knownLines.has(node.name)) knownLines.set(node.name, node.line);
+    visit(node.sire);
+    visit(node.dam);
+  };
+  for (const horse of [...BREEDING_SIRES, ...BREEDING_DAMS]) {
+    visit(horse.pedigreeTree);
+  }
+  return knownLines;
+}
+
+export function resolveAncestorLine(node, knownLineMap = buildKnownLineMap()) {
+  if (!node) return null;
+  if (typeof node === 'object' && node.line) return node.line;
+  const name = typeof node === 'string' ? node : (node.name || node.nameEn || '');
+  return name ? (knownLineMap.get(name) || null) : null;
+}
+
+const BREEDING_KNOWN_LINES = buildKnownLineMap();
+
+export function evaluateBreeding(sire, dam) {
+  const tree = buildCareerPedigreeTree(sire, dam);
+  const collect = (root) => {
+    const entries = [];
+    const visit = (node, generation, path) => {
+      if (!node || generation > 3) return;
+      const nextPath = [...path, node];
+      entries.push({ name: node.name, generation, path: nextPath });
+      visit(node.sire, generation + 1, nextPath);
+      visit(node.dam, generation + 1, nextPath);
+    };
+    visit(root, 1, []);
+    return entries;
+  };
+  const sireEntries = collect(tree.sire);
+  const damEntries = collect(tree.dam);
+  const sireByName = new Map();
+  const damByName = new Map();
+  for (const entry of sireEntries) {
+    if (!sireByName.has(entry.name)) sireByName.set(entry.name, []);
+    sireByName.get(entry.name).push(entry);
+  }
+  for (const entry of damEntries) {
+    if (!damByName.has(entry.name)) damByName.set(entry.name, []);
+    damByName.get(entry.name).push(entry);
+  }
+
+  const allCrosses = [];
+  for (const [name, sireOccurrences] of sireByName) {
+    const damOccurrences = damByName.get(name);
+    if (!damOccurrences) continue;
+    let shallowest = null;
+    for (const sireOccurrence of sireOccurrences) {
+      for (const damOccurrence of damOccurrences) {
+        const pair = {
+          sireGen: sireOccurrence.generation,
+          damGen: damOccurrence.generation,
+          sirePath: sireOccurrence.path,
+          damPath: damOccurrence.path,
+        };
+        if (!shallowest || pair.sireGen + pair.damGen < shallowest.sireGen + shallowest.damGen
+          || (pair.sireGen + pair.damGen === shallowest.sireGen + shallowest.damGen
+            && Math.max(pair.sireGen, pair.damGen) < Math.max(shallowest.sireGen, shallowest.damGen))) {
+          shallowest = pair;
+        }
+      }
+    }
+    const sireGens = [...new Set(sireOccurrences.map((entry) => entry.generation))].sort((a, b) => a - b);
+    const damGens = [...new Set(damOccurrences.map((entry) => entry.generation))].sort((a, b) => a - b);
+    const bloodPct = (Math.pow(2, -shallowest.sireGen) + Math.pow(2, -shallowest.damGen)) * 100;
+    allCrosses.push({
+      name,
+      sireGens,
+      damGens,
+      formula: `${shallowest.sireGen}×${shallowest.damGen}`,
+      bloodPct,
+      severity: bloodPct >= 50 ? 'danger' : (bloodPct >= 30 ? 'heavy' : 'mild'),
+      _sirePath: shallowest.sirePath,
+      _damPath: shallowest.damPath,
+    });
+  }
+
+  for (const cross of allCrosses) {
+    cross.derived = allCrosses.some((ancestor) => ancestor !== cross
+      && ancestor._sirePath.length < cross._sirePath.length
+      && ancestor._damPath.length < cross._damPath.length
+      && ancestor._sirePath.every((node, index) => node === cross._sirePath[index])
+      && ancestor._damPath.every((node, index) => node === cross._damPath[index]));
+  }
+  for (const cross of allCrosses) {
+    delete cross._sirePath;
+    delete cross._damPath;
+  }
+  const crosses = allCrosses.sort((a, b) => a.bloodPct === b.bloodPct
+    ? a.name.localeCompare(b.name, 'ja') : b.bloodPct - a.bloodPct);
+  const mainCrosses = crosses.filter((cross) => !cross.derived);
+  const derivedCrossedNames = crosses.filter((cross) => cross.derived).map((cross) => cross.name);
+  const crossedNames = crosses.map((cross) => cross.name);
+  const isOutbreed = mainCrosses.length === 0;
+
+  const paternalGreatGrandfathers = [
+    tree.sire?.sire?.sire,
+    tree.sire?.dam?.sire,
+  ];
+  const maternalGreatGrandfathers = [
+    tree.dam?.sire?.sire,
+    tree.dam?.dam?.sire,
+  ];
+  const greatGrandfatherLines = [...paternalGreatGrandfathers, ...maternalGreatGrandfathers]
+    .map((node) => resolveAncestorLine(node, BREEDING_KNOWN_LINES))
+    .filter(Boolean);
+  const distinctLines = [...new Set(greatGrandfatherLines)].sort();
+  const knownCount = greatGrandfatherLines.length;
+  const lineCount = distinctLines.length;
+  const interesting = {
+    distinctLines,
+    lineCount,
+    knownCount,
+    isInteresting: knownCount === 4 && lineCount === 4,
+  };
+
+  const sireLine = resolveAncestorLine(tree.sire?.sire, BREEDING_KNOWN_LINES);
+  const damLine = resolveAncestorLine(tree.dam?.sire, BREEDING_KNOWN_LINES);
+  const nickDefinition = sireLine && damLine
+    ? BREEDING_NICKS.find((entry) => sireLine !== damLine
+      && entry.lines.includes(sireLine) && entry.lines.includes(damLine))
+    : null;
+  const nick = nickDefinition ? {
+    label: nickDefinition.label,
+    description: nickDefinition.description,
+    sireLine,
+    damLine,
+  } : null;
+
+  const tags = [];
+  if (isOutbreed) tags.push('アウトブリード');
+  else if (mainCrosses.some((cross) => cross.severity === 'danger')) tags.push('超近親配合');
+  else if (mainCrosses.some((cross) => cross.severity === 'heavy')) tags.push('濃いクロス');
+  else tags.push('インブリード');
+  if (nick) tags.push('ニックス');
+  if (interesting.isInteresting) tags.push('面白い配合');
+
+  let comment;
+  if (mainCrosses.some((cross) => cross.severity === 'danger')) comment = '血が濃いぞ。強さと引き換えのリスクも覚悟だ！';
+  else if (interesting.isInteresting && nick) comment = '血統の広がりに王道ニックス。大物の予感がする！';
+  else if (interesting.isInteresting) comment = '血統の広がりは十分。配合の妙が光るぞ！';
+  else if (nick) comment = '相性のいい血が響き合う。期待の配合だ！';
+  else if (isOutbreed) comment = '新しい血の組み合わせ。未知の可能性に賭けよう！';
+  else if (mainCrosses.some((cross) => cross.severity === 'heavy')) comment = '濃いクロスが勝負の鍵。個性が強く出そうだ！';
+  else comment = 'ほどよいクロスで血統にまとまり。堅実な配合だ！';
+
+  const severityRank = { mild: 1, heavy: 2, danger: 3 };
+  const baseCross = [...mainCrosses].sort((a, b) =>
+    (severityRank[b.severity] || 0) - (severityRank[a.severity] || 0)
+    || b.bloodPct - a.bloodPct)[0] || null;
+  const baseSeverity = baseCross?.severity || null;
+  const effects = {
+    lateStartAdd: 0,
+    hangMult: 1,
+    fatigueMult: 1,
+    statBonus: 0,
+    volatility: '普通',
+    riskLabel: '標準',
+  };
+
+  if (baseSeverity === 'mild') {
+    effects.lateStartAdd += 0.015;
+    effects.hangMult *= 1.15;
+    effects.fatigueMult *= 1.05;
+    effects.statBonus += 2;
+    effects.volatility = '長所寄り';
+    effects.riskLabel = 'mild';
+  } else if (baseSeverity === 'heavy') {
+    effects.lateStartAdd += 0.045;
+    effects.hangMult *= 1.50;
+    effects.fatigueMult *= 1.18;
+    effects.statBonus += 4;
+    effects.volatility = '高上振れ';
+    effects.riskLabel = 'heavy';
+  } else if (baseSeverity === 'danger') {
+    effects.lateStartAdd += 0.100;
+    effects.hangMult *= 2.00;
+    effects.fatigueMult *= 1.35;
+    effects.statBonus += 5;
+    effects.volatility = '上下振れ大（ギャンブル枠）';
+    effects.riskLabel = 'danger';
+  }
+
+  if (isOutbreed) {
+    effects.lateStartAdd -= 0.002;
+    effects.hangMult *= 0.85;
+    effects.fatigueMult *= 0.90;
+    effects.statBonus += 1;
+  }
+  if (interesting.isInteresting) {
+    effects.lateStartAdd -= 0.001;
+    effects.hangMult *= 0.90;
+    effects.fatigueMult *= 0.95;
+    effects.statBonus += 2;
+  }
+  if (nick) {
+    effects.statBonus += 2;
+  }
+
+  effects.lateStartAdd = clamp(effects.lateStartAdd, -0.003, 0.15);
+  effects.hangMult = clamp(effects.hangMult, 0.75, 2.5);
+  effects.fatigueMult = clamp(effects.fatigueMult, 0.85, 1.5);
+
+  return {
+    tree,
+    crosses,
+    crossedNames,
+    derivedCrossedNames,
+    isOutbreed,
+    interesting,
+    nick,
+    tags,
+    comment,
+    effects,
+  };
+}
+
 /** Deterministically combine a real stallion and mare into a foal profile. */
 export function breedFoal(sire, dam, seed) {
   const rng = mulberry32(hashString(`${seed}:${sire.id}:${dam.id}:foal`));
+  const diagnosis = evaluateBreeding(sire, dam);
+  const effects = diagnosis.effects;
+  const breedingEffects = {
+    lateStartAdd: effects.lateStartAdd,
+    hangMult: effects.hangMult,
+    fatigueMult: effects.fatigueMult,
+    riskLabel: effects.riskLabel,
+    tags: [...diagnosis.tags],
+  };
+  const weightedStats = Object.fromEntries(STAT_META.map((m) => [
+    m.key, sire.stats[m.key] * 0.52 + dam.stats[m.key] * 0.48,
+  ]));
+  const preferredStats = new Set(Object.entries(weightedStats)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([key]) => key));
   const stats = {};
   for (const m of STAT_META) {
-    const mean = sire.stats[m.key] * 0.52 + dam.stats[m.key] * 0.48;
+    const mean = weightedStats[m.key];
     const jitter = (rng() * 2 - 1) * 3.2;
-    stats[m.key] = clamp(Math.round(46 + (mean - 70) * 0.55 + jitter), 32, 68);
+    const bonus = effects.statBonus * 0.35
+      + (effects.volatility === '長所寄り' && preferredStats.has(m.key) ? 1.5 : 0);
+    const volatilityJitter = effects.riskLabel === 'danger'
+      ? (rng() * 2 - 1) * 6.5
+      : effects.riskLabel === 'heavy' ? (rng() * 2 - 1) * 2.2 : 0;
+    stats[m.key] = clamp(Math.round(46 + (mean - 70) * 0.55 + jitter + bonus + volatilityJitter), 32, 68);
   }
   const styleFromSire = rng() < 0.5;
   const style = styleFromSire ? sire.style : dam.style;
@@ -125,6 +379,7 @@ export function breedFoal(sire, dam, seed) {
   return {
     stats,
     statCaps,
+    breedingEffects,
     style,
     styleFrom: styleFromSire ? '父ゆずり' : '母ゆずり',
     coat,
@@ -1171,7 +1426,9 @@ export function grantRaceRewards(state, race, pos) {
   };
 
   const aptitudeReveal = revealDistanceAptitudeAfterRace(state, race);
-  const fatigue = Math.round(15 + race.distance / 300);
+  const fatigueMultRaw = Number(state.horse?.breedingEffects?.fatigueMult);
+  const fatigueMult = Number.isFinite(fatigueMultRaw) ? clamp(fatigueMultRaw, 0.85, 1.5) : 1;
+  const fatigue = Math.max(1, Math.round((15 + race.distance / 300) * fatigueMult));
   state.money += prize;
   state.energy = Math.max(0, Math.min(100, state.energy - fatigue));
   const condDelta = pos === 1 ? 3 : pos <= 3 ? 1 : pos <= 5 ? -1 : -3;

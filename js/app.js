@@ -12,6 +12,7 @@ import {
   isFillyOnlyRace, isGradedRace, isNewHorseRace,
   startingStatsForGrowthType,
   getRaceFirstPrize, getRacePrize,
+  BREEDING_LINES,
 } from './data.js';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
@@ -26,7 +27,7 @@ import {
   rollGrowthType, growthFor, getScheduledRaces, raceEntryMonthIndex,
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
-  hasGradedWin, hasGIWin, breedingRegistrationEligibility,
+  hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
 } from './career.js';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
@@ -299,8 +300,21 @@ function formComment(energy, condition) {
 // ---------------------------------------------------------------------------
 function normalizeState(s) {
   if (!s || typeof s !== 'object') return null;
-  if (!s.breeding) s.breeding = { potential: 1, potentialGrade: 'B', sireName: '—', damName: '—' };
+  if (!s.breeding || typeof s.breeding !== 'object') s.breeding = { potential: 1, potentialGrade: 'B', sireName: '—', damName: '—' };
   if (!s.horse || typeof s.horse !== 'object') s.horse = {};
+  const savedEffects = s.horse.breedingEffects || s.breeding.breedingEffects || {};
+  const safeEffectNumber = (value, fallback, min, max) => {
+    const number = Number(value);
+    return Math.max(min, Math.min(max, Number.isFinite(number) ? number : fallback));
+  };
+  s.horse.breedingEffects = {
+    lateStartAdd: safeEffectNumber(savedEffects.lateStartAdd, 0, -0.003, 0.15),
+    hangMult: safeEffectNumber(savedEffects.hangMult, 1, 0.75, 2.5),
+    fatigueMult: safeEffectNumber(savedEffects.fatigueMult, 1, 0.85, 1.5),
+    riskLabel: typeof savedEffects.riskLabel === 'string' ? savedEffects.riskLabel : '標準',
+    tags: Array.isArray(savedEffects.tags) ? savedEffects.tags.filter((tag) => typeof tag === 'string') : [],
+  };
+  s.breeding.breedingEffects = { ...s.horse.breedingEffects, tags: [...s.horse.breedingEffects.tags] };
   if (!s.horse.pedigree || typeof s.horse.pedigree !== 'object') s.horse.pedigree = null;
   s.horse.pedigreeTree = normalizePedigreeTree(s.horse.pedigreeTree, s.horse);
   if (s.breeding && typeof s.breeding === 'object') {
@@ -749,45 +763,6 @@ function normalizePedigreeTree(tree, horse = null) {
   } : null;
 }
 
-function trimPedigreeNode(node, depth) {
-  if (!node || depth < 1) return null;
-  const out = { name: pedigreeNodeName(node) };
-  if (!out.name) return null;
-  if (typeof node.line === 'string' && node.line) out.line = node.line;
-  if (depth > 1) {
-    const sire = trimPedigreeNode(node.sire, depth - 1);
-    const dam = trimPedigreeNode(node.dam, depth - 1);
-    if (sire) out.sire = sire;
-    if (dam) out.dam = dam;
-  }
-  return out;
-}
-
-function buildFoalPedigreeTree(sire, dam) {
-  if (!sire && !dam) return null;
-  const sireTree = normalizePedigreeTree(sire?.pedigreeTree, sire);
-  const damTree = normalizePedigreeTree(dam?.pedigreeTree, dam);
-  const sireName = sire?.name || sire?.nameEn || sire?.pedigree?.sire || '不明';
-  const damName = dam?.name || dam?.nameEn || dam?.pedigree?.dam || '不明';
-
-  const sireNode = normalizePedigreeNode(sireTree?.sire || sireTree?.dam || null, sireName);
-  const damNode = normalizePedigreeNode(damTree?.dam || damTree?.sire || null, damName);
-
-  if (sireNode && !sireNode.sire) {
-    const sireFather = sire?.pedigree?.damSire || sire?.pedigree?.sire || '';
-    if (sireFather) sireNode.sire = normalizePedigreeNode(sireFather);
-  }
-  if (damNode && !damNode.sire) {
-    const damSire = dam?.pedigree?.damSire || dam?.pedigree?.sire || '';
-    if (damSire) damNode.sire = normalizePedigreeNode(damSire);
-  }
-
-  return {
-    ...(sireNode ? { sire: trimPedigreeNode(sireNode, 3) } : {}),
-    ...(damNode ? { dam: trimPedigreeNode(damNode, 3) } : {}),
-  };
-}
-
 function currentFoal() {
   const b = ensureBreeding();
   const sire = b.sireId ? getSireById(b.sireId) : null;
@@ -819,12 +794,14 @@ function createState(naming) {
       damName: dam.name,
       potential: foal.potential,
       potentialGrade: foal.potentialGrade,
-      pedigreeTree: foal.pedigreeTree || buildFoalPedigreeTree(sire, dam),
+      breedingEffects: { ...foal.breedingEffects, tags: [...foal.breedingEffects.tags] },
+      pedigreeTree: foal.pedigreeTree,
     },
     horse: {
       name: naming.name.trim() || DEFAULT_HORSE.name,
       sex: naming.sex === '牝' ? '牝' : '牡',
       style: foal.style,
+      breedingEffects: { ...foal.breedingEffects, tags: [...foal.breedingEffects.tags] },
       jockeyId: DEFAULT_JOCKEY_ID,
       raceStyle: 'auto',
       tempoInstruction: DEFAULT_TEMPO_INSTRUCTION,
@@ -835,7 +812,7 @@ function createState(naming) {
       coat: foal.coat,
       line: foal.line,
       pedigree: foal.pedigree,
-      pedigreeTree: foal.pedigreeTree || buildFoalPedigreeTree(sire, dam),
+      pedigreeTree: foal.pedigreeTree,
     },
     monthIndex: startIndex,
     startMonth,
@@ -1596,8 +1573,10 @@ function pedigreeSummaryHTML(p) {
   return `<span class="pedigree-summary"><span><b>系統：</b>${esc(pedigreeLineLabel(p))}</span><span><b>簡易血統表</b> 父：${esc(sire)} ／ 母父：${esc(damSire)} ／ 母：${esc(dam)}</span></span>`;
 }
 
-function pedigreeTableHTML(tree) {
+function pedigreeTableHTML(tree, options = {}) {
   const normalized = normalizePedigreeTree(tree);
+  const crossedNames = new Set(options.crossedNames || []);
+  const derivedCrossedNames = new Set(options.derivedCrossedNames || []);
   const nodeName = (node) => typeof node?.name === 'string' && node.name ? node.name : '不明';
   const sire = normalized?.sire || null;
   const dam = normalized?.dam || null;
@@ -1606,32 +1585,64 @@ function pedigreeTableHTML(tree) {
   const damSire = dam?.sire || null;
   const damDam = dam?.dam || null;
 
-  const cell = (label, node, lineKey = '') => {
-    const name = nodeName(node);
-    const line = typeof node?.line === 'string' && node.line
+  const cell = (label, node) => {
+    if (!node || typeof node !== 'object' || !node.name) return '';
+    const line = typeof node.line === 'string' && node.line
       ? (BREEDING_LINES[node.line]?.line || node.line)
-      : (lineKey && BREEDING_LINES[lineKey]?.line ? BREEDING_LINES[lineKey].line : '系統未設定');
-    return `<div class="pedigree-cell"><span>${esc(label)}</span><strong>${esc(name)}</strong><small>${esc(line)}</small></div>`;
+      : '';
+    const name = nodeName(node);
+    const crossClass = derivedCrossedNames.has(name)
+      ? ' is-cross-derived'
+      : (crossedNames.has(name) ? ' is-cross-main' : '');
+    return `<div class="pedigree-cell${crossClass}"><span>${esc(label)}</span><strong>${esc(name)}</strong>${line ? `<small>${esc(line)}</small>` : ''}</div>`;
   };
 
-  return `<div class="pedigree-table" aria-label="血統表">
-    <div class="pedigree-table-row pedigree-table-row--parent">
-      ${cell('父', sire)}
-      ${cell('母', dam)}
+  return `<div class="pedigree-table" aria-label="血統表"><div class="pedigree-table-grid">
+    <div class="pedigree-table-column pedigree-table-column--parent">
+      ${cell('父', sire)}${cell('母', dam)}
     </div>
-    <div class="pedigree-table-row pedigree-table-row--grand">
-      ${cell('父父', sireSire)}
-      ${cell('父母', sireDam)}
-      ${cell('母父', damSire)}
-      ${cell('母母', damDam)}
+    <div class="pedigree-table-column pedigree-table-column--grand">
+      ${cell('父父', sireSire)}${cell('父母', sireDam)}${cell('母父', damSire)}${cell('母母', damDam)}
     </div>
-    <div class="pedigree-table-row pedigree-table-row--great">
+    <div class="pedigree-table-column pedigree-table-column--great">
       ${cell('父父父', sireSire?.sire)}${cell('父父母', sireSire?.dam)}
       ${cell('父母父', sireDam?.sire)}${cell('父母母', sireDam?.dam)}
       ${cell('母父父', damSire?.sire)}${cell('母父母', damSire?.dam)}
       ${cell('母母父', damDam?.sire)}${cell('母母母', damDam?.dam)}
     </div>
-  </div>`;
+  </div></div>`;
+}
+
+function breedingDiagnosisHTML(diagnosis) {
+  const tagClass = (tag) => ({
+    '超近親配合': 'is-danger',
+    '濃いクロス': 'is-heavy',
+    'インブリード': 'is-inbreed',
+    'アウトブリード': 'is-outbreed',
+    '面白い配合': 'is-interesting',
+    'ニックス': 'is-nick',
+  }[tag] || 'is-neutral');
+  const crossHTML = (cross) => `<li><b>${esc(cross.name)}</b> ${esc(cross.formula)}（${Number(cross.bloodPct).toFixed(Number.isInteger(cross.bloodPct) ? 0 : 1)}%）</li>`;
+  const mainCrosses = diagnosis.crosses.filter((cross) => !cross.derived);
+  const derivedCrosses = diagnosis.crosses.filter((cross) => cross.derived);
+  const interesting = diagnosis.interesting || {};
+  const effects = diagnosis.effects || {};
+  const riskLabel = ({ danger: '超近親・危険', heavy: '警戒', mild: '注意', 標準: '安定' })[effects.riskLabel] || '安定';
+  const signedPercent = Number(effects.lateStartAdd || 0) * 100;
+  const nickHTML = diagnosis.nick
+    ? `<div class="breeding-diagnosis-nick"><b>${esc(diagnosis.nick.label || 'ニックス')}</b><span>${esc(diagnosis.nick.description || '')}</span></div>`
+    : '';
+  return `<section class="breeding-diagnosis" aria-label="配合診断">
+    <div class="breeding-diagnosis-head"><b>配合診断</b><div class="breeding-diagnosis-tags">${(diagnosis.tags || []).map((tag) => `<span class="breeding-tag ${tagClass(tag)}">${esc(tag)}</span>`).join('')}</div></div>
+    <div class="breeding-diagnosis-crosses">
+      ${mainCrosses.length || derivedCrosses.length
+        ? `${mainCrosses.length ? `<div><span class="breeding-diagnosis-label">主クロス</span><ul>${mainCrosses.map(crossHTML).join('')}</ul></div>` : ''}${derivedCrosses.length ? `<div><span class="breeding-diagnosis-label">派生クロス</span><ul>${derivedCrosses.map(crossHTML).join('')}</ul></div>` : ''}`
+        : '<p class="breeding-diagnosis-none">クロスなし</p>'}
+    </div>
+    <div class="breeding-diagnosis-facts"><span>曾祖父母の牡馬系統：<b>${Number(interesting.knownCount) || 0}/4</b>（異なる系統 ${Number(interesting.lineCount) || 0}）</span>${nickHTML}</div>
+    <p class="breeding-diagnosis-comment">${esc(diagnosis.comment || '')}</p>
+    <div class="breeding-diagnosis-effects"><span class="breeding-risk is-${effects.riskLabel === 'danger' ? 'danger' : effects.riskLabel === 'heavy' ? 'heavy' : effects.riskLabel === 'mild' ? 'mild' : 'stable'}">${riskLabel}</span><span>出遅れ補正 <b>${signedPercent >= 0 ? '+' : ''}${signedPercent.toFixed(1)}%</b></span><span>掛かり倍率 <b>×${Number(effects.hangMult ?? 1).toFixed(2)}</b></span><span>疲労倍率 <b>×${Number(effects.fatigueMult ?? 1).toFixed(2)}</b></span></div>
+  </section>`;
 }
 
 function parentCardHTML(p, sex, selected, action) {
@@ -1686,6 +1697,7 @@ function breedingPreviewHTML() {
     ${picked.length ? `<div class="preview-picked">${picked.map((t) => `<span class="preview-chip">${t}</span>`).join('')}</div>` : ''}`;
   }
   const prominent = [...STAT_META].sort((a, b) => foal.stats[b.key] - foal.stats[a.key])[0];
+  const diagnosis = evaluateBreeding(sire, dam);
   return `
     <p class="eyebrow">FOAL PREVIEW ／ ${esc(route.en)} ROUTE</p>
     <div class="preview-top">
@@ -1700,7 +1712,8 @@ function breedingPreviewHTML() {
       </div>
     </div>
     <p class="preview-desc">${esc(STYLE_DESC[foal.style])}</p>
-    ${pedigreeTableHTML(buildFoalPedigreeTree(sire, dam))}
+    ${breedingDiagnosisHTML(diagnosis)}
+    ${pedigreeTableHTML(foal.pedigreeTree, { crossedNames: diagnosis.crossedNames, derivedCrossedNames: diagnosis.derivedCrossedNames })}
     <div class="preview-stats">${foalStatsHTML(foal.stats)}</div>
     <div class="preview-rating">
       <span>初期総合 <b>${foal.overall}</b></span>
