@@ -465,6 +465,7 @@ function normalizePersistent(p) {
     customSires: [],
     customDams: [],
     market: { cycleKey: '', lots: [], unseen: true },
+    studBusiness: { lastSettledCycleKey: '', lastSummary: null, records: {}, unseen: false },
   };
   if (!p || typeof p !== 'object') return out;
   const funds = Number(p.funds);
@@ -517,6 +518,39 @@ function normalizePersistent(p) {
     cycleKey: typeof market.cycleKey === 'string' ? market.cycleKey : '',
     lots,
     unseen: market.unseen !== false,
+  };
+  const studBusiness = p.studBusiness && typeof p.studBusiness === 'object' ? p.studBusiness : {};
+  const nonNegativeInt = (value) => Number.isFinite(Number(value)) ? Math.max(0, Math.round(Number(value))) : 0;
+  const rawRecords = studBusiness.records && typeof studBusiness.records === 'object' ? studBusiness.records : {};
+  const records = {};
+  for (const [sireId, record] of Object.entries(rawRecords)) {
+    if (!sireId || !record || typeof record !== 'object') continue;
+    records[sireId] = {
+      feeTier: ['low', 'standard', 'high'].includes(record.feeTier) ? record.feeTier : 'standard',
+      lastYearBookings: nonNegativeInt(record.lastYearBookings),
+      lastYearIncome: nonNegativeInt(record.lastYearIncome),
+      totalBookings: nonNegativeInt(record.totalBookings),
+      totalIncome: nonNegativeInt(record.totalIncome),
+    };
+  }
+  const summary = studBusiness.lastSummary && typeof studBusiness.lastSummary === 'object'
+    ? studBusiness.lastSummary
+    : null;
+  out.studBusiness = {
+    lastSettledCycleKey: typeof studBusiness.lastSettledCycleKey === 'string' ? studBusiness.lastSettledCycleKey : '',
+    lastSummary: summary ? {
+      cycleKey: typeof summary.cycleKey === 'string' ? summary.cycleKey : '',
+      totalBookings: nonNegativeInt(summary.totalBookings),
+      totalIncome: nonNegativeInt(summary.totalIncome),
+      details: Array.isArray(summary.details) ? summary.details.filter((detail) => detail && typeof detail === 'object').map((detail) => ({
+        sireId: typeof detail.sireId === 'string' ? detail.sireId : '',
+        name: typeof detail.name === 'string' ? detail.name : '登録種牡馬',
+        bookings: nonNegativeInt(detail.bookings),
+        income: nonNegativeInt(detail.income),
+      })) : [],
+    } : null,
+    records,
+    unseen: studBusiness.unseen === true,
   };
   normalizeMarketHorseNames(out);
   return out;
@@ -672,7 +706,79 @@ function marketCycleKey() {
 }
 
 function marketUnseenCount(p = ensurePersistent()) {
-  return p.market?.unseen ? 1 : 0;
+  return (p.market?.unseen || p.studBusiness?.unseen) ? 1 : 0;
+}
+
+function rankFromAverage(average, allowC = false) {
+  if (average >= 62) return 'S';
+  if (average >= 57) return 'A';
+  if (allowC && average < 52) return 'C';
+  return 'B';
+}
+
+const STUD_RANK_SETTINGS = {
+  S: { fee: 150, min: 8, max: 16 },
+  A: { fee: 80, min: 6, max: 14 },
+  B: { fee: 40, min: 5, max: 12 },
+  C: { fee: 20, min: 4, max: 10 },
+};
+
+function studFeeAndRange(horse, feeTier = 'standard') {
+  const average = STAT_META.reduce((sum, meta) => sum + (Number(horse?.stats?.[meta.key]) || 0), 0) / STAT_META.length;
+  const rank = rankFromAverage(average, true);
+  const base = STUD_RANK_SETTINGS[rank];
+  const tier = ['low', 'standard', 'high'].includes(feeTier) ? feeTier : 'standard';
+  const feeMultiplier = tier === 'low' ? 0.7 : tier === 'high' ? 1.3 : 1;
+  const bookingMultiplier = tier === 'low' ? 1.35 : tier === 'high' ? 0.75 : 1;
+  const rawFee = base.fee * feeMultiplier;
+  const fee = tier === 'standard' ? base.fee : Math.max(5, Math.round(rawFee / 5) * 5);
+  return {
+    average,
+    rank,
+    fee,
+    minBookings: Math.max(1, Math.round(base.min * bookingMultiplier)),
+    maxBookings: Math.max(1, Math.round(base.max * bookingMultiplier)),
+  };
+}
+
+function settleStudBusinessOnJanuary() {
+  if (!state) return false;
+  const period = periodFromIndex(stateMonthIndex(state));
+  if (period.month !== 1) return false;
+  const p = ensurePersistent();
+  const cycleKey = januaryMarketKey();
+  const business = p.studBusiness;
+  if (business.lastSettledCycleKey === cycleKey) return false;
+
+  const details = [];
+  let totalBookings = 0;
+  let totalIncome = 0;
+  for (const sire of p.customSires) {
+    if (!sire || typeof sire.id !== 'string') continue;
+    const existing = business.records[sire.id] || {
+      feeTier: 'standard', lastYearBookings: 0, lastYearIncome: 0, totalBookings: 0, totalIncome: 0,
+    };
+    const quote = studFeeAndRange(sire, existing.feeTier);
+    const bookings = quote.minBookings + Math.floor(Math.random() * (quote.maxBookings - quote.minBookings + 1));
+    const income = bookings * quote.fee;
+    business.records[sire.id] = {
+      feeTier: existing.feeTier,
+      lastYearBookings: bookings,
+      lastYearIncome: income,
+      totalBookings: existing.totalBookings + bookings,
+      totalIncome: existing.totalIncome + income,
+    };
+    totalBookings += bookings;
+    totalIncome += income;
+    details.push({ sireId: sire.id, name: sire.name || '登録種牡馬', bookings, income });
+  }
+  p.funds = Math.round((p.funds + totalIncome) * 10000) / 10000;
+  business.lastSettledCycleKey = cycleKey;
+  business.lastSummary = { cycleKey, totalBookings, totalIncome, details };
+  business.unseen = details.length > 0;
+  savePersistent();
+  if (totalBookings > 0) toast(`種牡馬種付け料収入：計${totalBookings}頭・＋${formatFunds(totalIncome)}`);
+  return true;
 }
 
 function marketLotId(surface, horseId, cycleKey) {
@@ -796,7 +902,7 @@ function generateMarketLots(cycleKey) {
         Math.max(55, Math.min(96, Number(baseStats[meta.key]) + ((seed >>> (meta.key.length % 16)) % 9 - 4))),
       ]));
       const average = STAT_META.reduce((sum, meta) => sum + stats[meta.key], 0) / STAT_META.length;
-      const rank = average >= 62 ? 'S' : average >= 57 ? 'A' : 'B';
+      const rank = rankFromAverage(average);
       const price = rank === 'S' ? 2600 : rank === 'A' ? 1800 : 1200;
       const marketName = generateMarketHorseName(surface, seed ^ (i + 1) * 2654435761, ensurePersistent());
       const horse = {
@@ -859,6 +965,7 @@ function stockStatsHTML(stats) {
 
 function completeMonthAndRefreshMarket(targetState) {
   completeMonth(targetState);
+  settleStudBusinessOnJanuary();
   refreshMarketOnJanuary();
   refreshMarket();
 }
@@ -867,7 +974,7 @@ function marketModalHTML(feedback = '') {
   const p = ensurePersistent();
   refreshMarketOnJanuary();
   refreshMarket();
-  const tab = ui.marketTab === 'stable' ? 'stable' : 'auction';
+  const tab = ['stable', 'stud'].includes(ui.marketTab) ? ui.marketTab : 'auction';
   const lots = p.market.lots.filter((lot) => !lot.sold);
   const auctionCards = lots.map((lot) => {
     const horse = lot.horse;
@@ -899,7 +1006,27 @@ function marketModalHTML(feedback = '') {
     </article>`;
   }).join('') : '<div class="market-empty">自家繁殖牝馬はまだ登録されていません。</div>';
 
-  return `<h3 class="modal-title">繁殖牝馬セリ市</h3><div class="modal-body market-modal"><div class="facility-funds market-funds"><span>所持金</span><b>${esc(formatFunds(p.funds))}</b></div><div class="market-tabs" role="tablist"><button type="button" class="market-tab ${tab === 'auction' ? 'is-active' : ''}" data-action="market-tab" data-tab="auction">セリ市 <span>${lots.length}</span></button><button type="button" class="market-tab ${tab === 'stable' ? 'is-active' : ''}" data-action="market-tab" data-tab="stable">自家牧場 <span>${dams.length}</span></button></div>${feedback ? `<div class="facility-feedback" role="status">${esc(feedback)}</div>` : ''}<div class="market-grid">${tab === 'auction' ? (auctionCards || '<div class="market-empty">本日上場馬はありません。</div>') : stableCards}</div></div>`;
+  const studs = p.customSires.filter((horse) => horse && horse.sex === '牡');
+  const studCards = studs.length ? studs.map((horse) => {
+    const record = p.studBusiness.records[horse.id] || { feeTier: 'standard', lastYearBookings: 0, lastYearIncome: 0, totalBookings: 0, totalIncome: 0 };
+    const quote = studFeeAndRange(horse, record.feeTier);
+    const tierLabels = { low: 'low', standard: 'standard', high: 'high' };
+    return `<article class="market-card stud-card">
+      <div class="market-card-head"><div><span class="market-rank market-rank--${quote.rank}">${esc(quote.rank)}ランク</span><h4>${esc(horse.name)}</h4></div><span class="market-surface">${esc(horse.surface)}</span></div>
+      ${pedigreeTableHTML(normalizePedigreeTree(horse.pedigreeTree, horse), {})}
+      <div class="market-stats">${stockStatsHTML(horse.stats)}</div>
+      <div class="stud-quote"><div><span>種付け料</span><b>${esc(formatFunds(quote.fee))}</b></div><div><span>年間頭数目安</span><b>${quote.minBookings}〜${quote.maxBookings}頭</b></div></div>
+      <div class="stud-tier" role="group" aria-label="種付け料率">${Object.keys(tierLabels).map((tier) => `<button type="button" class="stud-tier-btn ${record.feeTier === tier ? 'is-active' : ''}" data-action="stud-tier" data-sire-id="${esc(horse.id)}" data-tier="${tier}">${tier === 'low' ? 'low・安' : tier === 'high' ? 'high・高' : 'standard・標準'}</button>`).join('')}</div>
+      <div class="stud-record"><div><span>直近決算</span><b>${record.lastYearBookings}頭 / ${esc(formatFunds(record.lastYearIncome))}</b></div><div><span>通算実績</span><b>${record.totalBookings}頭 / ${esc(formatFunds(record.totalIncome))}</b></div></div>
+    </article>`;
+  }).join('') : '<div class="market-empty">供用中の自家生産牡馬はまだ登録されていません。</div>';
+
+  const summary = p.studBusiness.lastSummary;
+  const summaryHTML = summary
+    ? `<div class="stud-summary"><div class="stud-summary-head"><b>直近の種牡馬決算</b><span>${esc(summary.cycleKey)}</span></div><div class="stud-summary-total"><span>合計</span><b>${summary.totalBookings}頭 / ${esc(formatFunds(summary.totalIncome))}</b></div>${summary.details.map((detail) => `<div class="stud-summary-row"><span>${esc(detail.name)}</span><b>${detail.bookings}頭 / ${esc(formatFunds(detail.income))}</b></div>`).join('')}</div>`
+    : '<div class="market-empty stud-summary-empty">まだ種牡馬収入の決算はありません。</div>';
+
+  return `<h3 class="modal-title">繁殖市場</h3><div class="modal-body market-modal"><div class="facility-funds market-funds"><span>所持金</span><b>${esc(formatFunds(p.funds))}</b></div><div class="market-tabs" role="tablist"><button type="button" class="market-tab ${tab === 'auction' ? 'is-active' : ''}" data-action="market-tab" data-tab="auction">セリ市 <span>${lots.length}</span></button><button type="button" class="market-tab ${tab === 'stable' ? 'is-active' : ''}" data-action="market-tab" data-tab="stable">自家牧場 <span>${dams.length}</span></button><button type="button" class="market-tab ${tab === 'stud' ? 'is-active' : ''}" data-action="market-tab" data-tab="stud">種牡馬 <span>${studs.length}</span></button></div>${feedback ? `<div class="facility-feedback" role="status">${esc(feedback)}</div>` : ''}${tab === 'stud' ? `${summaryHTML}<div class="market-grid stud-grid">${studCards}</div>` : `<div class="market-grid">${tab === 'auction' ? (auctionCards || '<div class="market-empty">本日上場馬はありません。</div>') : stableCards}</div>`}</div>`;
 }
 
 let state = null;
@@ -5653,9 +5780,27 @@ function handleAction(action, el, e) {
       break;
     }
     case 'market-tab': {
-      ui.marketTab = el.dataset.tab === 'stable' ? 'stable' : 'auction';
+      ui.marketTab = ['stable', 'stud'].includes(el.dataset.tab) ? el.dataset.tab : 'auction';
       ui.marketConfirm = null;
+      if (ui.marketTab === 'stud') {
+        const p = ensurePersistent();
+        p.studBusiness.unseen = false;
+        savePersistent();
+        renderChrome();
+      }
       openModal(marketModalHTML());
+      break;
+    }
+    case 'stud-tier': {
+      const p = ensurePersistent();
+      const sireId = el.dataset.sireId;
+      const tier = ['low', 'standard', 'high'].includes(el.dataset.tier) ? el.dataset.tier : 'standard';
+      if (!p.customSires.some((horse) => horse.id === sireId)) break;
+      const record = p.studBusiness.records[sireId] || { feeTier: 'standard', lastYearBookings: 0, lastYearIncome: 0, totalBookings: 0, totalIncome: 0 };
+      record.feeTier = tier;
+      p.studBusiness.records[sireId] = record;
+      savePersistent();
+      openModal(marketModalHTML('種付け料率を変更しました。次回1月決算から反映されます。'));
       break;
     }
     case 'market-buy': {
