@@ -1,5 +1,39 @@
 // 蒼穹のターフ — tiny WebAudio sound engine (no assets required)
 
+const midiToHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const GI_FANFARE_SPECS = {
+  kanto: {
+    bpm: 128, reverbWet: 0.30, reverbTailSec: 0.75, leadBright: 1.0, brassAttack: 0.018,
+    melody: [[0,0.5,62,0.17],[0.5,0.5,66,0.17],[1,0.75,69,0.18],[1.75,0.25,69,0.16],[2,1.5,74,0.2],[3.5,0.5,73,0.18],[4,0.75,71,0.18],[4.75,0.25,69,0.16],[5,1,67,0.18],[6,0.5,66,0.17],[6.5,0.5,67,0.17],[7,0.5,69,0.18],[7.5,0.5,66,0.17],[8,0.75,64,0.17],[8.75,0.25,66,0.17],[9,1,67,0.18],[10,0.5,69,0.18],[10.5,0.5,71,0.19],[11,0.5,73,0.19],[11.5,0.5,76,0.2],[12,1,74,0.2],[13,0.5,71,0.18],[13.5,0.5,69,0.18],[14,0.5,66,0.17],[14.5,0.5,69,0.18],[15,1,71,0.19],[16,0.75,69,0.18],[16.75,0.25,71,0.18],[17,0.5,73,0.19],[17.5,0.5,76,0.2],[18,3.2,74,0.22]],
+    harmony: [[18,3.2,69,0.1],[18,3.2,66,0.08]],
+    chords: [[0,3.4,[50,54,57],0.052],[3.5,0.5,[49,52,57],0.05],[4,2,[50,55,59],0.05],[6,2,[50,54,57],0.05],[8,2,[52,55,59],0.052],[10,2,[49,55,57],0.054],[12,2,[50,54,57],0.056],[14,1,[50,54,59],0.052],[15,1,[50,55,59],0.052],[16,2,[49,52,57],0.056],[18,3.2,[50,54,57,62],0.058]],
+    bass: [[0,1.8,38,0.22],[2,1.4,38,0.21],[3.5,0.5,45,0.19],[4,1.5,43,0.21],[5.5,0.5,43,0.18],[6,1.9,42,0.21],[8,1.9,40,0.21],[10,0.9,45,0.21],[11,0.45,45,0.19],[11.5,0.45,45,0.21],[12,1.9,38,0.22],[14,0.95,47,0.2],[15,0.95,43,0.21],[16,0.9,45,0.21],[17,0.45,45,0.2],[17.5,0.45,45,0.22],[18,3.2,38,0.25]],
+    snare: [[1,0.35],[1.75,0.25],[2,0.45],[3.5,0.3],[3.75,0.35],[4,0.4],[4.75,0.28],[5,0.4],[6,0.35],[6.5,0.3],[7,0.38],[7.5,0.35],[8,0.38],[9,0.38],[10,0.18],[10.25,0.2],[10.5,0.23],[10.75,0.26],[11,0.3],[11.25,0.34],[11.5,0.39],[11.75,0.45],[12,0.5],[13,0.35],[14,0.38],[15,0.4],[16.5,0.2],[16.75,0.24],[17,0.3],[17.25,0.36],[17.5,0.42],[17.75,0.5],[18,0.58]],
+    timpani: [[0,50,0.55],[2,50,0.5],[4,43,0.52],[7,45,0.48],[8,40,0.52],[10,45,0.48],[11,45,0.52],[11.5,45,0.58],[12,50,0.62],[16,45,0.54],[17,45,0.56],[17.5,45,0.64],[18,50,0.78]],
+    crash: [[18,1.9,0.24]]
+  },
+  kansai: {
+    bpm: 140, reverbWet: 0.26, reverbTailSec: 0.65, leadBright: 1.08, brassAttack: 0.012,
+    melody: [[0,0.46,72,0.17],[0.5,0.23,69,0.16],[0.75,0.23,70,0.16],[1,0.46,72,0.18],[1.5,0.46,77,0.19],[2,0.7,76,0.19],[2.75,0.23,74,0.17],[3,0.9,72,0.18],[4,0.46,74,0.18],[4.5,0.46,72,0.17],[5,0.46,70,0.17],[5.5,0.46,69,0.17],[6,0.46,67,0.17],[6.5,0.46,69,0.17],[7,0.46,70,0.18],[7.5,0.46,72,0.18],[8,0.46,69,0.17],[8.5,0.46,72,0.18],[9,0.7,77,0.2],[9.75,0.23,76,0.17],[10,0.46,74,0.18],[10.5,0.46,72,0.18],[11,0.9,74,0.19],[12,0.46,70,0.18],[12.5,0.46,74,0.19],[13,0.46,77,0.2],[13.5,0.46,74,0.18],[14,0.46,72,0.18],[14.5,0.46,74,0.19],[15,0.46,76,0.19],[15.5,0.46,76,0.2],[16,0.46,77,0.2],[16.5,0.46,74,0.19],[17,0.46,70,0.18],[17.5,0.46,74,0.19],[18,0.46,72,0.18],[18.5,0.46,74,0.19],[19,0.46,76,0.2],[19.5,0.46,76,0.2],[20,0.4,77,0.22],[20.75,0.4,77,0.22],[21.5,2.5,77,0.23]],
+    harmony: [[20,0.4,72,0.1],[20.75,0.4,72,0.1],[21.5,2.5,72,0.11],[21.5,2.5,69,0.09]],
+    chords: [[0,1.9,[53,57,60],0.048],[2,1.9,[52,55,60],0.048],[4,1.9,[53,58,62],0.048],[6,0.95,[50,55,58],0.046],[7,0.95,[52,55,60],0.048],[8,1.9,[53,57,60],0.05],[10,1.9,[50,53,57],0.05],[12,1.9,[50,55,58],0.05],[14,1.9,[52,55,58],0.052],[16,1.9,[53,58,62],0.052],[18,1.9,[52,55,60],0.054],[20,0.4,[53,57,60],0.056],[20.75,0.4,[53,57,60],0.056],[21.5,2.5,[53,57,60,65],0.058]],
+    bass: [[0,0.45,41,0.21],[1,0.45,48,0.2],[2,0.45,48,0.21],[3,0.45,43,0.2],[4,0.45,46,0.21],[5,0.45,41,0.2],[6,0.45,43,0.2],[7,0.45,48,0.21],[8,0.45,41,0.22],[9,0.45,48,0.21],[10,0.45,50,0.21],[11,0.45,45,0.2],[12,0.45,43,0.21],[13,0.45,50,0.21],[14,0.9,48,0.21],[15,0.9,48,0.22],[16,0.9,46,0.22],[17,0.9,46,0.21],[18,0.9,48,0.22],[19,0.9,48,0.23],[20,0.4,41,0.24],[20.75,0.4,41,0.24],[21.5,2.5,41,0.25]],
+    snare: [[0,0.4],[0.5,0.28],[1,0.36],[1.5,0.42],[2,0.4],[2.5,0.28],[3,0.36],[3.5,0.42],[4,0.4],[4.5,0.28],[5,0.36],[5.5,0.3],[6,0.38],[6.5,0.3],[7,0.36],[7.25,0.25],[7.5,0.36],[7.75,0.42],[8,0.44],[8.5,0.3],[9,0.4],[9.5,0.32],[10,0.4],[10.5,0.32],[11,0.42],[11.5,0.36],[12,0.42],[12.5,0.34],[13,0.42],[13.5,0.36],[14,0.2],[14.25,0.23],[14.5,0.27],[14.75,0.31],[15,0.35],[15.25,0.4],[15.5,0.45],[15.75,0.5],[16,0.46],[17,0.4],[18,0.22],[18.25,0.26],[18.5,0.3],[18.75,0.34],[19,0.38],[19.25,0.42],[19.5,0.47],[19.75,0.52],[20,0.56],[20.75,0.58],[21.5,0.62]],
+    timpani: [[0,41,0.52],[2,48,0.48],[4,46,0.5],[6,43,0.48],[8,41,0.55],[10,50,0.48],[14,48,0.52],[15.5,48,0.56],[18,48,0.56],[19.5,48,0.6],[20,41,0.72],[20.75,41,0.72],[21.5,41,0.8]],
+    crash: [[20,0.75,0.16],[21.5,1.7,0.24]]
+  },
+  overseas: {
+    bpm: 108, reverbWet: 0.42, reverbTailSec: 0.95, leadBright: 0.94, brassAttack: 0.03,
+    melody: [[0.5,1.5,70,0.18],[2,1,75,0.2],[3,1,74,0.18],[4,1.5,72,0.19],[5.5,0.5,70,0.17],[6,1,68,0.18],[7,1,70,0.18],[8,1,67,0.17],[9,0.5,68,0.17],[9.5,0.5,70,0.18],[10,1,72,0.19],[11,1,70,0.19],[12,1.5,71,0.2],[13.5,1.5,73,0.21],[15,3.2,75,0.23]],
+    harmony: [[12,1.5,63,0.09],[13.5,1.5,65,0.09],[15,3.2,67,0.1],[15,3.2,70,0.1]],
+    chords: [[0,3,[51,55,58],0.056],[3,1,[50,53,58],0.054],[4,2,[48,51,55],0.056],[6,1,[51,56,60],0.054],[7,1,[50,53,58],0.054],[8,1,[50,55,58],0.054],[9,2,[51,56,60],0.056],[11,1,[50,53,58],0.058],[12,1.5,[47,51,54],0.06],[13.5,1.5,[49,53,56],0.062],[15,3.2,[51,55,58,63],0.062]],
+    bass: [[0,2.9,39,0.24],[3,0.95,50,0.21],[4,1.9,48,0.22],[6,0.95,44,0.21],[7,0.95,46,0.21],[8,0.95,43,0.21],[9,1.9,44,0.22],[11,0.95,46,0.22],[12,1.45,47,0.24],[13.5,1.45,49,0.25],[15,3.2,39,0.26],[15,3.2,51,0.14]],
+    snare: [[2,0.26],[3.5,0.22],[3.75,0.28],[10.5,0.16],[10.75,0.2],[11,0.24],[11.25,0.28],[11.5,0.34],[11.75,0.4],[12,0.44],[12.75,0.24],[13,0.3],[13.25,0.34],[13.5,0.48],[14,0.28],[14.25,0.33],[14.5,0.39],[14.75,0.46],[15,0.56]],
+    timpani: [[0,39,0.8],[1,46,0.46],[2,39,0.72],[4,48,0.58],[6,44,0.54],[7,46,0.54],[11,46,0.6],[11.5,46,0.66],[12,47,0.74],[13.5,49,0.78],[15,39,0.86]],
+    crash: [[15,2.4,0.25]]
+  }
+};
+
 class SoundEngine {
   constructor() {
     this.enabled = true;
@@ -9,6 +43,8 @@ class SoundEngine {
     this.crowd = null;
     this.crowdLevel = 0;
     this.fanfareBus = null;
+    this.fanfareNodes = null;
+    this.fanfareCleanupTimer = null;
   }
 
   ensure() {
@@ -224,6 +260,8 @@ class SoundEngine {
     oscB.start(t);
     oscA.stop(t + dur + 0.06);
     oscB.stop(t + dur + 0.06);
+    this.trackFanfareNode(oscA);
+    this.trackFanfareNode(oscB);
   }
 
   timpani(freq, when = 0, dur = 0.5, vol = 0.16, opts = {}) {
@@ -243,6 +281,7 @@ class SoundEngine {
     osc.connect(g).connect(out);
     osc.start(t);
     osc.stop(t + dur + 0.05);
+    this.trackFanfareNode(osc);
     if (!this.noiseBuffer) return;
     try {
       const src = ctx.createBufferSource();
@@ -257,30 +296,69 @@ class SoundEngine {
       ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
       src.connect(filt).connect(ng).connect(out);
       src.start(t, Math.random() * 0.5, 0.16);
+      src.stop(t + 0.16);
+      this.trackFanfareNode(src);
     } catch {}
+  }
+
+  trackFanfareNode(node) {
+    if (this.fanfareNodes && node && !this.fanfareNodes.includes(node)) this.fanfareNodes.push(node);
+    return node;
+  }
+
+  disconnectFanfareNodes(nodes) {
+    if (!nodes) return;
+    for (const node of nodes) {
+      try { node.disconnect(); } catch {}
+    }
+  }
+
+  scheduleFanfareCleanup(bus, delayMs) {
+    if (this.fanfareCleanupTimer) clearTimeout(this.fanfareCleanupTimer);
+    this.fanfareCleanupTimer = setTimeout(() => {
+      if (this.fanfareBus !== bus) return;
+      this.fanfareCleanupTimer = null;
+      this.fanfareBus = null;
+      const nodes = this.fanfareNodes;
+      this.fanfareNodes = null;
+      try { bus.disconnect(); } catch {}
+      this.disconnectFanfareNodes(nodes);
+    }, Math.max(0, delayMs));
   }
 
   stopFanfare() {
     const nodes = this.fanfareNodes;
+    const bus = this.fanfareBus;
     this.fanfareNodes = null;
-    if (!this.fanfareBus || !this.ctx) {
-      this.fanfareBus = null;
-      if (nodes) for (const node of nodes) { try { node.disconnect(); } catch {} }
+    this.fanfareBus = null;
+    if (this.fanfareCleanupTimer) clearTimeout(this.fanfareCleanupTimer);
+    this.fanfareCleanupTimer = null;
+
+    // Only source nodes have stop(); filters, gains, and the convolver are disconnected only.
+    if (nodes) {
+      const now = this.ctx ? this.ctx.currentTime : 0;
+      for (const node of nodes) {
+        if (typeof node.stop === 'function') {
+          try { node.stop(now); } catch {}
+        }
+      }
+    }
+    if (!bus || !this.ctx) {
+      try { bus?.disconnect(); } catch {}
+      this.disconnectFanfareNodes(nodes);
       return;
     }
-    const bus = this.fanfareBus;
-    this.fanfareBus = null;
     try {
       const t = this.ctx.currentTime;
       bus.gain.cancelScheduledValues(t);
       bus.gain.setTargetAtTime(0.0001, t, 0.03);
       setTimeout(() => {
         try { bus.disconnect(); } catch {}
-        if (nodes) for (const node of nodes) { try { node.disconnect(); } catch {} }
+        this.disconnectFanfareNodes(nodes);
       }, 320);
     } catch {
       try { bus.disconnect(); } catch {}
-      if (nodes) for (const node of nodes) { try { node.disconnect(); } catch {} }
+      this.disconnectFanfareNodes(nodes);
     }
   }
 
@@ -369,6 +447,8 @@ class SoundEngine {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(filt).connect(g).connect(out);
     src.start(t, Math.random() * 1.4, dur + 0.05);
+    src.stop(t + dur + 0.05);
+    this.trackFanfareNode(src);
   }
 
   snare(when = 0, vol = 0.08) {
@@ -417,208 +497,168 @@ class SoundEngine {
     } catch { /* ignore */ }
   }
 
-  /** Original arcade-brass G1 fanfare: Kanto / classic score. */
-  g1Fanfare() {
+  g1SpecFanfare(specName) {
     const ctx = this.ensure();
     if (!ctx) return;
     this.stopFanfare();
 
-    const beat = 60 / 118;
-    const actualEnd = (12.25 * beat) + 1.80 + 0.50;
-    this.quietCrowdForFanfare(actualEnd);
-
+    const spec = GI_FANFARE_SPECS[specName];
+    if (!spec) return;
+    const beat = 60 / spec.bpm;
 
     const bus = ctx.createGain();
     bus.gain.value = 1;
     const convolver = ctx.createConvolver();
     convolver.buffer = this.fanfareImpulse();
     const dry = ctx.createGain();
-    dry.gain.value = 0.78;
     const wet = ctx.createGain();
-    wet.gain.value = 0.22;
+    dry.gain.value = 1 - spec.reverbWet;
+    wet.gain.value = spec.reverbWet;
     bus.connect(dry).connect(this.master);
     bus.connect(convolver).connect(wet).connect(this.master);
     this.fanfareBus = bus;
     this.fanfareNodes = [dry, wet, convolver];
 
-    const P = [261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88, 523.25, 587.33, 659.25, 698.46, 783.99, 880.00];
-    const lead = [
-      [0, 0.24, 5], [0.50, 0.24, 5], [1.0, 0.42, 7], [1.5, 0.55, 9],
-      [2.25, 0.22, 8], [2.75, 0.22, 7], [3.25, 0.55, 9],
-      [4.0, 0.42, 10], [4.75, 0.22, 9], [5.25, 0.22, 8], [5.75, 0.75, 11],
-      [7.0, 0.32, 7], [7.5, 0.32, 9], [8.0, 0.32, 10], [8.5, 0.70, 12],
-      [9.5, 0.55, 11], [10.25, 0.28, 10], [10.75, 0.28, 9], [11.25, 1.10, 12],
-    ];
-    const chords = [
-      [2.25, 1.20, [0, 2, 5, 7]], [4.0, 1.20, [2, 4, 7, 9]],
-      [7.0, 1.25, [1, 3, 6, 8]], [9.5, 1.25, [2, 5, 7, 10]],
-      [11.25, 1.10, [0, 3, 5, 7, 11]],
-    ];
+    let toneEnd = 0;
+    let fxEnd = 0;
 
-    for (const [start, dur, pitchIndex] of lead) {
-      this.brass(P[pitchIndex], dur * beat, start < 2.25 ? 0.095 : 0.105, start * beat, {
-        bright: 2350,
-        cutoff: 2100,
+    const scheduleTone = (startBeat, durBeats, midi, vol, lead = false) => {
+      const when = startBeat * beat;
+      const dur = durBeats * beat;
+      const end = when + dur;
+      toneEnd = Math.max(toneEnd, end);
+      this.brass(midiToHz(midi), dur, vol, when, {
+        bright: (lead ? 2500 : 1550) * spec.leadBright,
+        attack: spec.brassAttack,
       });
-    }
-    for (const [start, dur, indexes] of chords) {
-      for (const index of indexes) {
-        this.brass(P[index], dur * beat, 0.050, start * beat, {
-          bright: 1500,
-          cutoff: 1250,
-        });
-      }
-    }
-    for (let b = 0.5; b < 12.3; b += 2.0) this.snare(b * beat, b < 8 ? 0.026 : 0.042);
-    this.timpani(130.81, 2.25 * beat, 0.65, 0.15);
-    this.timpani(146.83, 7.0 * beat, 0.65, 0.16);
-    this.timpani(130.81, 11.25 * beat, 1.15, 0.20);
-    this.cymbal(8.5 * beat, 1.20, 0.055);
-    this.cymbal(11.25 * beat, 1.80, 0.115);
+    };
 
-    setTimeout(() => {
-      if (this.fanfareBus !== bus) return;
-      try { bus.disconnect(); } catch {}
-      for (const node of this.fanfareNodes || []) { try { node.disconnect(); } catch {} }
-      this.fanfareNodes = null;
-      this.fanfareBus = null;
-    }, Math.ceil((actualEnd + 1.0) * 1000));
+    for (const [start, dur, midi, vol] of spec.melody) {
+      scheduleTone(start, dur, midi, vol, true);
+    }
+    for (const [start, dur, midi, vol] of spec.harmony) {
+      scheduleTone(start, dur, midi, vol, false);
+    }
+    for (const [start, dur, notes, vol] of spec.chords) {
+      for (const midi of notes) scheduleTone(start, dur, midi, vol, false);
+    }
 
-    return actualEnd;
+    for (const [start, dur, midi, vol] of spec.bass) {
+      const when = start * beat;
+      const toneDur = dur * beat;
+      toneEnd = Math.max(toneEnd, when + toneDur);
+      this.trackFanfareNode(this.timpaniBass(midiToHz(midi), when, toneDur, vol));
+    }
+
+    for (const [start, vol] of spec.snare) {
+      const when = start * beat;
+      const dur = 0.085;
+      fxEnd = Math.max(fxEnd, when + dur);
+      this.snare(when, vol);
+    }
+
+    for (const [start, midi, vol] of spec.timpani) {
+      const when = start * beat;
+      const dur = 0.55;
+      fxEnd = Math.max(fxEnd, when + dur);
+      this.timpani(midiToHz(midi), when, dur, vol);
+    }
+
+    for (const [start, dur, vol] of spec.crash) {
+      const when = start * beat;
+      const fxDur = dur * beat;
+      fxEnd = Math.max(fxEnd, when + fxDur);
+      this.crashNoiseOnly(when, fxDur, vol);
+    }
+
+    const totalSec = Math.max(toneEnd, fxEnd) + spec.reverbTailSec;
+    this.quietCrowdForFanfare(totalSec);
+    this.scheduleFanfareCleanup(bus, Math.ceil((totalSec + 0.20) * 1000));
+    return totalSec;
   }
 
-  /** Original Kansai-style arcade G1 fanfare: brighter, faster and more syncopated. */
+  timpaniBass(freq, when = 0, dur = 0.2, vol = 0.12) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const out = this.fanfareBus || this.master;
+    const t = ctx.currentTime + when;
+
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(780, t);
+    filt.frequency.exponentialRampToValueAtTime(220, t + dur);
+    filt.Q.value = 0.8;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    filt.connect(g).connect(out);
+
+    const saw = ctx.createOscillator();
+    const sawGain = ctx.createGain();
+    saw.type = 'sawtooth';
+    saw.frequency.setValueAtTime(freq, t);
+    saw.frequency.exponentialRampToValueAtTime(Math.max(20, freq * 0.72), t + dur);
+    sawGain.gain.value = 0.36;
+    saw.connect(sawGain).connect(filt);
+
+    const triangle = ctx.createOscillator();
+    const triangleGain = ctx.createGain();
+    triangle.type = 'triangle';
+    triangle.frequency.setValueAtTime(freq, t);
+    triangle.frequency.exponentialRampToValueAtTime(Math.max(20, freq * 0.72), t + dur);
+    triangleGain.gain.value = 0.64;
+    triangle.connect(triangleGain).connect(filt);
+
+    saw.start(t);
+    triangle.start(t);
+    saw.stop(t + dur + 0.03);
+    triangle.stop(t + dur + 0.03);
+    this.trackFanfareNode(saw);
+    this.trackFanfareNode(triangle);
+  }
+
+  crashNoiseOnly(when = 0, dur = 1.0, vol = 0.1) {
+    const ctx = this.ensure();
+    if (!ctx || !this.noiseBuffer) return;
+    const out = this.fanfareBus || this.master;
+    const t = ctx.currentTime + when;
+
+    const makeLayer = (filterType, freq, q, volume) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filt = ctx.createBiquadFilter();
+      filt.type = filterType;
+      filt.frequency.setValueAtTime(freq, t);
+      filt.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(volume, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(filt).connect(g).connect(out);
+      src.start(t, Math.random() * 1.4, dur + 0.05);
+      src.stop(t + dur + 0.05);
+      this.trackFanfareNode(src);
+    };
+
+    makeLayer('highpass', 6500, 0.7, vol);
+    makeLayer('bandpass', 3400, 0.75, vol * 0.55);
+  }
+
+  /** Spec-driven Kanto / classic score G1 fanfare. */
+  g1Fanfare() {
+    return this.g1SpecFanfare('kanto');
+  }
+
+  /** Spec-driven Kansai-style G1 fanfare. */
   g1KansaiFanfare() {
-    const ctx = this.ensure();
-    if (!ctx) return;
-    this.stopFanfare();
-
-    const beat = 60 / 132;
-    const actualEnd = (8.45 * beat) + 1.70 + 0.50;
-    this.quietCrowdForFanfare(actualEnd);
-
-
-    const bus = ctx.createGain();
-    bus.gain.value = 1;
-    const convolver = ctx.createConvolver();
-    convolver.buffer = this.fanfareImpulse();
-    const dry = ctx.createGain();
-    dry.gain.value = 0.76;
-    const wet = ctx.createGain();
-    wet.gain.value = 0.24;
-    bus.connect(dry).connect(this.master);
-    bus.connect(convolver).connect(wet).connect(this.master);
-    this.fanfareBus = bus;
-    this.fanfareNodes = [dry, wet, convolver];
-
-    const P = [261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 466.16, 523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 1046.50];
-    const lead = [
-      [0, 0.18, 5], [0.25, 0.18, 7], [0.50, 0.18, 9], [0.75, 0.38, 12],
-      [1.50, 0.18, 10], [1.75, 0.18, 9], [2.0, 0.18, 7], [2.25, 0.55, 11],
-      [3.25, 0.20, 8], [3.50, 0.20, 10], [3.75, 0.20, 12], [4.0, 0.20, 13],
-      [4.50, 0.18, 12], [4.75, 0.18, 10], [5.0, 0.18, 9], [5.25, 0.75, 13],
-      [6.5, 0.22, 11], [6.75, 0.22, 12], [7.0, 0.22, 10], [7.25, 0.22, 9], [7.5, 0.95, 13],
-    ];
-    const chords = [
-      [1.50, 0.75, [2, 5, 7, 9]], [3.25, 0.75, [4, 7, 9, 11]],
-      [4.50, 0.75, [3, 6, 8, 10]], [6.50, 0.95, [5, 8, 10, 12]],
-      [7.50, 0.95, [0, 4, 7, 9, 13]],
-    ];
-
-    for (const [start, dur, pitchIndex] of lead) {
-      this.brass(P[pitchIndex], dur * beat, 0.105, start * beat, { bright: 2800, cutoff: 2350, attack: 0.006 });
-    }
-    for (const [start, dur, indexes] of chords) {
-      for (const index of indexes) {
-        this.brass(P[index], dur * beat, 0.052, start * beat, { bright: 1750, cutoff: 1450, attack: 0.008 });
-      }
-    }
-    for (let b = 0; b < 8.4; b += 0.5) this.snare(b * beat, b % 1 === 0 ? 0.038 : 0.020);
-    this.timpani(146.83, 1.50 * beat, 0.45, 0.16);
-    this.timpani(174.61, 3.25 * beat, 0.45, 0.17);
-    this.timpani(130.81, 6.50 * beat, 0.55, 0.18);
-    this.timpani(146.83, 7.50 * beat, 1.05, 0.21);
-    this.cymbal(4.0 * beat, 0.90, 0.050);
-    this.cymbal(7.50 * beat, 1.70, 0.120);
-
-    setTimeout(() => {
-      if (this.fanfareBus !== bus) return;
-      try { bus.disconnect(); } catch {}
-      for (const node of this.fanfareNodes || []) { try { node.disconnect(); } catch {} }
-      this.fanfareNodes = null;
-      this.fanfareBus = null;
-    }, Math.ceil((actualEnd + 1.0) * 1000));
-
-    return actualEnd;
+    return this.g1SpecFanfare('kansai');
   }
 
-  /** Original heavy overseas G1 fanfare with thick chords and bright percussion attacks. */
+  /** Spec-driven overseas G1 fanfare. */
   g1OverseasFanfare() {
-    const ctx = this.ensure();
-    if (!ctx) return;
-    this.stopFanfare();
-
-    const beat = 60 / 108;
-    const actualEnd = (11.70 * beat) + 2.20 + 0.50;
-    this.quietCrowdForFanfare(actualEnd);
-
-
-    const bus = ctx.createGain();
-    bus.gain.value = 1;
-    const convolver = ctx.createConvolver();
-    convolver.buffer = this.fanfareImpulse();
-    const dry = ctx.createGain();
-    dry.gain.value = 0.70;
-    const wet = ctx.createGain();
-    wet.gain.value = 0.30;
-    bus.connect(dry).connect(this.master);
-    bus.connect(convolver).connect(wet).connect(this.master);
-    this.fanfareBus = bus;
-    this.fanfareNodes = [dry, wet, convolver];
-
-    const P = [98.00, 116.54, 130.81, 146.83, 174.61, 196.00, 220.00, 233.08, 261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 466.16, 523.25, 587.33, 659.25];
-    const chordBlocks = [
-      [0.0, 2.2, [0, 4, 7, 10, 12]], [2.5, 1.8, [2, 5, 8, 11, 13]],
-      [4.5, 1.8, [1, 6, 9, 12, 14]], [6.5, 2.0, [3, 7, 10, 13, 15]],
-      [9.0, 2.8, [0, 4, 8, 12, 15, 17]],
-    ];
-    const lead = [
-      [2.5, 0.55, 14], [3.25, 0.55, 15], [4.5, 0.75, 16],
-      [6.5, 0.50, 15], [7.25, 0.50, 16], [8.0, 0.50, 17],
-      [9.0, 0.70, 15], [9.75, 0.70, 16], [10.5, 1.20, 17],
-    ];
-
-    for (const [start, dur, indexes] of chordBlocks) {
-      for (const index of indexes) {
-        this.brass(P[index], dur * beat, 0.058, start * beat, { bright: 1450, cutoff: 1050, attack: 0.012 });
-      }
-    }
-    for (const [start, dur, pitchIndex] of lead) {
-      this.brass(P[pitchIndex], dur * beat, 0.112, start * beat, { bright: 2100, cutoff: 1800, attack: 0.010 });
-    }
-
-    for (let b = 0; b < 11.8; b += 0.50) {
-      const strong = Math.abs(b - Math.round(b)) < 0.001;
-      this.snare(b * beat, strong ? 0.055 : 0.030);
-    }
-    for (const b of [0, 2.5, 4.5, 6.5, 9.0, 10.5]) {
-      this.cymbal(b * beat, b === 10.5 ? 2.20 : 1.35, b === 10.5 ? 0.150 : 0.090);
-    }
-    this.timpani(98.00, 0 * beat, 0.80, 0.18);
-    this.timpani(116.54, 2.5 * beat, 0.70, 0.18);
-    this.timpani(130.81, 4.5 * beat, 0.70, 0.19);
-    this.timpani(146.83, 6.5 * beat, 0.80, 0.20);
-    this.timpani(98.00, 9.0 * beat, 1.35, 0.23);
-
-    setTimeout(() => {
-      if (this.fanfareBus !== bus) return;
-      try { bus.disconnect(); } catch {}
-      for (const node of this.fanfareNodes || []) { try { node.disconnect(); } catch {} }
-      this.fanfareNodes = null;
-      this.fanfareBus = null;
-    }, Math.ceil((actualEnd + 1.0) * 1000));
-
-    return actualEnd;
+    return this.g1SpecFanfare('overseas');
   }
 
   /** Standard race-day post fanfare for non-G1 races. */
