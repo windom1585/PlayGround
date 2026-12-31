@@ -3155,10 +3155,10 @@ function startRaceView() {
       fanfareType = 'kanto';
     }
   }
-  run.fanfareTimer = g1Race ? 12.55 : 2.92;
   sound.startCrowd();
   sound.setCrowd(0.18);
-  sound.postFanfare(g1Race, fanfareType);
+  const fanfareDuration = sound.postFanfare(g1Race, fanfareType);
+  run.fanfareTimer = g1Race ? fanfareDuration : 2.92;
 
   const countEl = document.getElementById('rv-countdown');
   if (countEl) {

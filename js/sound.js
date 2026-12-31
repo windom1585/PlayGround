@@ -7,6 +7,7 @@ class SoundEngine {
     this.master = null;
     this.noiseBuffer = null;
     this.crowd = null;
+    this.crowdLevel = 0;
     this.fanfareBus = null;
   }
 
@@ -170,6 +171,8 @@ class SoundEngine {
   setCrowd(level) {
     if (!this.crowd || !this.ctx) return;
     const t = this.ctx.currentTime;
+    this.crowdLevel = level;
+    this.crowd.g.gain.cancelScheduledValues(t);
     this.crowd.g.gain.setTargetAtTime(Math.max(0.0001, level * 0.16), t, 0.25);
     this.crowd.filt.frequency.setTargetAtTime(420 + level * 520, t, 0.3);
   }
@@ -395,17 +398,22 @@ class SoundEngine {
     return ir;
   }
 
-  quietCrowdForFanfare() {
+  quietCrowdForFanfare(returnAt = null) {
     if (!this.crowd || !this.ctx) return;
     try {
       const t = this.ctx.currentTime;
       const gain = this.crowd.g.gain;
-      // Let the roar swell for an instant, then pull it down across ~0.38s
-      // so the solo trumpet enters out of a short, dramatic hush.
+      // Let the roar swell for an instant, then pull it down across ~0.38s.
       gain.cancelScheduledValues(t);
       gain.setValueAtTime(0.0001, t);
       gain.exponentialRampToValueAtTime(0.026, t + 0.04);
       gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+
+      if (returnAt != null) {
+        const level = this.crowdLevel > 0 ? this.crowdLevel : 0.18;
+        gain.setTargetAtTime(Math.max(0.0001, level * 0.16), t + returnAt, 0.25);
+        this.crowd.filt.frequency.setTargetAtTime(420 + level * 520, t + returnAt, 0.3);
+      }
     } catch { /* ignore */ }
   }
 
@@ -414,7 +422,11 @@ class SoundEngine {
     const ctx = this.ensure();
     if (!ctx) return;
     this.stopFanfare();
-    this.quietCrowdForFanfare();
+
+    const beat = 60 / 118;
+    const actualEnd = (12.25 * beat) + 1.80 + 0.50;
+    this.quietCrowdForFanfare(actualEnd);
+
 
     const bus = ctx.createGain();
     bus.gain.value = 1;
@@ -429,7 +441,6 @@ class SoundEngine {
     this.fanfareBus = bus;
     this.fanfareNodes = [dry, wet, convolver];
 
-    const beat = 60 / 118;
     const P = [261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 493.88, 523.25, 587.33, 659.25, 698.46, 783.99, 880.00];
     const lead = [
       [0, 0.24, 5], [0.50, 0.24, 5], [1.0, 0.42, 7], [1.5, 0.55, 9],
@@ -471,7 +482,9 @@ class SoundEngine {
       for (const node of this.fanfareNodes || []) { try { node.disconnect(); } catch {} }
       this.fanfareNodes = null;
       this.fanfareBus = null;
-    }, 9000);
+    }, Math.ceil((actualEnd + 1.0) * 1000));
+
+    return actualEnd;
   }
 
   /** Original Kansai-style arcade G1 fanfare: brighter, faster and more syncopated. */
@@ -479,7 +492,11 @@ class SoundEngine {
     const ctx = this.ensure();
     if (!ctx) return;
     this.stopFanfare();
-    this.quietCrowdForFanfare();
+
+    const beat = 60 / 132;
+    const actualEnd = (8.45 * beat) + 1.70 + 0.50;
+    this.quietCrowdForFanfare(actualEnd);
+
 
     const bus = ctx.createGain();
     bus.gain.value = 1;
@@ -494,7 +511,6 @@ class SoundEngine {
     this.fanfareBus = bus;
     this.fanfareNodes = [dry, wet, convolver];
 
-    const beat = 60 / 132;
     const P = [261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 466.16, 523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 1046.50];
     const lead = [
       [0, 0.18, 5], [0.25, 0.18, 7], [0.50, 0.18, 9], [0.75, 0.38, 12],
@@ -531,7 +547,9 @@ class SoundEngine {
       for (const node of this.fanfareNodes || []) { try { node.disconnect(); } catch {} }
       this.fanfareNodes = null;
       this.fanfareBus = null;
-    }, 7600);
+    }, Math.ceil((actualEnd + 1.0) * 1000));
+
+    return actualEnd;
   }
 
   /** Original heavy overseas G1 fanfare with thick chords and bright percussion attacks. */
@@ -539,7 +557,11 @@ class SoundEngine {
     const ctx = this.ensure();
     if (!ctx) return;
     this.stopFanfare();
-    this.quietCrowdForFanfare();
+
+    const beat = 60 / 108;
+    const actualEnd = (11.70 * beat) + 2.20 + 0.50;
+    this.quietCrowdForFanfare(actualEnd);
+
 
     const bus = ctx.createGain();
     bus.gain.value = 1;
@@ -554,7 +576,6 @@ class SoundEngine {
     this.fanfareBus = bus;
     this.fanfareNodes = [dry, wet, convolver];
 
-    const beat = 60 / 108;
     const P = [98.00, 116.54, 130.81, 146.83, 174.61, 196.00, 220.00, 233.08, 261.63, 293.66, 329.63, 349.23, 392.00, 440.00, 466.16, 523.25, 587.33, 659.25];
     const chordBlocks = [
       [0.0, 2.2, [0, 4, 7, 10, 12]], [2.5, 1.8, [2, 5, 8, 11, 13]],
@@ -595,7 +616,9 @@ class SoundEngine {
       for (const node of this.fanfareNodes || []) { try { node.disconnect(); } catch {} }
       this.fanfareNodes = null;
       this.fanfareBus = null;
-    }, 10000);
+    }, Math.ceil((actualEnd + 1.0) * 1000));
+
+    return actualEnd;
   }
 
   /** Standard race-day post fanfare for non-G1 races. */
@@ -653,11 +676,11 @@ class SoundEngine {
   postFanfare(isG1 = true, fanfareType = null) {
     if (!isG1) {
       this.standardPostFanfare();
-      return;
+      return 2.92;
     }
-    if (fanfareType === 'kansai') this.g1KansaiFanfare();
-    else if (fanfareType === 'overseas') this.g1OverseasFanfare();
-    else this.g1Fanfare();
+    if (fanfareType === 'kansai') return this.g1KansaiFanfare();
+    if (fanfareType === 'overseas') return this.g1OverseasFanfare();
+    return this.g1Fanfare();
   }
 
   fanfare(win = false) {
