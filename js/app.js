@@ -12,7 +12,7 @@ import {
   isFillyOnlyRace, isGradedRace, isNewHorseRace,
   startingStatsForGrowthType,
   getRaceFirstPrize, getRacePrize,
-  BREEDING_LINES,
+  BREEDING_DAMS, BREEDING_LINES,
 } from './data.js';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
@@ -464,6 +464,7 @@ function normalizePersistent(p) {
     facilities: { ...DEFAULT_FACILITIES },
     customSires: [],
     customDams: [],
+    market: { cycleKey: '', lots: [], unseen: true },
   };
   if (!p || typeof p !== 'object') return out;
   const funds = Number(p.funds);
@@ -502,6 +503,21 @@ function normalizePersistent(p) {
   }
   out.customSires = normalizeHorseStock(p.customSires);
   out.customDams = normalizeHorseStock(p.customDams);
+  const market = p.market && typeof p.market === 'object' ? p.market : {};
+  const lots = Array.isArray(market.lots) ? market.lots.filter((lot) => {
+    if (!lot || typeof lot !== 'object' || typeof lot.id !== 'string') return false;
+    if (!lot.horse || typeof lot.horse !== 'object' || typeof lot.horse.id !== 'string') return false;
+    return Number.isFinite(Number(lot.price));
+  }).map((lot) => ({
+    ...lot,
+    horse: normalizeHorseStock([lot.horse])[0] || lot.horse,
+    price: Math.max(1, Math.round(Number(lot.price))),
+  })) : [];
+  out.market = {
+    cycleKey: typeof market.cycleKey === 'string' ? market.cycleKey : '',
+    lots,
+    unseen: market.unseen !== false,
+  };
   return out;
 }
 
@@ -643,7 +659,158 @@ function facilitiesModalHTML(feedback = '') {
 
 function ensurePersistent() {
   if (!persistent) persistent = loadPersistent();
+  if (!persistent.market) persistent.market = { cycleKey: '', lots: [], unseen: true };
   return persistent;
+}
+
+function marketCycleKey() {
+  if (!state) return 'title';
+  const idx = stateMonthIndex(state);
+  const period = periodFromIndex(idx);
+  return `career-${state.seed || 'none'}-y${period.age}-m${period.month}`;
+}
+
+function marketUnseenCount(p = ensurePersistent()) {
+  return p.market?.unseen ? 1 : 0;
+}
+
+function marketLotId(surface, horseId, cycleKey) {
+  return `market-${hashString(`${cycleKey}:${surface}:${horseId}`)}`;
+}
+
+function marketHorseStats(base, horseId, cycleKey) {
+  const rngSeed = hashString(`${cycleKey}:lot:${horseId}`);
+  // Deterministic within a cycle, with a moderately strong cap band.
+  let x = (rngSeed >>> 0) || 1;
+  const random = () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; };
+  const stats = {};
+  for (const meta of STAT_META) {
+    const baseValue = Number(base.stats?.[meta.key]) || 60;
+    stats[meta.key] = Math.max(55, Math.min(96, Math.round(baseValue + (random() * 10 - 5))));
+  }
+  return stats;
+}
+
+function generateMarketLots(cycleKey) {
+  const lots = [];
+  for (const surface of ['芝', 'ダート']) {
+    const sires = getSiresForSurface(surface);
+    const dams = getDamsForSurface(surface);
+    for (let i = 0; i < 2; i++) {
+      const dam = dams[(hashString(`${cycleKey}:${surface}:dam:${i}`) >>> 0) % dams.length];
+      const sirePool = sires.length ? sires : dams;
+      const sire = sirePool[(hashString(`${cycleKey}:${surface}:sire:${i}`) >>> 0) % sirePool.length];
+      const seed = hashString(`${cycleKey}:${surface}:lot:${i}`);
+      const foal = breedFoal(sire, dam, seed);
+      const baseStats = foal.stats;
+      const stats = Object.fromEntries(STAT_META.map((meta) => [
+        meta.key,
+        Math.max(55, Math.min(96, Number(baseStats[meta.key]) + ((seed >>> (meta.key.length % 16)) % 9 - 4))),
+      ]));
+      const average = STAT_META.reduce((sum, meta) => sum + stats[meta.key], 0) / STAT_META.length;
+      const rank = average >= 62 ? 'S' : average >= 57 ? 'A' : 'B';
+      const price = rank === 'S' ? 2600 : rank === 'A' ? 1800 : 1200;
+      const horse = {
+        id: marketLotId(surface, `${dam.id}:${i}`, cycleKey),
+        name: `${surface}繁殖牝馬 ${i === 0 ? '壱' : '弐'}`,
+        nameEn: 'MARKET DAM',
+        sex: '牝',
+        surface,
+        style: foal.style,
+        coat: foal.coat,
+        born: (periodFromIndex(state ? stateMonthIndex(state) : 0)?.age || 2) * 100 + (periodFromIndex(state ? stateMonthIndex(state) : 0)?.month || 1),
+        stats,
+        line: foal.line || 'セリ市育成系',
+        pedigree: foal.pedigree,
+        pedigreeTree: foal.pedigreeTree,
+        custom: true,
+        marketRank: rank,
+      };
+      lots.push({ id: marketLotId(surface, `${dam.id}:${i}`, cycleKey), horse, price, rank, sold: false });
+    }
+  }
+  return lots;
+}
+
+function refreshMarket(force = false) {
+  const p = ensurePersistent();
+  const period = state ? periodFromIndex(stateMonthIndex(state)) : null;
+  if (!force && period?.month === 1) {
+    refreshMarketOnJanuary();
+    return p.market;
+  }
+  const key = marketCycleKey();
+  if (!force && p.market?.cycleKey === key) return p.market;
+  p.market = { cycleKey: key, lots: generateMarketLots(key), unseen: true };
+  savePersistent();
+  return p.market;
+}
+
+function januaryMarketKey() {
+  if (!state) return '';
+  const period = periodFromIndex(stateMonthIndex(state));
+  return `jan-${state.seed || 'none'}-${period.age}`;
+}
+
+function refreshMarketOnJanuary() {
+  if (!state) return;
+  const period = periodFromIndex(stateMonthIndex(state));
+  if (period.month !== 1) return;
+  const p = ensurePersistent();
+  const key = januaryMarketKey();
+  if (p.market?.cycleKey !== key) {
+    p.market = { cycleKey: key, lots: generateMarketLots(key), unseen: true };
+    savePersistent();
+  }
+}
+
+function stockStatsHTML(stats) {
+  return STAT_META.map((meta) => `<span>${esc(meta.label)} <b>${Number(stats?.[meta.key]) || 0}</b></span>`).join('');
+}
+
+function completeMonthAndRefreshMarket(targetState) {
+  completeMonth(targetState);
+  refreshMarketOnJanuary();
+  refreshMarket();
+}
+
+function marketModalHTML(feedback = '') {
+  const p = ensurePersistent();
+  refreshMarketOnJanuary();
+  refreshMarket();
+  const tab = ui.marketTab === 'stable' ? 'stable' : 'auction';
+  const lots = p.market.lots.filter((lot) => !lot.sold);
+  const auctionCards = lots.map((lot) => {
+    const horse = lot.horse;
+    const confirm = ui.marketConfirm?.kind === 'buy' && ui.marketConfirm.id === lot.id;
+    return `<article class="market-card">
+      <div class="market-card-head"><div><span class="market-rank market-rank--${lot.rank}">${esc(lot.rank)}ランク</span><h4>${esc(horse.name)}</h4></div><span class="market-surface">${esc(horse.surface)}</span></div>
+      ${pedigreeTableHTML(normalizePedigreeTree(horse.pedigreeTree, horse), {})}
+      <div class="market-stats">${stockStatsHTML(horse.stats)}</div>
+      <div class="market-price"><span>セリ価格</span><b>${esc(formatFunds(lot.price))}</b></div>
+      ${confirm
+        ? `<div class="market-confirm"><b>購入しますか？</b><div><button type="button" class="btn btn-outline" data-action="market-confirm-cancel">キャンセル</button><button type="button" class="btn btn-gold" data-action="market-buy-confirm" data-lot-id="${esc(lot.id)}">購入確定</button></div></div>`
+        : `<button type="button" class="btn btn-gold market-action" data-action="market-buy" data-lot-id="${esc(lot.id)}" ${p.funds >= lot.price ? '' : 'disabled'}>${p.funds >= lot.price ? '購入する' : '資金不足'}</button>`}
+    </article>`;
+  }).join('');
+
+  const fixedDamIds = new Set(BREEDING_DAMS.map((dam) => dam.id));
+  const dams = p.customDams.filter((horse) => horse && horse.custom !== false && !fixedDamIds.has(horse.id));
+  const stableCards = dams.length ? dams.map((horse) => {
+    const confirm = ui.marketConfirm?.kind === 'sell' && ui.marketConfirm.id === horse.id;
+    const sellPrice = Math.max(300, Math.round(Number(horse.born) ? 600 : 600));
+    return `<article class="market-card market-card--stable">
+      <div class="market-card-head"><div><h4>${esc(horse.name)}</h4><span class="market-line">${esc(horse.line || '自家育成系')}</span></div><span class="market-surface">${esc(horse.surface)}</span></div>
+      ${pedigreeTableHTML(normalizePedigreeTree(horse.pedigreeTree, horse), {})}
+      <div class="market-stats">${stockStatsHTML(horse.stats)}</div>
+      <div class="market-price"><span>売却予定額</span><b>${esc(formatFunds(sellPrice))}</b></div>
+      ${confirm
+        ? `<div class="market-confirm"><b>売却しますか？</b><div><button type="button" class="btn btn-outline" data-action="market-confirm-cancel">キャンセル</button><button type="button" class="btn btn-gold" data-action="market-sell-confirm" data-horse-id="${esc(horse.id)}">売却確定</button></div></div>`
+        : `<button type="button" class="btn btn-outline market-action" data-action="market-sell" data-horse-id="${esc(horse.id)}">売却する</button>`}
+    </article>`;
+  }).join('') : '<div class="market-empty">自家繁殖牝馬はまだ登録されていません。</div>';
+
+  return `<h3 class="modal-title">繁殖牝馬セリ市</h3><div class="modal-body market-modal"><div class="facility-funds market-funds"><span>所持金</span><b>${esc(formatFunds(p.funds))}</b></div><div class="market-tabs" role="tablist"><button type="button" class="market-tab ${tab === 'auction' ? 'is-active' : ''}" data-action="market-tab" data-tab="auction">セリ市 <span>${lots.length}</span></button><button type="button" class="market-tab ${tab === 'stable' ? 'is-active' : ''}" data-action="market-tab" data-tab="stable">自家牧場 <span>${dams.length}</span></button></div>${feedback ? `<div class="facility-feedback" role="status">${esc(feedback)}</div>` : ''}<div class="market-grid">${tab === 'auction' ? (auctionCards || '<div class="market-empty">本日上場馬はありません。</div>') : stableCards}</div></div>`;
 }
 
 let state = null;
@@ -672,6 +839,8 @@ const ui = {
   trainingMode: 'auto',
   manualTrainingId: null,
   manualIntensityId: 'normal',
+  marketTab: 'auction',
+  marketConfirm: null,
   preDebutAuto: null,
   helpOpen: false,
   paddockHorseNum: 8,
@@ -765,16 +934,22 @@ function normalizePedigreeTree(tree, horse = null) {
 
 function currentFoal() {
   const b = ensureBreeding();
-  const sire = b.sireId ? getSireById(b.sireId) : null;
-  const dam = b.damId ? getDamById(b.damId) : null;
+  const p = ensurePersistent();
+  const sire = b.sireId
+    ? (getSireById(b.sireId) || p.customSires.find((item) => item.id === b.sireId))
+    : null;
+  const dam = b.damId
+    ? (getDamById(b.damId) || p.customDams.find((item) => item.id === b.damId))
+    : null;
   if (!sire || !dam) return { sire, dam, foal: null };
   return { sire, dam, foal: breedFoal(sire, dam, b.seed) };
 }
 
 function createState(naming) {
   const b = ensureBreeding();
-  const sire = getSireById(b.sireId);
-  const dam = getDamById(b.damId);
+  const p = ensurePersistent();
+  const sire = getSireById(b.sireId) || p.customSires.find((item) => item.id === b.sireId);
+  const dam = getDamById(b.damId) || p.customDams.find((item) => item.id === b.damId);
   const foal = breedFoal(sire, dam, b.seed);
   const route = selectedRoute();
   const seed = randomSeed() >>> 0;
@@ -912,6 +1087,8 @@ function renderChrome() {
     const p = ensurePersistent();
       meta += `<span class="meta-chip meta-chip--funds" title="周回を引き継ぐ所持金"><span class="funds-label">資金</span><b>${esc(formatFunds(p.funds))}</b></span>`;
     meta += `<button type="button" class="facility-open-btn" data-action="open-facilities" title="育成場">育成場</button>`;
+    refreshMarketOnJanuary();
+    meta += `<button type="button" class="market-open-btn" data-action="open-market" title="繁殖牝馬セリ市">セリ市${marketUnseenCount() ? '<span class="market-new">NEW</span>' : ''}</button>`;
     if (ui.screen !== 'ending') {
       meta += `<span class="meta-chip meta-optional">賞金 <b>${esc(formatMoney(state.money))}</b></span>`;
       meta += `<span class="meta-chip meta-optional">成績 <b>${state.races.length}戦${winsCount()}勝</b></span>`;
@@ -1732,8 +1909,12 @@ function renderBreeding() {
   const dams = [...getDamsForSurface(route.id), ...persistent.customDams.filter((p) => p.surface === route.id)];
   const sireCards = sires.map((p) => parentCardHTML(p, '牡', b.sireId === p.id, 'select-sire')).join('');
   const damCards = dams.map((p) => parentCardHTML(p, '牝', b.damId === p.id, 'select-dam')).join('');
-  const sire = b.sireId ? getSireById(b.sireId) : null;
-  const dam = b.damId ? getDamById(b.damId) : null;
+  const sire = b.sireId
+    ? (getSireById(b.sireId) || persistent.customSires.find((item) => item.id === b.sireId))
+    : null;
+  const dam = b.damId
+    ? (getDamById(b.damId) || persistent.customDams.find((item) => item.id === b.damId))
+    : null;
   const isDirt = route.id === 'ダート';
 
   return `
@@ -4113,7 +4294,7 @@ function finishRace(run) {
   // result card in sync with the header's post-event wallet total.
   entry.fundsAfter = persistentData.funds;
   // A race always completes the month. Completing 7y December auto-retires.
-  completeMonth(state);
+  completeMonthAndRefreshMarket(state);
   ui.result = { ...entry, race, invitationUnlockedNow };
   ui.lastTraining = null;
   ui.selectedRaceId = null;
@@ -5233,7 +5414,7 @@ function handleAutoTraining() {
   });
   if (res.trainingId === 'rest') {
     const periodText = res.periodLabel;
-    completeMonth(state);
+    completeMonthAndRefreshMarket(state);
     ui.lastTraining = { ...res, completedMonth: true, periodLabel: periodText };
     ui.raceProgramSelectedId = null;
     ui.manualTrainingId = null;
@@ -5267,7 +5448,7 @@ function handleSkipWeek() {
     auto: true, facilities: ensurePersistent().facilities,
   });
   if (!res) return;
-  completeMonth(state);
+  completeMonthAndRefreshMarket(state);
   ui.lastTraining = { ...res, completedMonth: true, periodLabel: periodText };
   state.autoLog.push({
     monthIndex: idx, period: periodText,
@@ -5369,6 +5550,79 @@ function handleAction(action, el, e) {
     }
     case 'open-facilities':
       openModal(facilitiesModalHTML());
+      break;
+    case 'open-market': {
+      refreshMarketOnJanuary();
+      refreshMarket();
+      ui.marketTab = 'auction';
+      ui.marketConfirm = null;
+      const p = ensurePersistent();
+      p.market.unseen = false;
+      savePersistent();
+      openModal(marketModalHTML());
+      renderChrome();
+      break;
+    }
+    case 'market-tab': {
+      ui.marketTab = el.dataset.tab === 'stable' ? 'stable' : 'auction';
+      ui.marketConfirm = null;
+      openModal(marketModalHTML());
+      break;
+    }
+    case 'market-buy': {
+      ui.marketConfirm = { kind: 'buy', id: el.dataset.lotId };
+      openModal(marketModalHTML());
+      break;
+    }
+    case 'market-buy-confirm': {
+      const p = ensurePersistent();
+      const lot = p.market?.lots.find((item) => item.id === el.dataset.lotId);
+      if (!lot || lot.sold) break;
+      if (p.funds < lot.price) {
+        ui.marketConfirm = null;
+        openModal(marketModalHTML('資金が不足しています。'));
+        break;
+      }
+      p.funds = Math.round((p.funds - lot.price) * 10000) / 10000;
+      const horse = { ...lot.horse, custom: true };
+      p.customDams = Array.isArray(p.customDams) ? p.customDams : [];
+      if (!p.customDams.some((item) => item.id === horse.id)) p.customDams.push(horse);
+      lot.sold = true;
+      ui.marketConfirm = null;
+      savePersistent();
+      sound.facilityUpgrade();
+      openModal(marketModalHTML(`${horse.name}を購入し、自家牧場へ登録しました。`));
+      renderChrome();
+      break;
+    }
+    case 'market-sell': {
+      ui.marketConfirm = { kind: 'sell', id: el.dataset.horseId };
+      openModal(marketModalHTML());
+      break;
+    }
+    case 'market-sell-confirm': {
+      const p = ensurePersistent();
+      const fixedDamIds = new Set(BREEDING_DAMS.map((dam) => dam.id));
+      const horseId = el.dataset.horseId;
+      if (fixedDamIds.has(horseId)) {
+        openModal(marketModalHTML('固定繁殖牝馬は売却できません。'));
+        break;
+      }
+      const index = p.customDams.findIndex((horse) => horse.id === horseId);
+      if (index < 0) break;
+      const horse = p.customDams[index];
+      p.customDams.splice(index, 1);
+      p.funds = Math.round((p.funds + 600) * 10000) / 10000;
+      ui.marketConfirm = null;
+      savePersistent();
+      sound.select();
+      openModal(marketModalHTML(`${horse.name}を${formatFunds(600)}で売却しました。`));
+      renderChrome();
+      break;
+    }
+    case 'market-confirm-cancel':
+      ui.marketConfirm = null;
+      openModal(marketModalHTML());
       break;
     case 'upgrade-facility': {
       const key = el.dataset.facility;
@@ -5545,7 +5799,7 @@ function handleAction(action, el, e) {
       toast('すべてのデータを初期化しました');
       break;
     case 'select-sire': {
-      const sire = getSireById(el.dataset.id);
+      const sire = getSireById(el.dataset.id) || ensurePersistent().customSires.find((item) => item.id === el.dataset.id);
       if (!sire || sire.surface !== selectedRoute().id) break;
       ensureBreeding().sireId = sire.id;
       sound.select();
@@ -5553,7 +5807,7 @@ function handleAction(action, el, e) {
       break;
     }
     case 'select-dam': {
-      const dam = getDamById(el.dataset.id);
+      const dam = getDamById(el.dataset.id) || ensurePersistent().customDams.find((item) => item.id === el.dataset.id);
       if (!dam || dam.surface !== selectedRoute().id) break;
       ensureBreeding().damId = dam.id;
       sound.select();
@@ -5585,6 +5839,7 @@ function handleAction(action, el, e) {
     case 'start-career':
       if (!currentFoal().foal) break;
       state = createState(ensureNaming());
+      refreshMarket(true);
       saveState();
       ui.lastTraining = null;
       ui.result = null;
