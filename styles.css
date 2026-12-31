@@ -2515,28 +2515,61 @@ em { font-style: normal; }
 
 @media (max-width: 640px) {
   .parent-grid { grid-template-columns: minmax(0, 1fr); }
-  .preview-name { justify-content: flex-start; font-size: 20px; gap: 5px; white-space: normal; }
-  .preview-name span { white-space: normal; overflow-wrap: anywhere; }
-  .pedigree-table-row--grand { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pedigree-table-row--great { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pedigree-cell { padding: 5px 5px; min-width: 0; }
-  .pedigree-cell strong { font-size: 10.5px; overflow-wrap: anywhere; }
-  .pedigree-cell small { overflow-wrap: anywhere; }
 }
 
+.breeding-diagnosis { min-width: 0; margin: 12px 0; padding: 11px; border: 1px solid rgba(231, 184, 75, .3); border-radius: 12px; background: linear-gradient(145deg, rgba(20, 54, 42, .8), rgba(12, 34, 28, .72)); color: var(--cream-text); }
+.breeding-diagnosis-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-family: var(--serif); font-size: 13px; }
+.breeding-diagnosis-tags { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.breeding-tag, .breeding-risk { display: inline-flex; align-items: center; padding: 2px 7px; border: 1px solid rgba(244, 239, 226, .2); border-radius: 999px; font: 700 9.5px/1.45 var(--sans); white-space: normal; }
+.breeding-tag.is-danger, .breeding-risk.is-danger { color: #ffd0bd; border-color: rgba(235, 112, 78, .56); background: rgba(148, 49, 30, .3); }
+.breeding-tag.is-heavy, .breeding-risk.is-heavy { color: #ffe0a0; border-color: rgba(231, 184, 75, .55); background: rgba(132, 91, 24, .28); }
+.breeding-tag.is-inbreed, .breeding-risk.is-mild { color: #f1d98d; border-color: rgba(231, 184, 75, .34); background: rgba(113, 91, 35, .2); }
+.breeding-tag.is-outbreed, .breeding-tag.is-nick { color: #c7eee0; border-color: rgba(104, 186, 155, .44); background: rgba(31, 103, 79, .26); }
+.breeding-tag.is-interesting { color: #f5d989; border-color: rgba(231, 184, 75, .5); background: rgba(160, 119, 33, .24); }
+.breeding-risk.is-stable { color: #c7eee0; border-color: rgba(104, 186, 155, .4); background: rgba(31, 103, 79, .2); }
+.breeding-diagnosis-crosses { display: grid; gap: 5px; margin-top: 8px; }
+.breeding-diagnosis-label { display: block; margin-bottom: 2px; color: var(--gold-2); font-size: 9px; font-weight: 800; letter-spacing: .06em; }
+.breeding-diagnosis-crosses ul { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 10px; line-height: 1.5; }
+.breeding-diagnosis-crosses li { min-width: 0; overflow-wrap: anywhere; }
+.breeding-diagnosis-crosses li b { color: var(--cream-text); }
+.breeding-diagnosis-none { margin: 0; color: var(--cream-muted); font-size: 10px; }
+.breeding-diagnosis-facts { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; color: var(--cream-muted); font-size: 9.5px; line-height: 1.5; }
+.breeding-diagnosis-facts b { color: var(--gold-3); }
+.breeding-diagnosis-nick { display: inline-flex; flex-wrap: wrap; gap: 0 5px; }
+.breeding-diagnosis-nick b { color: #c7eee0; }
+.breeding-diagnosis-comment { margin: 7px 0 0; color: var(--cream-text); font-size: 10px; line-height: 1.55; }
+.breeding-diagnosis-effects { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 7px; color: var(--cream-muted); font-size: 9px; }
+.breeding-diagnosis-effects > span:not(.breeding-risk) { padding: 2px 5px; border-radius: 5px; background: rgba(244, 239, 226, .07); }
+.breeding-diagnosis-effects b { color: var(--gold-3); white-space: nowrap; }
+.pedigree-cell.is-cross-main { border: 2px solid rgba(231, 184, 75, .9); background: linear-gradient(145deg, rgba(143, 104, 29, .5), rgba(71, 58, 27, .58)); box-shadow: inset 0 0 0 1px rgba(255, 232, 166, .12), 0 0 10px rgba(231, 184, 75, .12); }
+.pedigree-cell.is-cross-derived { border-color: rgba(111, 190, 162, .58); background: rgba(37, 105, 82, .22); }
+.pedigree-cell.is-cross-main strong { color: #ffe5a0; }
+.pedigree-cell.is-cross-derived strong { color: #c7eee0; }
 .pedigree-summary { display: grid; gap: 2px; min-width: 0; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
 .pedigree-summary span { min-width: 0; }
 .pedigree-summary b { color: var(--forest); }
-.pedigree-table { display: grid; gap: 5px; width: 100%; min-width: 0; margin: 12px 0; }
-.pedigree-table-row { display: grid; gap: 5px; min-width: 0; }
-.pedigree-table-row--parent { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.pedigree-table-row--grand { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.pedigree-table-row--great { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.pedigree-table { width: 100%; min-width: 0; margin: 12px 0; overflow-x: auto; }
+.pedigree-table-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; min-width: 570px; }
+.pedigree-table-column { display: grid; grid-template-rows: repeat(8, minmax(27px, 1fr)); gap: 5px; min-width: 0; }
+.pedigree-table-column--parent .pedigree-cell { grid-row: span 4; }
+.pedigree-table-column--grand .pedigree-cell { grid-row: span 2; }
+.pedigree-table-column--great .pedigree-cell { grid-row: span 1; }
 .pedigree-cell { min-width: 0; padding: 6px 7px; border: 1px solid rgba(244, 239, 226, .14); border-radius: 8px; background: rgba(244, 239, 226, .055); }
 .pedigree-cell span, .pedigree-cell small { display: block; min-width: 0; overflow-wrap: anywhere; }
 .pedigree-cell span { font-size: 9px; color: var(--cream-muted); line-height: 1.3; }
-.pedigree-cell strong { display: block; min-width: 0; margin-top: 2px; font-family: var(--serif); font-size: 11.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.pedigree-cell strong { display: block; min-width: 0; margin-top: 2px; font-family: var(--serif); font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 .pedigree-cell small { margin-top: 2px; font-size: 8.5px; line-height: 1.35; color: rgba(244, 239, 226, .58); }
+@media (max-width: 640px) {
+  .preview-top { align-items: flex-start; gap: 10px; }
+  .preview-silk { width: 56px; height: 56px; }
+  .preview-name { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 1px; font-size: 17px; line-height: 1.35; white-space: normal; }
+  .preview-name span { white-space: nowrap; overflow: visible; text-overflow: clip; overflow-wrap: normal; }
+  .preview-name b { font-size: 13px; line-height: 1; }
+  .pedigree-table-grid { min-width: 540px; }
+  .pedigree-cell { padding: 6px; }
+  .pedigree-cell strong { font-size: 12px; }
+  .pedigree-cell small { font-size: 9px; }
+}
 .retire-pedigree { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #faf8ef; }
 .retire-pedigree-summary { display: grid; gap: 3px; font-size: 12px; line-height: 1.55; }
 .retire-pedigree .pedigree-table { margin: 2px 0 0; }
