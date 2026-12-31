@@ -3142,10 +3142,23 @@ function startRaceView() {
   run.hoofTimer = 0.24;
   run.wasBoosting = false;
   const g1Race = isG1Race(run.race);
+  let fanfareType = null;
+  if (g1Race) {
+    const gradeKey = String(run.race?.gradeKey || '').toLowerCase();
+    const venueId = String(run.race?.venueId || '');
+    if (gradeKey === 'arc' || gradeKey === 'dubai' || gradeKey === 'bc' ||
+        venueId === 'parislongchamp' || venueId === 'meydan' || venueId === 'churchill') {
+      fanfareType = 'overseas';
+    } else if (venueId === 'kyoto' || venueId === 'hanshin' || venueId === 'chukyo') {
+      fanfareType = 'kansai';
+    } else {
+      fanfareType = 'kanto';
+    }
+  }
   run.fanfareTimer = g1Race ? 12.55 : 2.92;
   sound.startCrowd();
   sound.setCrowd(0.18);
-  sound.postFanfare(g1Race);
+  sound.postFanfare(g1Race, fanfareType);
 
   const countEl = document.getElementById('rv-countdown');
   if (countEl) {
