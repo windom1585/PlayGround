@@ -1071,7 +1071,9 @@ em { font-style: normal; }
 .title-badge.is-major { background: rgba(91, 116, 106, .11); color: #4c625a; }
 .title-empty { font-size: 11px; color: #9a9a91; }
 .stat-list { margin-top: 16px; display: flex; flex-direction: column; gap: 9px; }
-.stat-row { display: grid; grid-template-columns: 68px minmax(0, 1fr) 30px 48px; align-items: center; gap: 8px; }
+.stat-row { display: grid; grid-template-columns: 68px minmax(0, 1fr) 30px; align-items: center; gap: 8px; }
+.horse-card.has-training-preview .stat-row { grid-template-columns: 68px minmax(0, 1fr) 30px 48px; }
+.horse-card.has-training-preview .stat-delta.is-empty { width: 48px; }
 .stat-label { font-size: 12.5px; font-weight: 700; letter-spacing: .03em; }
 .stat-bar { height: 8px; border-radius: 99px; background: rgba(16, 38, 31, .09); overflow: hidden; position: relative; }
 .stat-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2b6f5f, #57b295); transition: width .5s cubic-bezier(.2, .8, .2, 1); position: relative; }
@@ -2620,7 +2622,8 @@ em { font-style: normal; }
   .pc-stat-grid { grid-template-columns: 1fr 1fr; }
   .rv-board { width: 134px; }
   .rv-title h2 { font-size: 18px; }
-  .stat-row { grid-template-columns: 60px minmax(0, 1fr) auto auto; gap: 6px; }
+  .stat-row { grid-template-columns: 60px minmax(0, 1fr) 30px; gap: 6px; }
+  .horse-card.has-training-preview .stat-row { grid-template-columns: 60px minmax(0, 1fr) 30px 48px; }
   .stat-val { min-width: 0; margin-right: 0; }
   .stat-row.has-wrapped-probability .stat-delta { display: contents; }
   .stat-row.has-wrapped-probability .stat-delta-base { grid-column: 4; grid-row: 1; white-space: nowrap; }

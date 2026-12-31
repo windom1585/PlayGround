@@ -1814,6 +1814,7 @@ function horseCardHTML(preview) {
   const wins = winsCount();
   const t = preview ? getTrainingById(preview.trainingId) : null;
   const inten = preview ? getIntensityById(preview.intensityId) : null;
+  const hasTrainingPreview = Boolean(t && inten);
 
   const stats = STAT_META.map((m) => {
     const v = state.stats[m.key];
@@ -1835,12 +1836,12 @@ function horseCardHTML(preview) {
       <span class="stat-label">${esc(m.label)}</span>
       <span class="stat-bar"><i class="stat-fill${t && t.main === m.key ? ' is-main' : ''} ${display.className}" style="width:${display.bar}%"></i>${ghost}</span>
       <span class="stat-val ${display.className}">${display.text}</span>
-      ${deltaHTML}
+      ${hasTrainingPreview ? deltaHTML : ''}
     </div>`;
   }).join('');
 
   return `
-  <section class="panel horse-card" aria-label="愛馬の状態">
+  <section class="panel horse-card${hasTrainingPreview ? ' has-training-preview' : ''}" aria-label="愛馬の状態">
     <div class="hc-head">
       <div class="hc-silk">${silkSVG(silks)}</div>
       <div>
