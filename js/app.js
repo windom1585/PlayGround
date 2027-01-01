@@ -3141,6 +3141,7 @@ function handlePreDebutAutoRun() {
     policyId: draft.policyId,
     months: draft.months,
     facilities: ensurePersistent().facilities,
+    completeMonth: completeMonthAndRefreshMarket,
   });
   if (!report) {
     toast('おまかせ育成を実行できませんでした');

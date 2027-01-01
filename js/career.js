@@ -1247,7 +1247,7 @@ export function runPreDebutAutoTraining(state, opts = {}) {
       const closeWithRest = () => {
         const restRes = applyTraining(state, idx, 'rest', 'normal', { auto: true, facilities });
         if (restRes) { addGains(restRes.gains); rests++; }
-        completeMonth(state);
+        (opts.completeMonth || completeMonth)(state);
         monthClosed = true;
       };
       if (state.energy < 30 || state.condition < 28) {
@@ -1284,7 +1284,7 @@ export function runPreDebutAutoTraining(state, opts = {}) {
     if (!monthClosed && stateMonthIndex(state) === idx) {
       const restRes = applyTraining(state, idx, 'rest', 'normal', { auto: true, facilities });
       if (restRes) { addGains(restRes.gains); rests++; }
-      completeMonth(state);
+      (opts.completeMonth || completeMonth)(state);
     }
     monthsDone++;
   }
