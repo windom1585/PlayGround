@@ -150,7 +150,7 @@ export const JOCKEYS = [
     rank: 'C',
     tag: '堅実な中堅',
     fit: {},
-    fitText: '突出補正はないがクセがなく指示通り運びやすい（初期デフォルト）',
+    fitText: '突出補正はないがクセがなく、どんな条件でも指示通り堅実に運ぶ',
     short: '大きな武器はないが、堅実に指示をこなす。',
     special: 'steady',
     allowanceKg: 0,
