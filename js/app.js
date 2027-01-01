@@ -13,7 +13,7 @@ import {
   startingStatsForGrowthType,
   getRaceFirstPrize, getRacePrize,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix3';
+} from './data.js?v=marketfix4';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
@@ -28,7 +28,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix3';
+} from './career.js?v=marketfix4';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -300,8 +300,29 @@ function formComment(energy, condition) {
 // ---------------------------------------------------------------------------
 function normalizeState(s) {
   if (!s || typeof s !== 'object') return null;
+  const safeNumber = (value, fallback, min, max, integer = false) => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+    const bounded = Math.max(min, Math.min(max, value));
+    return integer ? Math.floor(bounded) : bounded;
+  };
   if (!s.breeding || typeof s.breeding !== 'object') s.breeding = { potential: 1, potentialGrade: 'B', sireName: '—', damName: '—' };
   if (!s.horse || typeof s.horse !== 'object') s.horse = {};
+  const rawStats = s.stats && typeof s.stats === 'object' && !Array.isArray(s.stats) ? s.stats : {};
+  s.stats = Object.fromEntries(STAT_META.map((meta) => [meta.key, safeNumber(rawStats[meta.key], 40, 0, 127)]));
+  const rawCaps = s.statCaps && typeof s.statCaps === 'object' && !Array.isArray(s.statCaps) ? s.statCaps : {};
+  const statCaps = {};
+  for (const meta of STAT_META) {
+    if (Object.prototype.hasOwnProperty.call(rawCaps, meta.key)) {
+      statCaps[meta.key] = safeNumber(rawCaps[meta.key], 127, 0, 127, true);
+    }
+  }
+  s.statCaps = statCaps;
+  s.energy = safeNumber(s.energy, 85, 0, 100);
+  s.condition = safeNumber(s.condition, 70, 0, 100);
+  if (Object.prototype.hasOwnProperty.call(s, 'fatigue')) {
+    s.fatigue = safeNumber(s.fatigue, 0, 0, 100);
+  }
+  s.money = safeNumber(s.money, 0, 0, Number.MAX_SAFE_INTEGER);
   const savedEffects = s.horse.breedingEffects || s.breeding.breedingEffects || {};
   const safeEffectNumber = (value, fallback, min, max) => {
     const number = Number(value);
@@ -390,7 +411,7 @@ function normalizeState(s) {
     }
   }
   s.monthIndex = Math.max(MIN_MONTH_INDEX, Math.min(MAX_MONTH_INDEX, Math.floor(Number(s.monthIndex))));
-  s.trainingsThisMonth = Math.max(0, Math.min(2, Math.floor(Number(s.trainingsThisMonth) || 0)));
+  s.trainingsThisMonth = safeNumber(s.trainingsThisMonth, 0, 0, 2, true);
   if (typeof s.retired !== 'boolean') s.retired = false;
   if (typeof s.autoRetired !== 'boolean') s.autoRetired = false;
   if (s.retiredAge == null) s.retiredAge = null;
@@ -1758,7 +1779,10 @@ function handleMuchaBuriResult(entry) {
       ? { speed: 4, stamina: 4, kick: 3, grit: 2 }
       : { speed: 2, stamina: 2, kick: 2, grit: 1 };
     for (const [key, amount] of Object.entries(gains)) {
-      state.stats[key] = Math.min(127, (Number(state.stats[key]) || 0) + amount);
+      const rawCap = Number(state.statCaps?.[key]);
+      const statCap = Number.isFinite(rawCap) ? Math.max(0, Math.min(127, Math.floor(rawCap))) : 127;
+      const current = Number(state.stats[key]);
+      state.stats[key] = Math.min(statCap, (Number.isFinite(current) ? current : 0) + amount);
     }
     state.condition = Math.min(100, state.condition + (sweep ? 15 : 10));
     const prize = sweep ? 100_000_000 : 50_000_000;
