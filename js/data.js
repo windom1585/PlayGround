@@ -2352,6 +2352,41 @@ export function completedTripleCrownSeriesIds(titles) {
     .map((series) => series.id);
 }
 
+/** Every graded race (G1/G2/G3 and event-only G1) used by the ranch collection. */
+export function isGradedCollectionRace(raceOrId) {
+  const race = typeof raceOrId === 'string' ? getRaceById(raceOrId) : raceOrId;
+  if (!race) return false;
+  const key = String(race.gradeKey || '').toLowerCase();
+  if (['g1', 'g2', 'g3', 'arc', 'dubai', 'bc'].includes(key)) return true;
+  return /^(GI|GII|GIII|G1|G2|G3|海外GI)$/i.test(String(race.grade || '').trim());
+}
+
+export function getGradedCollectionRaces() {
+  const gradeOrder = { g1: 0, arc: 0, dubai: 0, bc: 0, g2: 1, g3: 2 };
+  const seen = new Set();
+  return [...RACES, ...EVENT_ONLY_RACES]
+    .filter((race) => {
+      if (!race || typeof race.id !== 'string' || seen.has(race.id)) return false;
+      if (!isGradedCollectionRace(race)) return false;
+      seen.add(race.id);
+      return true;
+    })
+    .sort((a, b) => {
+      const monthDiff = Number(a.month || 0) - Number(b.month || 0);
+      if (monthDiff) return monthDiff;
+      const surfaceDiff = (a.surface === '芝' ? 0 : 1) - (b.surface === '芝' ? 0 : 1);
+      if (surfaceDiff) return surfaceDiff;
+      const gradeDiff = (gradeOrder[String(a.gradeKey || '').toLowerCase()] ?? 9)
+        - (gradeOrder[String(b.gradeKey || '').toLowerCase()] ?? 9);
+      if (gradeDiff) return gradeDiff;
+      const ageDiff = Number(a.minAge ?? a.age ?? 0) - Number(b.minAge ?? b.age ?? 0);
+      if (ageDiff) return ageDiff;
+      const timeDiff = racePostMinutes(a) - racePostMinutes(b);
+      if (timeDiff) return timeDiff;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'ja');
+    });
+}
+
 /** All graded races ordered chronologically for the graded-race directory. */
 export function getGradedRaces() {
   const gradeOrder = { g1: 0, arc: 0, dubai: 0, g2: 1, g3: 2 };

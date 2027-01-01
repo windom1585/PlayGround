@@ -3585,6 +3585,176 @@ em { font-style: normal; }
   border-radius: 12px;
 }
 
+/* Graded wins collection */
+.gw-mini {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.gw-mini.is-won { background: rgba(201, 147, 47, .2); color: #7a5413; border: 1px solid rgba(156, 109, 34, .38); }
+.gw-mini.is-unwon { background: rgba(16, 38, 31, .05); color: #738078; border: 1px solid rgba(16, 38, 31, .1); }
+.graded-wins-side-btn { width: 100%; }
+.graded-wins-side-btn small { margin-left: 4px; font-size: 10px; opacity: .72; }
+
+.modal-card.graded-wins-modal {
+  width: min(980px, 100%);
+  max-height: 90vh;
+  padding: 26px 26px 20px;
+}
+.graded-wins-body { font-size: 13px; line-height: 1.65; }
+.gw-progress {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(156, 109, 34, .28);
+  background: linear-gradient(135deg, rgba(231, 184, 75, .17), rgba(231, 184, 75, .05));
+}
+.gw-progress-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.gw-progress-main { font-family: var(--serif); font-size: 15px; color: var(--forest); }
+.gw-progress-main b { font-family: var(--cond); font-size: 21px; color: #7a5413; letter-spacing: .03em; }
+.gw-progress-sub { font-size: 11.5px; color: #5d6f67; }
+.gw-progress-sub b { color: var(--forest); }
+.gw-progress-bar {
+  height: 9px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: rgba(16, 38, 31, .09);
+  overflow: hidden;
+}
+.gw-progress-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #b9822c, #f0c45c);
+  transition: width .25s ease;
+}
+.gw-toggle {
+  min-height: 28px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 38, 31, .16);
+  background: rgba(255, 253, 248, .7);
+  color: #52665f;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gw-toggle:hover { border-color: rgba(156, 109, 34, .45); color: var(--forest); }
+.gw-toggle.is-active { background: var(--forest); color: #fff8e6; border-color: var(--forest); }
+
+.gw-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 12px;
+}
+.gw-card {
+  position: relative;
+  min-width: 0;
+  padding: 10px 12px 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(16, 38, 31, .11);
+  background: #fffdf8;
+  overflow: hidden;
+}
+.gw-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: rgba(16, 38, 31, .16);
+}
+.gw-card.is-won {
+  background: linear-gradient(150deg, #fff9e8, #f8edcf);
+  border-color: rgba(185, 130, 44, .46);
+  box-shadow: 0 10px 22px -18px rgba(122, 84, 19, .6);
+}
+.gw-card.is-won::before { background: linear-gradient(180deg, #f0c45c, #b9822c); }
+.gw-card.is-locked {
+  background: linear-gradient(160deg, #f6f6f2, #eeefe9);
+  border-color: rgba(16, 38, 31, .09);
+  color: #69766f;
+}
+.gw-card.is-locked.is-dirt { background: linear-gradient(160deg, #f5f2ec, #ece8df); }
+.gw-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gw-card-top .grade-badge { font-size: 11px; padding: 1px 8px; }
+.gw-card-top .gr-venue { font-size: 10px; font-weight: 800; color: #66766f; }
+.gw-category-chip {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(16, 38, 31, .06);
+  color: #5d6f67;
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.gw-card-name {
+  margin-top: 4px;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  line-height: 1.45;
+  color: var(--forest);
+}
+.gw-card.is-locked .gw-card-name { color: #4f5e57; }
+.gw-card-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; font-size: 11px; color: #5d6f67; }
+.gw-card-meta i, .gw-horses i {
+  margin-right: 4px;
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  color: #7a6a4a;
+}
+.gw-status-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.gw-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.65;
+  white-space: nowrap;
+}
+.gw-status.is-won { background: linear-gradient(180deg, #e7b84b, #c9932f); color: #332207; }
+.gw-status.is-locked { background: rgba(16, 38, 31, .07); color: #6c7a73; }
+.gw-count { font-family: var(--cond); font-size: 12px; font-weight: 800; color: #7a5413; letter-spacing: .03em; }
+.gw-current {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(29, 106, 84, .33);
+  background: rgba(29, 106, 84, .1);
+  color: #1d6a54;
+  font-size: 9.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.gw-horses { display: flex; flex-direction: column; gap: 1px; margin-top: 6px; font-size: 11px; color: #52665f; overflow-wrap: anywhere; }
+.gw-horses b { color: var(--forest); font-weight: 700; }
+
+@media (max-width: 640px) {
+  .modal-card.graded-wins-modal { padding: 20px 13px 16px; max-height: 92vh; }
+  .gw-grid { grid-template-columns: minmax(0, 1fr); }
+  .gw-card { padding: 9px 10px 9px 12px; }
+  .gw-progress-main b { font-size: 19px; }
+  .gw-progress-sub { font-size: 11px; }
+  .gw-category-chip { margin-left: 0; }
+}
+
 @media (max-width: 640px) {
   .modal-card.graded-races-modal { padding: 20px 14px 16px; max-height: 90vh; }
   .gr-grid { grid-template-columns: minmax(0, 1fr); }
