@@ -1237,6 +1237,7 @@ for (const race of RACES) {
 }
 
 const TIER_STYLES = ['先行', '差し', '逃げ', '追込', '先行', '差し', '先行'];
+const DIRT_TIER_STYLES = ['逃げ', '先行', '差し', '追込', '先行', '差し', '追込'];
 const TIER_JOCKEYS = ['佐伯 蓮', '水野 陽菜', '鷹野 蒼', '森下 凛', '白石 葵', '大和 颯', '黒木 隼'];
 const TIER_SILKS = ['goldBlack', 'royalStorm', 'blaze', 'midnight', 'silkSky', 'crimsonFlare', 'imperial'];
 const TIER_COATS = [0, 1, 2, 3, 4, 5, 0];
@@ -1245,6 +1246,14 @@ const STYLE_OFFSETS = {
   '先行': { speed: 1, stamina: 1, kick: 0, start: 1, grit: 1 },
   '差し': { speed: 0, stamina: 1, kick: 3, start: -1, grit: 1 },
   '追込': { speed: -1, stamina: 2, kick: 5, start: -4, grit: 2 },
+};
+// Dirt rivals trade one point of speed for stamina while keeping the same
+// overall style profile and total adjustment as turf rivals.
+const DIRT_STYLE_OFFSETS = {
+  '逃げ': { speed: 2, stamina: 0, kick: -4, start: 4, grit: 0 },
+  '先行': { speed: 0, stamina: 2, kick: 0, start: 1, grit: 1 },
+  '差し': { speed: -1, stamina: 2, kick: 3, start: -1, grit: 1 },
+  '追込': { speed: -2, stamina: 3, kick: 5, start: -4, grit: 2 },
 };
 const STYLE_COMMENTS = {
   '逃げ': '快速を飛ばして主導権を狙う。ハナを切ればしぶとい。',
@@ -1262,10 +1271,16 @@ function tierHash(text, salt = 0) {
   return h >>> 0;
 }
 
-function makeTierRivals(names, base, salt = 0, rivalLimit = 127) {
+function makeTierRivals(names, base, salt = 0, rivalLimit = 127, options = {}) {
+  const isDirt = options.surface === 'ダート';
+  const styles = isDirt ? DIRT_TIER_STYLES : TIER_STYLES;
+  const offsets = isDirt ? DIRT_STYLE_OFFSETS : STYLE_OFFSETS;
+  const minAge = Math.max(2, Math.min(7, Number.isFinite(Number(options.minAge)) ? Math.floor(Number(options.minAge)) : 3));
+  const maxAge = Math.max(minAge, Math.min(7, Number.isFinite(Number(options.maxAge)) ? Math.floor(Number(options.maxAge)) : minAge));
+  const sexRestriction = options.sexRestriction === '牝' ? '牝' : options.sexRestriction === '牡' ? '牡' : null;
   return names.map((name, i) => {
-    const style = TIER_STYLES[i % TIER_STYLES.length];
-    const off = STYLE_OFFSETS[style];
+    const style = styles[i % styles.length];
+    const off = offsets[style];
     const jitter = (tierHash(`${name}:${salt}:${i}`, salt) % 7) - 3;
     const stats = [
       Math.min(rivalLimit, base + off.speed + jitter),
@@ -1278,7 +1293,26 @@ function makeTierRivals(names, base, salt = 0, rivalLimit = 127) {
     const jockey = i === 1 ? (salt % 2 ? 'L. デュポン' : 'C. ルフェーブル') : TIER_JOCKEYS[(i + salt) % TIER_JOCKEYS.length];
     const silk = TIER_SILKS[(i + salt) % TIER_SILKS.length];
     const coat = TIER_COATS[(i + salt) % TIER_COATS.length];
-    return r(i + 1, name, jockey, style, stats, form, STYLE_COMMENTS[style], silk, coat, `牡${base >= 84 ? 4 : 3} ${base >= 84 ? '58.0kg' : '57.0kg'}`);
+    let profile;
+    if (isDirt) {
+      const agePool = [];
+      for (let a = minAge; a <= maxAge; a++) {
+        const weight = a === minAge ? 3 : a === minAge + 1 ? 2 : 1;
+        for (let w = 0; w < weight; w++) agePool.push(a);
+      }
+      const age = agePool[tierHash(`${name}:age:${salt}:${i}`, salt + 17) % agePool.length];
+      const isFilly = sexRestriction === '牝'
+        || (sexRestriction !== '牡' && ((i + salt) % 4 === 1));
+      const weight = age <= 2
+        ? (isFilly ? '53.0kg' : '55.0kg')
+        : age === 3
+          ? (isFilly ? '53.0kg' : '57.0kg')
+          : (isFilly ? '55.0kg' : '58.0kg');
+      profile = `${isFilly ? '牝' : '牡'}${age} ${weight}`;
+    } else {
+      profile = `牡${base >= 84 ? 4 : 3} ${base >= 84 ? '58.0kg' : '57.0kg'}`;
+    }
+    return r(i + 1, name, jockey, style, stats, form, STYLE_COMMENTS[style], silk, coat, profile);
   });
 }
 
@@ -1320,8 +1354,14 @@ function makeCalendarRace(def) {
       def.rivalLimit ?? (
         def.invitationOnly || /凱旋門賞|ドバイワールドカップ|ブリーダーズカップ|BREEDERS.? CUP|ARC DE TRIOMPHE/i.test(`${def.name || ''} ${def.nameEn || ''}`)
           ? 127
-          : /^(?:GI|G1)$/i.test(def.grade || '') ? 120 : (def.base >= 78 ? 110 : 100)
+          : /^(?:GI|G1|海外GI)$/i.test(def.grade || '') ? 120 : (def.base >= 78 ? 110 : 100)
       ),
+      {
+        surface: def.surface || '芝',
+        minAge,
+        maxAge,
+        sexRestriction: def.sexRestriction || null,
+      },
     ),
   };
 }
@@ -1377,6 +1417,34 @@ RACES.push(
     description: '大井ダート2000mの古馬G1。スタミナとパワー、そして一年の集大成が問われる。',
     rivals: ['ゴールデンサンド', 'マイティダート', 'サンダークラウン', 'ナイトオブダート', 'コーラルリーフ', 'スピードスター', 'ブラックダイヤ'],
   }),
+  // ---- 米国ダート三冠（3歳・5〜7月） ----
+  makeCalendarRace({
+    id: 'kentucky-derby', month: 5, minAge: 3, maxAge: 3, surface: 'ダート', name: 'ケンタッキーダービー', nameEn: 'KENTUCKY DERBY',
+    grade: '海外GI', gradeKey: 'g1', series: 'usDirtTriple',
+    distance: 2000, course: '左', theme: 'golden', firstPrize: 300000000, base: 88, salt: 18,
+    tags: ['3歳', '海外ダート', '中距離'],
+    tagline: '米国ダート三冠の第一関門。',
+    description: '5月のダート2000m・左回り。砂の頂点を目指す3歳馬たちが、スピードとパワーを競う海外GI。',
+    rivals: ['サンダーキャニオン', 'アイアンマスタング', 'ブラックコマンド', 'ゴールドラッシュ', 'デザートホーク', 'シルバーバレット', 'ルビーリバー'],
+  }),
+  makeCalendarRace({
+    id: 'preakness-stakes', month: 6, minAge: 3, maxAge: 3, surface: 'ダート', name: 'プリークネスステークス', nameEn: 'PREAKNESS STAKES',
+    grade: '海外GI', gradeKey: 'g1', series: 'usDirtTriple',
+    distance: 1900, course: '左', theme: 'golden', firstPrize: 200000000, base: 88, salt: 19,
+    tags: ['3歳', '海外ダート', '中距離'],
+    tagline: '米国ダート三冠の第二関門。',
+    description: '6月のダート1900m・左回り。初戦の勝ち馬に挑む強豪たちが、一瞬の切れ味と粘りをぶつけ合う海外GI。',
+    rivals: ['クリムゾンタイフーン', 'スチールプレッシャー', 'オアシスブレイズ', 'ミッドナイトダスト', 'ファイアキャニオン', 'コーラルサンド', 'ブラックダイヤ'],
+  }),
+  makeCalendarRace({
+    id: 'belmont-stakes', month: 7, minAge: 3, maxAge: 3, surface: 'ダート', name: 'ベルモントステークス', nameEn: 'BELMONT STAKES',
+    grade: '海外GI', gradeKey: 'g1', series: 'usDirtTriple',
+    distance: 2400, course: '左', theme: 'golden', firstPrize: 300000000, base: 89, salt: 20,
+    tags: ['3歳', '海外ダート', '中距離'],
+    tagline: '米国ダート三冠の最終関門。',
+    description: '7月のダート2400m・左回り。スタミナと勝負根性が限界まで試される、米国ダート三冠の最終決戦。',
+    rivals: ['サンダークレスト', 'アイアンタイガー', 'ゴールドキャニオン', 'ブラックストーム', 'デザートリバー', 'シルバータイフーン', 'ルビーコマンド'],
+  }),
 );
 
 // ---------------------------------------------------------------------------
@@ -1411,12 +1479,17 @@ const PROGRAM_CLASSES = {
 };
 const PROGRAM_NAME_A = ['アオバ', 'キラメキ', 'シルバー', 'ゴールド', 'サクラ', 'ミナモ', 'ホシノ', 'カゼノ', 'ユメノ', 'アカツキ', 'ミドリ', 'ソラノ', 'ナギサ', 'ハルカゼ', 'ユキノ', 'ツキノ', 'ヒカリ', 'ルリイロ', 'ヤマブキ', 'シラユキ', 'カガヤキ', 'トキノ', 'ハヤテ', 'コハク'];
 const PROGRAM_NAME_B = ['スター', 'ダッシュ', 'ブリーズ', 'ソング', 'クルーズ', 'ハート', 'アロー', 'クラウン', 'スピリット', 'ノート', 'キセキ', 'ロード', 'ベル', 'リーフ', 'ムーン', 'サン', 'リバー', 'パレス', 'エコー', 'フレア', 'シャイン', 'ホープ', 'ダイヤ', 'レガシー'];
+const DIRT_NAME_A = ['サンダー', 'アイアン', 'ブラック', 'ゴールド', 'デザート', 'シルバー', 'ルビー', 'クリムゾン', 'ファイア', 'オアシス', 'スチール', 'ミッドナイト'];
+const DIRT_NAME_B = ['キャニオン', 'マスタング', 'コマンド', 'ラッシュ', 'ホーク', 'バレット', 'リバー', 'タイフーン', 'プレッシャー', 'ブレイズ', 'ダスト', 'サンド'];
 
-function fictionalRivalNames(seedText) {
+function fictionalRivalNames(seedText, surface = '芝') {
+  const isDirt = surface === 'ダート';
+  const poolA = isDirt ? DIRT_NAME_A : PROGRAM_NAME_A;
+  const poolB = isDirt ? DIRT_NAME_B : PROGRAM_NAME_B;
   const names = [];
   for (let i = 0; i < 7; i++) {
-    const a = PROGRAM_NAME_A[tierHash(`${seedText}:a:${i}`) % PROGRAM_NAME_A.length];
-    const b = PROGRAM_NAME_B[tierHash(`${seedText}:b:${i * 3 + 1}`) % PROGRAM_NAME_B.length];
+    const a = poolA[tierHash(`${seedText}:a:${i}`) % poolA.length];
+    const b = poolB[tierHash(`${seedText}:b:${i * 3 + 1}`) % poolB.length];
     names.push(`${a}${b}`);
   }
   return names;
@@ -1898,7 +1971,7 @@ for (let i = 0; i < TURF_GRADED_RACES.length; i++) {
     postTime: def.postTime || (gradeKey === 'g1' ? '15:40' : '14:50'),
     purse,
     salt: def.salt ?? (40 + i),
-    rivals: def.rivals || fictionalRivalNames(def.id),
+    rivals: def.rivals || fictionalRivalNames(def.id, def.surface || '芝'),
   }));
 }
 
@@ -1944,7 +2017,7 @@ function addProgramConditionRaces(ageGroup, months, categories, surface = '芝')
           program: true,
           condition,
           tags: [cat === 'sprint' ? '短距離' : cat === 'mile' ? 'マイル' : cat === 'middle' ? '中距離' : '長距離'],
-          rivals: fictionalRivalNames(id),
+          rivals: fictionalRivalNames(id, surface),
           tagline: `${condition}の${surface}${distance}m。条件と距離適性を見て出走を選ぼう。`,
           description: `${surface}${distance}mで行われる${condition}の条件戦。${ageGroup === '2y' ? '若駒' : '古馬'}の力試しの一戦。`,
         }));
@@ -2136,6 +2209,8 @@ const VENUE_DIRECTORY = Object.freeze({
   parislongchamp: { name: ROUTE_INFO['芝'].venue, short: 'ロンシャン' },
   meydan: { name: ROUTE_INFO['ダート'].venue, short: 'メイダン' },
   churchill: { name: 'チャーチルダウンズ競馬場（代表場）', short: 'チャーチル' },
+  pimlico: { name: 'ピムリコ競馬場', short: 'ピムリコ' },
+  belmont: { name: 'ベルモントパーク競馬場', short: 'ベルモント' },
 });
 
 const RACE_VENUE_OVERRIDES = Object.freeze({
@@ -2146,6 +2221,7 @@ const RACE_VENUE_OVERRIDES = Object.freeze({
   'wakaba-dirt-sprint': 'fukushima', 'seisou-dirt': 'hanshin', 'seiran-dirt': 'hanshin',
   'seiran-dirt-mile': 'hanshin', 'sokyu-dirt-kinen': 'nakayama', 'sokyu-dirt': 'nakayama',
   arc: 'parislongchamp', dubai: 'meydan', 'bc-classic': 'churchill',
+  'kentucky-derby': 'churchill', 'preakness-stakes': 'pimlico', 'belmont-stakes': 'belmont',
   // Juvenile and classic race frames.
   'prog-2y-natsugumo': 'hakodate', 'prog-2y-shiokaze': 'niigata', 'shurei-juvenile': 'tokyo',
   'prog-2y-akibare': 'tokyo', 'shimotsuki-juvenile': 'kyoto', 'prog-2y-momiji': 'tokyo',
