@@ -45,7 +45,13 @@ export async function preparePreview({ env, evidence, signal, repair, run = chil
       if (signal?.aborted) throw new Error('Cancelled')
       return { repaired }
     } catch (error) {
-      if (signal?.aborted || error.exitCode === 75) throw error
+      if (signal?.aborted) throw error
+      if (error.exitCode === 75) {
+        // The evidence folder is not published, so keep the capture's own explanation.
+        let detail = ''
+        try { detail = readFileSync(captureLogPath, 'utf8').trim().slice(-1500) } catch {}
+        throw detail ? Object.assign(new Error(`${error.message}: ${detail}`), { exitCode: 75 }) : error
+      }
       if (attempt === 2) throw new Error(`Preview startup/capture failed after two repairs: ${error.message}`)
       let logs = error.message
       try { logs += '\n' + readFileSync(join(env.OPENCODE_WEB_DIR, 'app.log'), 'utf8').slice(-12000) } catch {}
