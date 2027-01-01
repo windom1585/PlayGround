@@ -455,6 +455,15 @@ function clearSave() {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
 }
 
+const OVERSEAS_SYNDICATE_SIRES = [
+  { id: 'os-frankel', name: 'フランケル', nameEn: 'Frankel', region: '欧州・芝', line: 'サドラーズウェルズ系', rank: 'S', sharePrice: 2000, resalePrice: 1700, studFee: 320, minBookings: 36, maxBookings: 52 },
+  { id: 'os-into-mischief', name: 'イントゥミスチーフ', nameEn: 'Into Mischief', region: '米国・ダート', line: 'ストームキャット系', rank: 'S', sharePrice: 2000, resalePrice: 1700, studFee: 320, minBookings: 36, maxBookings: 52 },
+  { id: 'os-dubawi', name: 'ドバウィ', nameEn: 'Dubawi', region: '欧州・芝', line: 'ミスタープロスペクター系', rank: 'A', sharePrice: 1000, resalePrice: 850, studFee: 160, minBookings: 34, maxBookings: 48 },
+  { id: 'os-ghostzapper', name: 'ゴーストザッパー', nameEn: 'Ghostzapper', region: '米国・ダート', line: 'ヴァイスリージェント系', rank: 'A', sharePrice: 1000, resalePrice: 850, studFee: 160, minBookings: 34, maxBookings: 48 },
+  { id: 'os-siyouni', name: 'シユーニ', nameEn: 'Siyouni', region: '欧州・芝', line: 'ヌレイエフ系', rank: 'B', sharePrice: 500, resalePrice: 425, studFee: 80, minBookings: 30, maxBookings: 46 },
+  { id: 'os-tapit', name: 'タピット', nameEn: 'Tapit', region: '米国・ダート', line: 'エーピーインディ系', rank: 'B', sharePrice: 500, resalePrice: 425, studFee: 80, minBookings: 30, maxBookings: 46 },
+];
+
 // Persistent meta-progression kept outside the monthly career save so it
 // survives retiring a horse and starting the next generation.
 function normalizePersistent(p) {
@@ -466,6 +475,7 @@ function normalizePersistent(p) {
     customDams: [],
     market: { cycleKey: '', lots: [], unseen: true },
     studBusiness: { lastSettledCycleKey: '', lastSummary: null, records: {}, unseen: false },
+    overseasSyndicate: { lastSettledCycleKey: '', lastSummary: null, holdings: {}, unseen: false },
   };
   if (!p || typeof p !== 'object') return out;
   const funds = Number(p.funds);
@@ -551,6 +561,36 @@ function normalizePersistent(p) {
     } : null,
     records,
     unseen: studBusiness.unseen === true,
+  };
+  const overseas = p.overseasSyndicate && typeof p.overseasSyndicate === 'object' ? p.overseasSyndicate : {};
+  const rawHoldings = overseas.holdings && typeof overseas.holdings === 'object' ? overseas.holdings : {};
+  const holdings = {};
+  for (const sire of OVERSEAS_SYNDICATE_SIRES) {
+    const raw = rawHoldings[sire.id] && typeof rawHoldings[sire.id] === 'object' ? rawHoldings[sire.id] : {};
+    holdings[sire.id] = {
+      shares: Math.min(5, nonNegativeInt(raw.shares)),
+      lastYearBookings: nonNegativeInt(raw.lastYearBookings),
+      lastYearDividend: nonNegativeInt(raw.lastYearDividend),
+      totalDividend: nonNegativeInt(raw.totalDividend),
+    };
+  }
+  const overseasSummary = overseas.lastSummary && typeof overseas.lastSummary === 'object' ? overseas.lastSummary : null;
+  out.overseasSyndicate = {
+    lastSettledCycleKey: typeof overseas.lastSettledCycleKey === 'string' ? overseas.lastSettledCycleKey : '',
+    lastSummary: overseasSummary ? {
+      cycleKey: typeof overseasSummary.cycleKey === 'string' ? overseasSummary.cycleKey : '',
+      totalDividend: nonNegativeInt(overseasSummary.totalDividend),
+      details: Array.isArray(overseasSummary.details) ? overseasSummary.details.filter((detail) => detail && typeof detail === 'object').map((detail) => ({
+        sireId: typeof detail.sireId === 'string' ? detail.sireId : '',
+        name: typeof detail.name === 'string' ? detail.name : '海外種牡馬',
+        bookings: nonNegativeInt(detail.bookings),
+        dividendPerShare: nonNegativeInt(detail.dividendPerShare),
+        shares: nonNegativeInt(detail.shares),
+        dividend: nonNegativeInt(detail.dividend),
+      })) : [],
+    } : null,
+    holdings,
+    unseen: overseas.unseen === true,
   };
   normalizeMarketHorseNames(out);
   return out;
@@ -694,7 +734,9 @@ function facilitiesModalHTML(feedback = '') {
 
 function ensurePersistent() {
   if (!persistent) persistent = loadPersistent();
+  persistent = normalizePersistent(persistent);
   if (!persistent.market) persistent.market = { cycleKey: '', lots: [], unseen: true };
+  if (!persistent.overseasSyndicate) persistent.overseasSyndicate = { lastSettledCycleKey: '', lastSummary: null, holdings: {}, unseen: false };
   return persistent;
 }
 
@@ -778,6 +820,41 @@ function settleStudBusinessOnJanuary() {
   business.unseen = details.length > 0;
   savePersistent();
   if (totalBookings > 0) toast(`種牡馬種付け料収入：計${totalBookings}頭・＋${formatFunds(totalIncome)}`);
+  return true;
+}
+
+function settleOverseasSyndicateOnJanuary() {
+  if (!state) return false;
+  const period = periodFromIndex(stateMonthIndex(state));
+  if (period.month !== 1) return false;
+  const p = ensurePersistent();
+  const cycleKey = januaryMarketKey();
+  const syndicate = p.overseasSyndicate;
+  if (syndicate.lastSettledCycleKey === cycleKey) return false;
+
+  const details = [];
+  let totalDividend = 0;
+  for (const sire of OVERSEAS_SYNDICATE_SIRES) {
+    const holding = syndicate.holdings[sire.id] || { shares: 0, lastYearBookings: 0, lastYearDividend: 0, totalDividend: 0 };
+    if (holding.shares < 1) continue;
+    const bookings = sire.minBookings + Math.floor(Math.random() * (sire.maxBookings - sire.minBookings + 1));
+    const dividendPerShare = Math.round((bookings * sire.studFee) / 40);
+    const dividend = dividendPerShare * holding.shares;
+    syndicate.holdings[sire.id] = {
+      shares: holding.shares,
+      lastYearBookings: bookings,
+      lastYearDividend: dividend,
+      totalDividend: holding.totalDividend + dividend,
+    };
+    totalDividend += dividend;
+    details.push({ sireId: sire.id, name: sire.name, bookings, dividendPerShare, shares: holding.shares, dividend });
+  }
+  p.funds = Math.round((p.funds + totalDividend) * 10000) / 10000;
+  syndicate.lastSettledCycleKey = cycleKey;
+  syndicate.lastSummary = { cycleKey, totalDividend, details };
+  syndicate.unseen = details.length > 0;
+  savePersistent();
+  if (totalDividend > 0) toast(`海外シンジケート配当：＋${formatFunds(totalDividend)}`);
   return true;
 }
 
@@ -966,6 +1043,7 @@ function stockStatsHTML(stats) {
 function completeMonthAndRefreshMarket(targetState) {
   completeMonth(targetState);
   settleStudBusinessOnJanuary();
+  settleOverseasSyndicateOnJanuary();
   refreshMarketOnJanuary();
   refreshMarket();
 }
@@ -1026,7 +1104,30 @@ function marketModalHTML(feedback = '') {
     ? `<div class="stud-summary"><div class="stud-summary-head"><b>直近の種牡馬決算</b><span>${esc(summary.cycleKey)}</span></div><div class="stud-summary-total"><span>合計</span><b>${summary.totalBookings}頭 / ${esc(formatFunds(summary.totalIncome))}</b></div>${summary.details.map((detail) => `<div class="stud-summary-row"><span>${esc(detail.name)}</span><b>${detail.bookings}頭 / ${esc(formatFunds(detail.income))}</b></div>`).join('')}</div>`
     : '<div class="market-empty stud-summary-empty">まだ種牡馬収入の決算はありません。</div>';
 
-  return `<h3 class="modal-title">繁殖市場</h3><div class="modal-body market-modal"><div class="facility-funds market-funds"><span>所持金</span><b>${esc(formatFunds(p.funds))}</b></div><div class="market-tabs" role="tablist"><button type="button" class="market-tab ${tab === 'auction' ? 'is-active' : ''}" data-action="market-tab" data-tab="auction">セリ市 <span>${lots.length}</span></button><button type="button" class="market-tab ${tab === 'stable' ? 'is-active' : ''}" data-action="market-tab" data-tab="stable">自家牧場 <span>${dams.length}</span></button><button type="button" class="market-tab ${tab === 'stud' ? 'is-active' : ''}" data-action="market-tab" data-tab="stud">種牡馬 <span>${studs.length}</span></button></div>${feedback ? `<div class="facility-feedback" role="status">${esc(feedback)}</div>` : ''}${tab === 'stud' ? `${summaryHTML}<div class="market-grid stud-grid">${studCards}</div>` : `<div class="market-grid">${tab === 'auction' ? (auctionCards || '<div class="market-empty">本日上場馬はありません。</div>') : stableCards}</div>`}</div>`;
+  const overseasSummary = p.overseasSyndicate.lastSummary;
+  const overseasSummaryHTML = overseasSummary
+    ? `<div class="stud-summary overseas-summary"><div class="stud-summary-head"><b>直近1月の海外シンジケート配当</b><span>${esc(overseasSummary.cycleKey)}</span></div><div class="stud-summary-total"><span>合計配当</span><b>＋${esc(formatFunds(overseasSummary.totalDividend))}</b></div>${overseasSummary.details.map((detail) => `<div class="stud-summary-row"><span>${esc(detail.name)}（${detail.shares}口）</span><b>${detail.bookings}頭 / ＋${esc(formatFunds(detail.dividend))}</b></div>`).join('')}</div>`
+    : '<div class="market-empty stud-summary-empty">まだ海外シンジケート配当の決算はありません。</div>';
+  const overseasCards = OVERSEAS_SYNDICATE_SIRES.map((sire) => {
+    const holding = p.overseasSyndicate.holdings[sire.id] || { shares: 0, lastYearBookings: 0, lastYearDividend: 0, totalDividend: 0 };
+    const shares = holding.shares;
+    const sellConfirm = ui.marketConfirm?.kind === 'overseas-sell' && ui.marketConfirm.id === sire.id;
+    const buyDisabled = p.funds < sire.sharePrice || shares >= 5;
+    return `<article class="market-card overseas-card">
+      <div class="market-card-head"><div><span class="market-rank market-rank--${sire.rank}">${esc(sire.rank)}ランク</span><h4>${esc(sire.name)} <small>${esc(sire.nameEn)}</small></h4></div><span class="market-surface">${esc(sire.region)}</span></div>
+      <div class="overseas-line"><span>系統</span><b>${esc(sire.line)}</b></div>
+      <div class="stud-quote"><div><span>1口価格</span><b>${esc(formatFunds(sire.sharePrice))}</b></div><div><span>種付け料</span><b>${esc(formatFunds(sire.studFee))}</b></div><div><span>想定頭数／年</span><b>${sire.minBookings}〜${sire.maxBookings}頭</b></div><div><span>保有口数</span><b>${shares} / 5口</b></div></div>
+      <div class="stud-record"><div><span>前年種付け・配当</span><b>${holding.lastYearBookings}頭 / ＋${esc(formatFunds(holding.lastYearDividend))}</b></div><div><span>通算配当</span><b>＋${esc(formatFunds(holding.totalDividend))}</b></div></div>
+      ${sellConfirm
+        ? `<div class="market-confirm"><b>1口売却しますか？（取得価格の85%）</b><div><button type="button" class="btn btn-outline" data-action="market-confirm-cancel">戻る</button><button type="button" class="btn btn-gold" data-action="overseas-sell-confirm" data-sire-id="${esc(sire.id)}">確定</button></div></div>`
+        : `<div class="overseas-actions"><button type="button" class="btn btn-gold market-action" data-action="overseas-buy" data-sire-id="${esc(sire.id)}" ${buyDisabled ? 'disabled' : ''}>${shares >= 5 ? '上限達成' : p.funds < sire.sharePrice ? '資金不足' : '1口購入'}</button><button type="button" class="btn btn-outline market-action" data-action="overseas-sell" data-sire-id="${esc(sire.id)}" ${shares >= 1 ? '' : 'disabled'}>1口売却</button></div>`}
+    </article>`;
+  }).join('');
+
+  const studSubTab = ui.studSubTab === 'overseas' ? 'overseas' : 'home';
+  const studSubTabs = tab === 'stud' ? `<div class="stud-sub-tabs" role="tablist"><button type="button" class="stud-sub-tab ${studSubTab === 'home' ? 'is-active' : ''}" data-action="stud-sub-tab" data-sub-tab="home">自家供用</button><button type="button" class="stud-sub-tab ${studSubTab === 'overseas' ? 'is-active' : ''}" data-action="stud-sub-tab" data-sub-tab="overseas">海外シンジケート ${p.overseasSyndicate.unseen ? '<span class="stud-new">NEW</span>' : ''}</button></div>` : '';
+
+  return `<h3 class="modal-title">繁殖市場</h3><div class="modal-body market-modal"><div class="facility-funds market-funds"><span>所持金</span><b>${esc(formatFunds(p.funds))}</b></div><div class="market-tabs" role="tablist"><button type="button" class="market-tab ${tab === 'auction' ? 'is-active' : ''}" data-action="market-tab" data-tab="auction">セリ市 <span>${lots.length}</span></button><button type="button" class="market-tab ${tab === 'stable' ? 'is-active' : ''}" data-action="market-tab" data-tab="stable">自家牧場 <span>${dams.length}</span></button><button type="button" class="market-tab ${tab === 'stud' ? 'is-active' : ''}" data-action="market-tab" data-tab="stud">種牡馬 <span>${studs.length}</span></button></div>${feedback ? `<div class="facility-feedback" role="status">${esc(feedback)}</div>` : ''}${tab === 'stud' ? `${studSubTabs}${studSubTab === 'overseas' ? `${overseasSummaryHTML}<div class="market-grid stud-grid">${overseasCards}</div>` : `${summaryHTML}<div class="market-grid stud-grid">${studCards}</div>`}` : `<div class="market-grid">${tab === 'auction' ? (auctionCards || '<div class="market-empty">本日上場馬はありません。</div>') : stableCards}</div>`}</div>`;
 }
 
 let state = null;
@@ -1056,6 +1157,7 @@ const ui = {
   manualTrainingId: null,
   manualIntensityId: 'normal',
   marketTab: 'auction',
+  studSubTab: 'home',
   marketConfirm: null,
   preDebutAuto: null,
   helpOpen: false,
@@ -5801,6 +5903,67 @@ function handleAction(action, el, e) {
       p.studBusiness.records[sireId] = record;
       savePersistent();
       openModal(marketModalHTML('種付け料率を変更しました。次回1月決算から反映されます。'));
+      break;
+    }
+    case 'stud-sub-tab': {
+      ui.studSubTab = el.dataset.subTab === 'overseas' ? 'overseas' : 'home';
+      ui.marketConfirm = null;
+      if (ui.studSubTab === 'overseas') {
+        const p = ensurePersistent();
+        p.overseasSyndicate.unseen = false;
+        savePersistent();
+        renderChrome();
+      }
+      openModal(marketModalHTML());
+      break;
+    }
+    case 'overseas-buy': {
+      const p = ensurePersistent();
+      const sire = OVERSEAS_SYNDICATE_SIRES.find((item) => item.id === el.dataset.sireId);
+      if (!sire) break;
+      const holding = p.overseasSyndicate.holdings[sire.id] || { shares: 0, lastYearBookings: 0, lastYearDividend: 0, totalDividend: 0 };
+      if (holding.shares >= 5) {
+        openModal(marketModalHTML('保有上限は5口です。'));
+        break;
+      }
+      if (p.funds < sire.sharePrice) {
+        openModal(marketModalHTML('資金が不足しています。'));
+        break;
+      }
+      p.funds = Math.round((p.funds - sire.sharePrice) * 10000) / 10000;
+      holding.shares += 1;
+      p.overseasSyndicate.holdings[sire.id] = holding;
+      ui.marketConfirm = null;
+      savePersistent();
+      sound.facilityUpgrade();
+      openModal(marketModalHTML(`${sire.name}のシンジケートを1口購入しました。`));
+      renderChrome();
+      break;
+    }
+    case 'overseas-sell': {
+      ui.marketConfirm = { kind: 'overseas-sell', id: el.dataset.sireId };
+      openModal(marketModalHTML());
+      break;
+    }
+    case 'overseas-sell-confirm': {
+      const p = ensurePersistent();
+      const sire = OVERSEAS_SYNDICATE_SIRES.find((item) => item.id === el.dataset.sireId);
+      if (!sire) break;
+      const holding = p.overseasSyndicate.holdings[sire.id];
+      if (!holding || holding.shares < 1) {
+        ui.marketConfirm = null;
+        openModal(marketModalHTML('売却できる口数がありません。'));
+        break;
+      }
+      const refund = Math.round(sire.sharePrice * 0.85 * 10000) / 10000;
+      holding.shares -= 1;
+      p.funds = Math.round((p.funds + refund) * 10000) / 10000;
+      p.overseasSyndicate.holdings[sire.id] = holding;
+      ui.marketConfirm = null;
+      savePersistent();
+      sound.select();
+      openModal(marketModalHTML(`${sire.name}を1口売却し、${esc(formatFunds(refund))}を返還しました。`));
+      renderChrome();
       break;
     }
     case 'market-buy': {
