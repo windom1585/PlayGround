@@ -1404,6 +1404,9 @@ function renderChrome() {
 
   let meta = '';
   if (inCareer && !hideMeta) {
+    settleStudBusinessOnJanuary();
+    settleOverseasSyndicateOnJanuary();
+    refreshMarketOnJanuary();
     if (ui.screen === 'ending') {
       meta = `<span class="meta-chip meta-chip--gold">CAREER COMPLETE</span>`;
     } else {
@@ -1413,7 +1416,6 @@ function renderChrome() {
     const p = ensurePersistent();
       meta += `<span class="meta-chip meta-chip--funds" title="周回を引き継ぐ所持金"><span class="funds-label">資金</span><b>${esc(formatFunds(p.funds))}</b></span>`;
     meta += `<button type="button" class="facility-open-btn" data-action="open-facilities" title="育成場">育成場</button>`;
-    refreshMarketOnJanuary();
     meta += `<button type="button" class="market-open-btn" data-action="open-market" title="繁殖牝馬セリ市">セリ市${marketUnseenCount() ? '<span class="market-new">NEW</span>' : ''}</button>`;
     if (ui.screen !== 'ending') {
       meta += `<span class="meta-chip meta-optional">賞金 <b>${esc(formatMoney(state.money))}</b></span>`;
