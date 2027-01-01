@@ -1012,7 +1012,7 @@ function refreshMarket(force = false) {
     return p.market;
   }
   const key = marketCycleKey();
-  if (!force && p.market?.cycleKey === key) return p.market;
+  if (!force && p.market?.cycleKey === key && Array.isArray(p.market.lots) && p.market.lots.length > 0) return p.market;
   p.market = { cycleKey: key, lots: generateMarketLots(key), unseen: true };
   savePersistent();
   return p.market;
@@ -1030,7 +1030,7 @@ function refreshMarketOnJanuary() {
   if (period.month !== 1) return;
   const p = ensurePersistent();
   const key = januaryMarketKey();
-  if (p.market?.cycleKey !== key) {
+  if (p.market?.cycleKey !== key || p.market.lots.length === 0) {
     p.market = { cycleKey: key, lots: generateMarketLots(key), unseen: true };
     savePersistent();
   }
@@ -1049,9 +1049,9 @@ function completeMonthAndRefreshMarket(targetState) {
 }
 
 function marketModalHTML(feedback = '') {
-  const p = ensurePersistent();
   refreshMarketOnJanuary();
   refreshMarket();
+  const p = ensurePersistent();
   const tab = ['stable', 'stud'].includes(ui.marketTab) ? ui.marketTab : 'auction';
   const lots = p.market.lots.filter((lot) => !lot.sold);
   const auctionCards = lots.map((lot) => {
