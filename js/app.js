@@ -9,11 +9,11 @@ import {
   getRacesForPeriod, raceAgeLabel, periodFromIndex, periodIndexFromAgeMonth, periodLabel,
   getGrowthType, getGrowthStartMonth, growthProfileAt, isPreDebutPeriod,
   DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, getDistanceCategory,
-  isFillyOnlyRace, isGradedRace, isNewHorseRace,
+  isFillyOnlyRace, isGradedRace, isNewHorseRace, isRaceEligibleForSex,
   startingStatsForGrowthType,
   getRaceFirstPrize, getRacePrize,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix2';
+} from './data.js?v=marketfix3';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
@@ -28,7 +28,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix2';
+} from './career.js?v=marketfix3';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -2442,7 +2442,8 @@ function calendarRailHTML() {
         cells.push(`<div class="week-cell cal-cell is-disabled" aria-hidden="true" title="${age}歳${month}月：入厩前"><span class="week-num">${month}</span><span class="week-tag">—</span></div>`);
         continue;
       }
-      const races = getRacesForPeriod(route.id, age, month);
+      const races = getRacesForPeriod(route.id, age, month)
+        .filter((r) => isRaceEligibleForSex(r, state.horse?.sex));
       const race = races.find((r) => !r.optional) || races[0];
       const res = monthResult(idx);
       const done = idx < currentIdx || (state.finished && idx === currentIdx);
