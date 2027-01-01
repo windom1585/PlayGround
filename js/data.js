@@ -1360,6 +1360,7 @@ function makeCalendarRace(def) {
     tags: Array.isArray(def.tags) ? def.tags.slice() : [],
     sexRestriction: def.sexRestriction || null,
     series: def.series || null,
+    invitationJockeys: !!def.invitationJockeys,
     rivals: makeTierRivals(
       def.rivals,
       def.base,
@@ -1848,6 +1849,13 @@ const TURF_GRADED_RACES = [
     description: '6月の芝2200m・右回り。総合力と展開対応力が試される、上半期の頂上決戦。',
     rivals: ['キングスカイ', 'ミラクルロード', 'サクラテンペスト', 'ロイヤルブルー', 'オーロラナイト', 'スピードマスター', 'レインボーアーチ'],
   },
+  // 白波ステークス枠（サマースプリントシリーズ）
+  {
+    id: 'prog-shiranami-sprint', month: 7, minAge: 3, maxAge: 7, name: '白波ステークス', nameEn: 'SHIRANAMI STAKES', grade: 'GIII', gradeKey: 'g3', firstPrize: 41000000,
+    distance: 1200, course: '左', base: 84, tags: ['短距離'], series: 'summerSprint',
+    tagline: '白波立つ夏の1200m、快速馬が夏の頂点を争う。',
+    description: '7月の芝1200m・左回り。スタートとスピード、押し切りを競う夏のスプリントGIII。',
+  },
   // 七夕賞枠
   {
     id: 'prog-natsugumo-mile', month: 7, minAge: 3, maxAge: 7, name: '夏雲ステークス', nameEn: 'NATSUGUMO STAKES', grade: 'GIII', gradeKey: 'g3', firstPrize: 41000000,
@@ -1865,7 +1873,7 @@ const TURF_GRADED_RACES = [
   // キーンランドC枠
   {
     id: 'prog-shiokaze-sprint', month: 8, minAge: 3, maxAge: 7, name: '潮風ステークス', nameEn: 'SHIOKAZE STAKES', grade: 'GIII', gradeKey: 'g3', firstPrize: 41000000,
-    distance: 1200, course: '右', base: 84, tags: ['短距離'],
+    distance: 1200, course: '右', base: 84, tags: ['短距離'], series: 'summerSprint',
     tagline: '潮風の1200mで夏のスプリント王が決まる。',
     description: '8月の芝1200m・右回り。スタートとスピード、押し切りを競う夏のスプリントGIII。',
   },
@@ -1879,7 +1887,7 @@ const TURF_GRADED_RACES = [
   // セントウルS枠
   {
     id: 'tsukishiro-stakes', month: 9, minAge: 3, maxAge: 7, name: '月白ステークス', nameEn: 'TSUKISHIRO STAKES', grade: 'GII', gradeKey: 'g2', firstPrize: 59000000,
-    distance: 1200, course: '右', base: 86, tags: ['短距離'],
+    distance: 1200, course: '右', base: 86, tags: ['短距離'], series: 'summerSprint',
     tagline: '月白の秋空へ、スプリント戦線が本格始動。',
     description: '9月の芝1200m・右回り。秋のスプリント戦線へ向け、快速馬がスピードを磨くGII。',
   },
@@ -1986,6 +1994,93 @@ for (let i = 0; i < TURF_GRADED_RACES.length; i++) {
     purse,
     salt: def.salt ?? (40 + i),
     rivals: def.rivals || fictionalRivalNames(def.id, def.surface || '芝'),
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// ワールドスター騎手招待（8月OP特別）／オリジナル招待騎手
+// OP特別のため重賞制覇コレクションには含めない。出走時に脚質相性を加味して
+// 各馬へ招待騎手を配し、控えめな計算補正だけを加える。
+// ---------------------------------------------------------------------------
+export const JOCKEY_INVITATIONAL_RACE_IDS = Object.freeze([
+  'world-jockeys-sprint',
+  'world-jockeys-middle',
+]);
+
+export const INVITED_JOCKEYS = Object.freeze([
+  {
+    id: 'inv-valente', name: 'ルカ・ヴァレンテ', region: '欧州', fitStyles: Object.freeze(['逃げ', '先行']),
+    note: '欧州の快速馬を手綱さばきで導くスプリント巧者。',
+    bonus: Object.freeze({ ability: 0.0008, start: 0.0026, kickMul: 1.0 }),
+  },
+  {
+    id: 'inv-winslow', name: 'ノア・ウィンスロー', region: '北米', fitStyles: Object.freeze(['先行', '差し']),
+    note: '好位取りと立ち回りに定評のある北米の実力派。',
+    bonus: Object.freeze({ ability: 0.0010, start: 0.0012, kickMul: 1.0 }),
+  },
+  {
+    id: 'inv-marquez', name: 'エリオ・マルケス', region: '南米', fitStyles: Object.freeze(['差し', '追込']),
+    note: '直線で鋭く脚を伸ばすラテンの末脚職人。',
+    bonus: Object.freeze({ ability: 0.0008, start: 0, kickMul: 1.03 }),
+  },
+  {
+    id: 'inv-leonard', name: 'カイ・レナード', region: '大洋州', fitStyles: Object.freeze(['逃げ', '差し']),
+    note: '前後どちらでもリズムを崩さない大洋州の若き名手。',
+    bonus: Object.freeze({ ability: 0.0007, start: 0.0022, kickMul: 1.0 }),
+  },
+  {
+    id: 'inv-ferrer', name: 'ダリオ・フェレル', region: '欧州', fitStyles: Object.freeze(['追込', '差し']),
+    note: '後方から一瞬の脚を引き出す欧州の追込巧者。',
+    bonus: Object.freeze({ ability: 0.0008, start: 0, kickMul: 1.035 }),
+  },
+  {
+    id: 'inv-ardi', name: 'セナ・アルディ', region: '中東', fitStyles: Object.freeze(['先行', '追込']),
+    note: '勝負所の判断が鋭く、しぶとく脚を使える中東の俊腕。',
+    bonus: Object.freeze({ ability: 0.0009, start: 0.0012, kickMul: 1.015 }),
+  },
+  {
+    id: 'inv-castel', name: 'ミロ・カステル', region: '欧州', fitStyles: Object.freeze(['逃げ', '追込']),
+    note: '思い切りのいい騎乗で流れを変える欧州の気鋭。',
+    bonus: Object.freeze({ ability: 0.0011, start: 0, kickMul: 1.0 }),
+  },
+  {
+    id: 'inv-sorel', name: 'アヤ・ソレル', region: '北米', fitStyles: Object.freeze(['差し', '先行']),
+    note: '折り合いと終いの集中力を兼ね備えた北米の新星。',
+    bonus: Object.freeze({ ability: 0.0009, start: 0, kickMul: 1.02 }),
+  },
+]);
+
+const JOCKEY_INVITATIONAL_RACES = [
+  {
+    id: 'world-jockeys-sprint', month: 8, minAge: 3, maxAge: 7, surface: '芝',
+    name: 'ワールドスター騎手招待（短距離）', nameEn: 'WORLD STARS JOCKEY INVITATIONAL (SPRINT)',
+    grade: 'OP', gradeKey: 'open', distance: 1200, course: '左', base: 85,
+    purse: 70000000, tags: ['短距離', '騎手招待'], condition: '3歳以上・OP',
+    invitationJockeys: true,
+    tagline: '世界の名手が集う夏の1200m招待競走。',
+    description: '8月の芝1200m・左回り。海外・招待騎手が各馬に配され、スピードと立ち回りを競うOP特別。',
+  },
+  {
+    id: 'world-jockeys-middle', month: 8, minAge: 3, maxAge: 7, surface: '芝',
+    name: 'ワールドスター騎手招待（中距離）', nameEn: 'WORLD STARS JOCKEY INVITATIONAL (MIDDLE)',
+    grade: 'OP', gradeKey: 'open', distance: 2000, course: '右', base: 85,
+    purse: 70000000, tags: ['中距離', '騎手招待'], condition: '3歳以上・OP',
+    invitationJockeys: true,
+    tagline: '世界の名手が腕を競う夏の2000m招待競走。',
+    description: '8月の芝2000m・右回り。海外・招待騎手が各馬に配され、スピードと持続力を競うOP特別。',
+  },
+];
+
+for (let i = 0; i < JOCKEY_INVITATIONAL_RACES.length; i++) {
+  const def = JOCKEY_INVITATIONAL_RACES[i];
+  RACES.push(makeCalendarRace({
+    ...def,
+    optional: true,
+    program: true,
+    theme: 'golden',
+    postTime: i === 0 ? '15:10' : '15:40',
+    salt: 900 + i,
+    rivals: fictionalRivalNames(def.id, '芝'),
   }));
 }
 
@@ -2254,8 +2349,9 @@ const RACE_VENUE_OVERRIDES = Object.freeze({
   'tenno-sho-spring': 'kyoto', 'kunpu-queen-sho': 'tokyo', 'prog-shinryoku-mile': 'tokyo',
   'prog-harukaze-mile': 'tokyo', 'prog-konpeki-mile': 'tokyo', 'takarazuka-kinen': 'hanshin',
   'prog-natsugumo-mile': 'fukushima', 'prog-hoshimatsuri-mile': 'niigata',
-  'prog-shiokaze-sprint': 'sapporo', 'prog-seika-middle': 'sapporo',
+  'prog-shiranami-sprint': 'niigata', 'prog-shiokaze-sprint': 'sapporo', 'prog-seika-middle': 'sapporo',
   'tsukishiro-stakes': 'hanshin', 'prog-akibare-sprint': 'nakayama',
+  'world-jockeys-sprint': 'sapporo', 'world-jockeys-middle': 'hanshin',
   'prog-momiji-mile': 'tokyo', 'prog-kinshu-middle': 'kyoto', 'tenno-sho-autumn': 'tokyo',
   'shiragiku-queen-sho': 'kyoto', 'prog-banshu-middle': 'kyoto', 'japan-cup': 'tokyo',
   'prog-saibo-middle': 'nakayama', 'prog-fuyuboshi-mile': 'nakayama',
@@ -2322,6 +2418,38 @@ export function getRaceById(id) {
   return RACES.find((r) => r.id === id) || EVENT_ONLY_RACES.find((r) => r.id === id) || null;
 }
 
+export const SUMMER_SPRINT_RACE_IDS = Object.freeze([
+  'prog-shiranami-sprint',
+  'prog-shiokaze-sprint',
+  'tsukishiro-stakes',
+]);
+export const SUMMER_SPRINT_POINTS = Object.freeze([10, 6, 4, 3, 2, 1]);
+export const SUMMER_SPRINT_SERIES = Object.freeze({
+  id: 'summerSprint',
+  label: 'サマースプリントシリーズ',
+  championLabel: 'サマースプリント王者',
+  raceIds: SUMMER_SPRINT_RACE_IDS,
+  minWins: 1,
+  minPoints: 13,
+  reward: 50000000,
+});
+
+export function isSummerSprintRace(raceOrId) {
+  const id = typeof raceOrId === 'string' ? raceOrId : raceOrId?.id;
+  return SUMMER_SPRINT_RACE_IDS.includes(id) || raceOrId?.series === 'summerSprint';
+}
+
+export function summerSprintPointsForPos(pos) {
+  const place = Number(pos);
+  if (!Number.isFinite(place) || place < 1) return 0;
+  return place <= SUMMER_SPRINT_POINTS.length ? SUMMER_SPRINT_POINTS[place - 1] : 1;
+}
+
+export function isJockeyInvitationalRace(raceOrId) {
+  const id = typeof raceOrId === 'string' ? raceOrId : raceOrId?.id;
+  return JOCKEY_INVITATIONAL_RACE_IDS.includes(id) || raceOrId?.invitationJockeys === true;
+}
+
 export const TRIPLE_CROWN_SERIES = Object.freeze({
   classic: Object.freeze({
     id: 'classic',
@@ -2356,6 +2484,7 @@ export function completedTripleCrownSeriesIds(titles) {
 export function isGradedCollectionRace(raceOrId) {
   const race = typeof raceOrId === 'string' ? getRaceById(raceOrId) : raceOrId;
   if (!race) return false;
+  if (isJockeyInvitationalRace(race)) return false;
   const key = String(race.gradeKey || '').toLowerCase();
   if (['g1', 'g2', 'g3', 'arc', 'dubai', 'bc'].includes(key)) return true;
   return /^(GI|GII|GIII|G1|G2|G3|海外GI)$/i.test(String(race.grade || '').trim());

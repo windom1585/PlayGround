@@ -259,6 +259,21 @@ export function buildRaceContext(race, horses) {
     const trainerMods = hasTrainerId(h.trainerId) ? getTrainerMods(h.trainerId) : null;
     // Gear applies to both the player's horse and auto-geared rivals.
     const gearMods = buildGearMods(race, h);
+    // World Stars Jockey Invitational: invited jockeys add only a small,
+    // style-fit-weighted nudge so the base race balance remains intact.
+    const invitedJockey = h.invitedJockey && typeof h.invitedJockey === 'object' ? h.invitedJockey : null;
+    const invitedFit = !!invitedJockey
+      && Array.isArray(invitedJockey.fitStyles)
+      && invitedJockey.fitStyles.includes(h.style);
+    const invitedAbilityBonus = invitedJockey
+      ? (Number(invitedJockey.bonus?.ability) || 0) * (invitedFit ? 1 : 0.35)
+      : 0;
+    const invitedStartBonus = invitedJockey && invitedFit
+      ? (Number(invitedJockey.bonus?.start) || 0)
+      : 0;
+    const invitedKickMul = invitedJockey && invitedFit
+      ? (Number(invitedJockey.bonus?.kickMul) || 1)
+      : 1;
     // Track condition: stamina drain rises on wet ground, front runners are
     // favoured over closers, and wet-track gear halves the extra drain.
     // Course feature tags multiply on top of the track-condition modifiers.
@@ -280,7 +295,7 @@ export function buildRaceContext(race, horses) {
       || /^(GI|G1)$/i.test(gradeText);
     const topRaceTrainerBonus = isTopRace ? (trainerMods?.topRaceAbilityBonus || 0) : 0;
     const kickAmp = (0.0165 + (s.kick - 70) * 0.00042) * st.kickMul
-      * (jockeyMods ? jockeyMods.kickMul : 1) * (gearMods?.kickMul || 1);
+      * (jockeyMods ? jockeyMods.kickMul : 1) * (gearMods?.kickMul || 1) * invitedKickMul;
     return {
       horse: h,
       index: i,
@@ -288,15 +303,18 @@ export function buildRaceContext(race, horses) {
       style: st,
       styleName: h.style,
       jockeyMods,
+      invitedJockey: invitedJockey || null,
+      invitedFit,
       trainerMods,
       gearMods,
       trackStaminaMul,
       trackStyleMul,
       abilityTerm: (raw[i] - meanRaw) * ABILITY_COEF + formBoost + aptitudeTerm
         + (jockeyMods?.abilityBonus || 0) + (gearMods?.abilityBonus || 0)
+        + invitedAbilityBonus
         + (trainerMods?.raceAbilityBonus || 0) + surfaceTrainerBonus
         + wetTrainerBonus + topRaceTrainerBonus + venueAbilityBonus(race, s),
-      startTerm: ((s.start - 70) / 100) * START_COEF + (jockeyMods?.startBonus || 0) + (gearMods?.startBonus || 0),
+      startTerm: ((s.start - 70) / 100) * START_COEF + (jockeyMods?.startBonus || 0) + (gearMods?.startBonus || 0) + invitedStartBonus,
       gritTerm: ((s.grit - 80) / 100) * GRIT_COEF + (jockeyMods?.gritBonus || 0) + (gearMods?.gritBonus || 0),
       kickAmp,
       staminaPool: 0.50 + clamp(s.stamina, 0, 120) / 100 * 0.62
@@ -755,6 +773,14 @@ export function buildCallEvents(sim, opts = {}) {
   const push = (tau, text) => events.push({ tau, text });
   const finishTau = sim.winnerFinish;
   const clampTau = (t) => Math.max(0, Math.min(t, finishTau - 0.004));
+
+  const invitedNames = [...new Set(ctx.runners
+    .map((runner) => runner.horse?.invitedJockey?.name)
+    .filter((nameText) => typeof nameText === 'string' && nameText))];
+  if (invitedNames.length) {
+    const sample = invitedNames.slice(0, 3).join('、');
+    push(0.004, `ワールドスター騎手招待。招待騎手の${sample}${invitedNames.length > 3 ? 'ら' : ''}が世界の技を競います。`);
+  }
 
   const o0 = orderAt(0.012);
   const playerLateStart = playerIdx >= 0 && !!sim.tactics?.[playerIdx]?.lateStart;
