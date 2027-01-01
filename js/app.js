@@ -14,7 +14,7 @@ import {
   getRaceFirstPrize, getRacePrize,
   TRIPLE_CROWN_SERIES, getTripleCrownSeriesForRace, completedTripleCrownSeriesIds,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix5';
+} from './data.js?v=marketfix6';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
@@ -29,7 +29,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix5';
+} from './career.js?v=marketfix6';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -95,7 +95,7 @@ const COAT_META = [
   { name: '白毛', color: '#e2ddd2' },
 ];
 const GRADE_LABEL = { maiden: '新馬', one: '1勝クラス', two: '2勝クラス', three: '3勝クラス', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: '海外GI', dubai: '海外GI', bc: '海外GI' };
-const GRADE_SHORT = { maiden: '新馬', one: '1勝', two: '2勝', three: '3勝', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'G1', dubai: 'ドバイ', bc: 'BC' };
+const GRADE_SHORT = { maiden: '新馬', one: '1勝', two: '2勝', three: '3勝', open: 'OP', g3: 'GIII', g2: 'GII', g1: 'GI', arc: 'G1', dubai: 'アラビアン', bc: 'ワールド' };
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -1486,17 +1486,17 @@ function helpModalHTML() {
     <div class="modal-body">
       <p>あなたは実在の名馬から愛馬を<b>生産</b>し、成長型に応じた入厩時期（早熟は2歳1月、普通は2歳3月、晩成は2歳6月）から<b>7歳12月</b>までの月進行キャリアを歩みます。最初に<b>芝</b>か<b>ダート</b>の路線を選びます。1ターンは1ヶ月。毎月<b>調教（最大2回）</b>・<b>休養</b>・<b>レース出走</b>を自由に選べ、レースを見送って翌月へ進むこともできます。</p>
       <ol>
-        <li><b>路線選択：</b>キャリア開始時に<b>芝</b>か<b>ダート</b>を選択。芝なら<strong>凱旋門賞</strong>、ダートなら<strong>ドバイワールドカップ</strong>が最終目標です。</li>
+        <li><b>路線選択：</b>キャリア開始時に<b>芝</b>か<b>ダート</b>を選択。芝なら<strong>エトワール大賞</strong>、ダートなら<strong>アラビアンワールドカップ</strong>が最終目標です。</li>
         <li><b>生産：</b>選択した路線に適した実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。ダート路線ではダート適性の実在馬だけが候補に並びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。</li>
         <li><b>成長型：</b>早熟・普通・晩成・早熟持続・晩成持続の5タイプ。持続型は低確率で、成長曲線・調教の伸び・ピークアウトの時期が変わります。カレンダー横の成長グラフで現在の成長状態（成長／ピーク／維持／ピークアウト）を確認できます。</li>
         <li><b>調教：</b>1ヶ月に最大2回まで調教できます。休養・レースでターン完了。追い切りは成功すれば大きな成長が狙えますが、失敗リスクと疲労も大きい高リスク・高ボーナス。併せ馬はスピード・パワー（スタミナ）・気合・切れ味を同時に鍛えます。おまかせと手動選択を切り替えられます。</li>
         <li><b>調教師：</b>愛馬の作成（登録）画面で8人から初期の担当を選べます。調教の伸び・体力消費、休養の回復、ゲート練習、実戦補正、道悪やG1での強み、出遅れ抑制など担当ごとの得意分野が、調教・休養・レース結果に反映されます。担当は馬ごとに保存され、作成時に選んだ調教師のまま育成を始められ、あとから騎手・作戦パネルでいつでも変更できます。</li>
         <li><b>デビュー前：</b>2歳6月の新馬戦解禁前はレースに出走できません。通算0戦の間は入厩時期や年齢に関わらず、<b>デビュー前おまかせ育成</b>で方針（バランス／スピード・短距離／スタミナ・中長距離）と期間を選んで一括育成できます。通常の調教・休養で1ヶ月ずつ進めることもできます。</li>
-        <li><b>レース：</b>2歳6月以降、国内芝の条件戦・重賞・G1から、勝利数・年齢・性別の出走資格を満たすレースだけが番組表に表示され、自由に選べます。牝馬は牝馬三冠・牝馬限定戦に加えてクラシック・一般・混合戦にも出走でき、牡馬は牝馬限定レースを除くクラシック・一般・混合戦に出走できます。距離適性は短距離・マイル・中距離・長距離の4区分で、入厩時に得意な1区分だけが開示され、出走や厩舎の見立てで残りが判明します。未開示の適性もレース性能にわずかに反映されます。出走しない場合は見送って翌月へ。通常レースは自動観戦で、<b>凱旋門賞・ドバイワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
-        <li><b>海外決戦：</b>凱旋門賞は4〜7歳の10月、ドバイワールドカップは4〜7歳の3月に毎年挑戦できます。SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
+        <li><b>レース：</b>2歳6月以降、国内芝の条件戦・重賞・G1から、勝利数・年齢・性別の出走資格を満たすレースだけが番組表に表示され、自由に選べます。牝馬は牝馬三冠・牝馬限定戦に加えてクラシック・一般・混合戦にも出走でき、牡馬は牝馬限定レースを除くクラシック・一般・混合戦に出走できます。距離適性は短距離・マイル・中距離・長距離の4区分で、入厩時に得意な1区分だけが開示され、出走や厩舎の見立てで残りが判明します。未開示の適性もレース性能にわずかに反映されます。出走しない場合は見送って翌月へ。通常レースは自動観戦で、<b>エトワール大賞・アラビアンワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
+        <li><b>海外決戦：</b>エトワール大賞は4〜7歳の10月、アラビアンワールドカップは4〜7歳の3月に毎年挑戦できます。SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
         <li><b>古馬G1と引退：</b>4歳以上は春秋の古馬G1が毎年循環します。4歳1月以降はいつでも<b>任意引退</b>できます。7歳12月を終えると自動引退し、キャリアの幕が閉じます。</li>
       </ol>
-      <div class="help-tip"><b>攻略のヒント：</b>2400mの凱旋門賞・2000mのドバイワールドカップではスタミナの重要度が高くなります。芝路線の3歳クラシック（春嵐賞・碧波大賞・秋嶺賞）や牝馬三冠（花霞賞・白百合大賞・秋沙賞）、古馬G1、ダート路線の各重賞にも挑戦できます。生産で路線に合う両親を選び、月ごとの調教回数を有効に使い、レース経験を積んで愛馬を成長させましょう。進行状況は自動保存されます。</div>
+      <div class="help-tip"><b>攻略のヒント：</b>2400mのエトワール大賞・2000mのアラビアンワールドカップではスタミナの重要度が高くなります。芝路線の3歳クラシック（春嵐賞・碧波大賞・秋嶺賞）や牝馬三冠（花霞賞・白百合大賞・秋沙賞）、古馬G1、ダート路線の各重賞にも挑戦できます。生産で路線に合う両親を選び、月ごとの調教回数を有効に使い、レース経験を積んで愛馬を成長させましょう。進行状況は自動保存されます。</div>
     </div>
     <div class="modal-actions"><button type="button" class="btn btn-dark" data-action="close-modal">とじる</button></div>`;
 }
@@ -1726,8 +1726,8 @@ function closeModal() {
 }
 
 function muchaBuriOfferHTML(route, age) {
-  const first = route === '芝' ? '凱旋門賞（10月・芝2400m）' : 'ドバイワールドカップ（3月・ダート2000m）';
-  const second = route === '芝' ? 'BCクラシック（11月・ダート2000m）' : '宝塚記念（6月・芝2200m）';
+  const first = route === '芝' ? 'エトワール大賞（10月・芝2400m）' : 'アラビアンワールドカップ（3月・ダート2000m）';
+  const second = route === '芝' ? 'ワールドダートクラシック（11月・ダート2000m）' : '宝塚記念（6月・芝2200m）';
   return `<p class="eyebrow">TRAINER CHALLENGE ／ FUTAMI</p>
     <h3 class="modal-title">特別挑戦ローテの提案</h3>
     <div class="modal-body mucha-buri-modal">
@@ -1811,7 +1811,7 @@ function beginTestShortcut(route, skipToBc = false) {
   if (!state || testShortcutActive) return;
   const isDirt = route === 'ダート';
   const prompt = skipToBc
-    ? '専用の芝ルート仮馬を作り、凱旋門賞1着完走済み・11月のBC出走候補状態にします。既存セーブは変更されません。続けますか？'
+    ? '専用の芝ルート仮馬を作り、エトワール大賞1着完走済み・11月のワールドダート出走候補状態にします。既存セーブは変更されません。続けますか？'
     : `専用の${isDirt ? 'ダート' : '芝'}ルート仮馬に一時切替します。既存の馬・セーブ・所持金は変更されません。続けますか？`;
   if (!window.confirm(prompt)) return;
   const meta = ensurePersistent();
@@ -1860,7 +1860,7 @@ function beginTestShortcut(route, skipToBc = false) {
   };
   if (skipToBc) {
     const arcEntry = {
-      raceId: 'arc', raceName: '凱旋門賞', gradeKey: 'arc', pos: 1,
+      raceId: 'arc', raceName: 'エトワール大賞', gradeKey: 'arc', pos: 1,
       monthIndex: offerIndex, age: 4, period: '4歳10月', rewards: { gains: {}, raceGrowth: { gains: {} } },
     };
     testState.races.push(arcEntry);
@@ -1911,15 +1911,15 @@ function testShortcutPanelHTML() {
     <summary>試走用（仮）${testShortcutActive ? '<b>試走中</b>' : ''}</summary>
     <div class="tsp-body">
       <div class="tsp-status" aria-live="polite">
-        <span>BC受諾フラグ：<b>${acceptedId ? `ON（${esc(acceptedId)}）` : 'OFF'}</b></span>
-        <span>凱旋門賞 第1戦：<b>${arcComplete ? '済' : '未'}</b></span>
-        <span>BC出走候補：<b>${bcAvailable ? '可' : '不可'}</b></span>
+        <span>ワールドダート受諾フラグ：<b>${acceptedId ? `ON（${esc(acceptedId)}）` : 'OFF'}</b></span>
+        <span>エトワール大賞 第1戦：<b>${arcComplete ? '済' : '未'}</b></span>
+        <span>ワールドダート出走候補：<b>${bcAvailable ? '可' : '不可'}</b></span>
       </div>
       ${testShortcutActive
         ? '<button type="button" class="tsp-end" data-action="end-test-shortcut">試走を終了して元に戻す</button>'
         : `<button type="button" data-action="start-test-shortcut" data-route="芝">試走：仮馬（芝・10月・最強）</button>
            <button type="button" data-action="start-test-shortcut" data-route="ダート">試走：仮馬（ダート・3月・最強）</button>
-           <button type="button" data-action="start-test-shortcut" data-route="芝" data-skip-to-bc="true">試走：仮馬で凱旋門1着スキップ→11月</button>`}
+           <button type="button" data-action="start-test-shortcut" data-route="芝" data-skip-to-bc="true">試走：仮馬でエトワール1着スキップ→11月</button>`}
       <small>仮馬の進行・報酬は保存されません。リロードでも試走を終了できます。</small>
     </div>
   </details>`;
@@ -1964,7 +1964,7 @@ function renderTitle() {
             <span class="title-logo-main">蒼穹のターフ</span>
             <span class="title-logo-sub">SKY TURF DERBY</span>
           </h1>
-          <p class="title-lead">実在の名馬から愛馬を生産し、成長型に応じた入厩時期から7歳12月まで月ごとに育成。<br>最初に<b>芝</b>か<b>ダート</b>を選び、出るレースは自分で選択。<br>芝なら<em>凱旋門賞</em>、ダートなら<em>ドバイワールドカップ</em>の頂点へ。</p>
+          <p class="title-lead">実在の名馬から愛馬を生産し、成長型に応じた入厩時期から7歳12月まで月ごとに育成。<br>最初に<b>芝</b>か<b>ダート</b>を選び、出るレースは自分で選択。<br>芝なら<em>エトワール大賞</em>、ダートなら<em>アラビアンワールドカップ</em>の頂点へ。</p>
           <div class="title-actions">
             ${cont}
             <button type="button" class="btn ${titleSave ? 'btn-ghost' : 'btn-gold'} btn-lg" data-action="new-career">${titleSave ? '新しいキャリアを始める' : 'キャリアを始める'}</button>
@@ -1981,7 +1981,7 @@ function renderTitle() {
       <div class="title-ladder">
         <div class="ladder-head">
           <h2>月進行の栄光ロード</h2>
-          <span>2歳6月の新馬戦解禁〜7歳12月。芝は凱旋門賞、ダートはドバイワールドカップへ。古馬G1は毎年循環。</span>
+          <span>2歳6月の新馬戦解禁〜7歳12月。芝はエトワール大賞、ダートはアラビアンワールドカップへ。古馬G1は毎年循環。</span>
         </div>
         <div class="ladder-grid">${ladder}</div>
       </div>
@@ -5227,7 +5227,7 @@ function jockeyRaceComment(res) {
   const isG1 = ['g1', 'arc', 'dubai', 'bc'].includes(gradeKey)
     || race.id === 'arc' || race.id === 'dubai'
     || /^(GI|G1)$/i.test(String(race.grade || '').trim())
-    || /凱旋門賞|ドバイワールドカップ|PRIX DE L'ARC|DUBAI WORLD CUP/i.test(raceText);
+    || /エトワール大賞|アラビアンワールドカップ|ETOILE GRAND PRIX|ARABIAN WORLD CUP/i.test(raceText);
   const rows = Array.isArray(safe.rows) ? safe.rows : [];
   const playerRow = rows.find((row) => row && row.isPlayer) || {};
   const jockeyId = safe.jockeyId || playerRow.jockeyId || state?.horse?.jockeyId || DEFAULT_JOCKEY_ID;
@@ -5642,8 +5642,8 @@ function renderEnding() {
       : `${retiredPeriod}の終わり`;
   const sub = hasFinal
     ? (isDirt
-      ? `世界の強豪を砂漠で退け、${state.horse.name}はドバイワールドカップの頂点に立った。父${sireName}、母${damName}の血が、世界の舞台で花開いた。`
-      : `欧州の強豪を退け、${state.horse.name}は凱旋門賞の頂点に立った。父${sireName}、母${damName}の血が、世界の舞台で花開いた。`)
+      ? `世界の強豪を砂漠で退け、${state.horse.name}はアラビアンワールドカップの頂点に立った。父${sireName}、母${damName}の血が、世界の舞台で花開いた。`
+      : `欧州の強豪を退け、${state.horse.name}はエトワール大賞の頂点に立った。父${sireName}、母${damName}の血が、世界の舞台で花開いた。`)
     : hasQualifier
       ? `${route.qualifierName}を制した${state.horse.name}。${route.finalName}の頂点はわずかに届かなかったが、その走りは多くの人々の記憶に刻まれた。`
       : `勝利の喜びも悔しさも、すべてが${state.horse.name}を強くした。${retiredPeriod}までの歩みは、次の世代へと受け継がれる。`;

@@ -548,7 +548,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
               : 'SOKYU RACECOURSE';
     ctx.fillText(venueSign, gx + gw * 0.5, topY + gh * 0.32);
 
-    // French tricolour flags for the Arc
+    // French tricolour flags for the Etoile Grand Prix
     if (isArc) {
       for (let i = 0; i < 5; i++) {
         const fx = gx + 150 + i * 300;
@@ -571,7 +571,7 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
       }
     }
 
-    // UAE flags for the Dubai World Cup
+    // UAE flags for the Arabian World Cup
     if (isDubai) {
       for (let i = 0; i < 5; i++) {
         const fx = gx + 150 + i * 300;
@@ -652,9 +652,9 @@ export function createRaceRenderer(canvas, race, sim, playerIdx) {
 
     // Ad boards along the rail
     const labels = isArc
-      ? ['ARC DE TRIOMPHE', 'LONGCHAMP', 'FRANCE', 'PRIX']
+      ? ['ETOILE GRAND PRIX', 'LONGCHAMP', 'FRANCE', 'PRIX']
       : isDubai
-        ? ['ドバイワールドカップ', 'DUBAI WORLD CUP', 'MEYDAN', 'DUBAI RACING CLUB', 'UAE']
+        ? ['アラビアンワールドカップ', 'ARABIAN WORLD CUP', 'MEYDAN', 'DUBAI RACING CLUB', 'UAE']
         : isDirt
           ? ['蒼穹ダート', 'SOKYU DIRT', 'GRAND PRIX', 'SAND', 'DIRT RACING']
           : ['蒼穹杯', 'SKY TURF', 'GRAND PRIX', 'TURF', 'SOKYU'];

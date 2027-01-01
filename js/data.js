@@ -72,26 +72,26 @@ export function periodLabel(index) {
   return `${p.age}歳 ${p.month}月`;
 }
 
-// Two career routes, chosen before breeding. Turf aims for the Arc de Triomphe;
-// dirt aims for the Dubai World Cup. Both finals are played by hand.
+// Two career routes, chosen before breeding. Turf aims for the Etoile Grand Prix;
+// dirt aims for the Arabian World Cup. Both finals are played by hand.
 export const ROUTE_INFO = {
   '芝': {
     id: '芝', label: '芝', en: 'TURF', courseName: '芝コース',
     qualifierId: 'grand-prix', qualifierName: '蒼穹グランプリ',
-    finalId: 'arc', finalName: '凱旋門賞', finalNameEn: "PRIX DE L'ARC DE TRIOMPHE", finalShort: '凱旋門',
+    finalId: 'arc', finalName: 'エトワール大賞', finalNameEn: 'ETOILE GRAND PRIX', finalShort: 'エトワール',
     finalMonth: 10, finalMinAge: 4, finalMaxAge: 7,
     venue: 'フランス・ロンシャン競馬場', venueEn: 'FRANCE GALOP ／ PARISLONGCHAMP',
     rivalsHeading: '欧州の強豪', invitationBy: 'FRANCE GALOP',
-    goalText: '国内G1制覇 → 凱旋門賞制覇（4〜7歳・10月）',
+    goalText: '国内G1制覇 → エトワール大賞制覇（4〜7歳・10月）',
   },
   'ダート': {
     id: 'ダート', label: 'ダート', en: 'DIRT', courseName: 'ダートコース',
     qualifierId: 'sokyu-dirt', qualifierName: '蒼穹ダートグランプリ',
-    finalId: 'dubai', finalName: 'ドバイワールドカップ', finalNameEn: 'DUBAI WORLD CUP', finalShort: 'ドバイWC',
+    finalId: 'dubai', finalName: 'アラビアンワールドカップ', finalNameEn: 'ARABIAN WORLD CUP', finalShort: 'アラビアン',
     finalMonth: 3, finalMinAge: 4, finalMaxAge: 7,
     venue: 'UAE・メイダン競馬場', venueEn: 'DUBAI RACING CLUB ／ MEYDAN',
     rivalsHeading: '世界の強豪', invitationBy: 'DUBAI RACING CLUB',
-    goalText: '国内G1制覇 → ドバイワールドカップ制覇（4〜7歳・3月）',
+    goalText: '国内G1制覇 → アラビアンワールドカップ制覇（4〜7歳・3月）',
   },
 };
 export const GOAL_TEXT = ROUTE_INFO['芝'].goalText;
@@ -400,7 +400,7 @@ export const BREEDING_SIRES = [
   {
     surface: '芝',
     id: 'orfevre', name: 'オルフェーヴル', nameEn: 'Orfevre', born: 2008, coat: 0, style: '差し',
-    note: '皐月賞・東京優駿・菊花賞の三冠馬。有馬記念連覇と凱旋門賞2着2回の実績を持つ。',
+    note: '皐月賞・東京優駿・菊花賞の三冠馬。有馬記念連覇とエトワール大賞2着2回の実績を持つ。',
     stats: { speed: 86, stamina: 92, kick: 93, start: 78, grit: 96 },
     line: 'サンデーサイレンス系', pedigree: { sire: 'ステイゴールド', damSire: 'メジロマックイーン', dam: 'オリエンタルアート' },
     pedigreeTree: {
@@ -478,7 +478,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'gold-allure', name: 'ゴールドアリュール', nameEn: 'Gold Allure', born: 1999, coat: 0, style: '先行',
-    note: 'フェブラリーステークスとジャパンカップダートを制したダート王者。産駒からも数々のダートGI馬が誕生した。',
+    note: '如月ステークスとジャパンカップダートを制したダート王者。産駒からも数々のダートGI馬が誕生した。',
     stats: { speed: 90, stamina: 90, kick: 84, start: 88, grit: 92 },
     line: 'ss', pedigree: { sire: 'サンデーサイレンス', damSire: 'フォーティナイナー', dam: 'グッバイハロー' },
     pedigreeTree: {
@@ -511,7 +511,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'vermilion', name: 'ヴァーミリアン', nameEn: 'Vermilion', born: 2002, coat: 1, style: '先行',
-    note: 'JBCクラシック、東京大賞典、川崎記念などダートGIを多数制覇。息の長い活躍を見せたダートの名馬。',
+    note: '錦秋ダートクラシック、東都大賞典、京浜記念などダートGIを多数制覇。息の長い活躍を見せたダートの名馬。',
     stats: { speed: 88, stamina: 93, kick: 86, start: 84, grit: 94 },
     line: 'mrp', pedigree: { sire: 'エルコンドルパサー', damSire: 'サンデーサイレンス', dam: 'スカーレットブーケ' },
     pedigreeTree: {
@@ -522,7 +522,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'espoir-city', name: 'エスポワールシチー', nameEn: 'Espoir City', born: 2005, coat: 0, style: '先行',
-    note: 'ジャパンカップダートとフェブラリーステークスを制した快速馬。2010年のドバイワールドカップでは3着に健闘した。',
+    note: 'ジャパンカップダートと如月ステークスを制した快速馬。2010年のアラビアンワールドカップでは3着に健闘した。',
     stats: { speed: 92, stamina: 88, kick: 80, start: 92, grit: 88 },
     line: 'ss', pedigree: { sire: 'ゴールドアリュール', damSire: 'サンデーサイレンス', dam: 'エミネントシチー' },
     pedigreeTree: {
@@ -533,7 +533,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'curlin', name: 'カーリン', nameEn: 'Curlin', born: 2004, coat: 0, style: '先行',
-    note: '2007年・2008年の米国年度代表馬。2008年のドバイワールドカップを制し、世界のダート路線を代表する存在となった。',
+    note: '2007年・2008年の米国年度代表馬。2008年のアラビアンワールドカップを制し、世界のダート路線を代表する存在となった。',
     stats: { speed: 94, stamina: 92, kick: 88, start: 88, grit: 94 },
     line: 'mrp', pedigree: { sire: 'スマートストライク', damSire: 'ストームキャット', dam: 'シャーリナウ' },
     pedigreeTree: {
@@ -635,7 +635,7 @@ export const BREEDING_DAMS = [
   {
     surface: '芝',
     id: 'harp-star', name: 'ハープスター', nameEn: 'Harp Star', born: 2011, coat: 2, style: '追込',
-    note: '桜花賞馬。札幌2歳ステークスでは圧巻の末脚を見せ、凱旋門賞にも挑戦した。',
+    note: '桜花賞馬。札幌2歳ステークスでは圧巻の末脚を見せ、エトワール大賞にも挑戦した。',
     stats: { speed: 88, stamina: 86, kick: 96, start: 78, grit: 84 },
     line: 'サンデーサイレンス系', pedigree: { sire: 'ディープインパクト', damSire: 'ファルブラヴ', dam: 'ヒストリックスター' },
     pedigreeTree: {
@@ -647,7 +647,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'marche-lorraine', name: 'マルシュロレーヌ', nameEn: 'Marche Lorraine', born: 2016, coat: 1, style: '差し',
-    note: '2021年のブリーダーズカップ・ディスタフを制し、日本の牝馬としてダートの世界制覇を果たした。',
+    note: '2021年のワールドダートディスタフを制し、日本の牝馬としてダートの世界制覇を果たした。',
     stats: { speed: 88, stamina: 92, kick: 90, start: 82, grit: 94 },
     line: 'ss', pedigree: { sire: 'オルフェーヴル', damSire: 'ストームキャット', dam: 'ヴィートマルシェ' },
     pedigreeTree: {
@@ -658,7 +658,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'la-verita', name: 'ラヴェリータ', nameEn: 'La Verita', born: 2005, coat: 1, style: '先行',
-    note: 'JBCレディスクラシックやエンプレス杯を制したダート牝馬。パワフルな先行力で砂の重賞を席巻した。',
+    note: '錦秋ダートレディスクラシックやエンプレス杯を制したダート牝馬。パワフルな先行力で砂の重賞を席巻した。',
     stats: { speed: 88, stamina: 88, kick: 84, start: 88, grit: 90 },
     line: 'mrp', pedigree: { sire: 'フジキセキ', damSire: 'サンデーサイレンス', dam: 'トキオリアリティ' },
     pedigreeTree: {
@@ -669,7 +669,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'medea', name: 'メーデイア', nameEn: 'Medea', born: 2008, coat: 1, style: '先行',
-    note: 'JBCレディスクラシックとTCK女王盃を制したダート牝馬。粘り強い走りで知られる。',
+    note: '錦秋ダートレディスクラシックとTCK女王盃を制したダート牝馬。粘り強い走りで知られる。',
     stats: { speed: 86, stamina: 90, kick: 84, start: 84, grit: 92 },
     line: 'dm', pedigree: { sire: 'ステイゴールド', damSire: 'サンデーサイレンス', dam: 'タムロウ' },
     pedigreeTree: {
@@ -680,7 +680,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'gold-tiara', name: 'ゴールドティアラ', nameEn: 'Gold Tiara', born: 1996, coat: 0, style: '先行',
-    note: 'JBCスプリントを制した快速牝馬。ダート短距離路線で存在感を示した。',
+    note: '錦秋ダートスプリントを制した快速牝馬。ダート短距離路線で存在感を示した。',
     stats: { speed: 92, stamina: 78, kick: 84, start: 92, grit: 84 },
     line: 'mrp', pedigree: { sire: 'ブライアンズタイム', damSire: 'サンデーサイレンス', dam: 'ゴールドティアラ' },
     pedigreeTree: {
@@ -691,7 +691,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'zenyatta', name: 'ゼニヤッタ', nameEn: 'Zenyatta', born: 2004, coat: 1, style: '追込',
-    note: '2010年のブリーダーズカップ・クラシックを制し、無敗の19連勝を達成した米国の伝説的牝馬。',
+    note: '2010年のワールドダートクラシックを制し、無敗の19連勝を達成した米国の伝説的牝馬。',
     stats: { speed: 92, stamina: 94, kick: 96, start: 78, grit: 96 },
     line: 'mrp', pedigree: { sire: 'ストリートクライ', damSire: 'ストームキャット', dam: 'ヴェルティゴア' },
     pedigreeTree: {
@@ -702,7 +702,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'rachel-alexandra', name: 'レイチェルアレクサンドラ', nameEn: 'Rachel Alexandra', born: 2006, coat: 1, style: '先行',
-    note: '2009年の米国年度代表馬。プリークネスステークスなどで牡馬を破り、ダート牝馬の歴史に名を刻んだ。',
+    note: '2009年の米国年度代表馬。チェサピークステークスなどで牡馬を破り、ダート牝馬の歴史に名を刻んだ。',
     stats: { speed: 94, stamina: 90, kick: 88, start: 90, grit: 94 },
     line: 'mrp', pedigree: { sire: 'メダグリアドーロ', damSire: 'ストームキャット', dam: 'ロッキンリビー' },
     pedigreeTree: {
@@ -713,7 +713,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'royal-delta', name: 'ロイヤルデルタ', nameEn: 'Royal Delta', born: 2008, coat: 1, style: '先行',
-    note: 'ブリーダーズカップ・レディスクラシックを2度制覇した米国の名牝。ダート中距離で圧倒的な強さを見せた。',
+    note: 'ワールドダートレディスクラシックを2度制覇した米国の名牝。ダート中距離で圧倒的な強さを見せた。',
     stats: { speed: 90, stamina: 92, kick: 88, start: 86, grit: 92 },
     line: 'mrp', pedigree: { sire: 'エンパイアメーカー', damSire: 'ストームキャット', dam: 'デルタプリンセス' },
     pedigreeTree: {
@@ -724,7 +724,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'beholder', name: 'ビホルダー', nameEn: 'Beholder', born: 2010, coat: 1, style: '先行',
-    note: 'ブリーダーズカップ・ディスタフを3度制覇。2015年にはパシフィッククラシックで牡馬相手に勝利した名牝。',
+    note: 'ワールドダートディスタフを3度制覇。2015年にはパシフィッククラシックで牡馬相手に勝利した名牝。',
     stats: { speed: 93, stamina: 90, kick: 90, start: 90, grit: 95 },
     line: 'sc', pedigree: { sire: 'ヘニーヒューズ', damSire: 'ストームキャット', dam: 'レスビホルダ' },
     pedigreeTree: {
@@ -961,7 +961,7 @@ export const RACES = [
     ],
   },
   {
-    id: 'arc', week: 18, no: '6R', age: 3, surface: '芝', name: '凱旋門賞', nameEn: "PRIX DE L'ARC DE TRIOMPHE", grade: '海外GI', gradeKey: 'arc',
+    id: 'arc', week: 18, no: '6R', age: 3, surface: '芝', name: 'エトワール大賞', nameEn: 'ETOILE GRAND PRIX', grade: '海外GI', gradeKey: 'arc',
     distance: 2400, postTime: '17:00', weather: '晴', going: '良', course: '芝・右', theme: 'paris',
     purse: 700000000, tagline: '欧州の頂点。世界最強を決める一戦。', invitationOnly: true, interactive: true,
     description: '対象の芝GIを制した者だけが挑める、世界最高峰の2400m。',
@@ -1119,7 +1119,7 @@ RACES.push(
     id: 'sokyu-dirt', week: 16, no: '5R', age: 3, surface: 'ダート', name: '蒼穹ダートグランプリ', nameEn: 'SOKYU DIRT GRAND PRIX', grade: 'GI', gradeKey: 'g1',
     distance: 2000, postTime: '17:10', weather: '晴', going: '良', course: 'ダート・右', theme: 'final',
     purse: 150000000, tagline: '砂の頂点。世代最強を決める2000m。',
-    description: 'ダート2000mのGI。優勝馬は、ドバイワールドカップへの招待対象となる。',
+    description: 'ダート2000mのGI。優勝馬は、アラビアンワールドカップへの招待対象となる。',
     rivals: [
       r(1, 'デザートキング', '佐伯 蓮', '先行', [92, 90, 88, 88, 90], [1, 1, 2], '砂の王者。王道の先行策で頂点を狙う。', 'goldBlack', 0, '牡3 57.0kg'),
       r(2, 'ブラックタイガー', '水野 陽菜', '逃げ', [94, 86, 84, 94, 86], [2, 1, 1], '圧巻のスピード。逃げ切れば史上に残る。', 'blackHorizon', 1, '牡3 57.0kg'),
@@ -1131,7 +1131,7 @@ RACES.push(
     ],
   },
   {
-    id: 'dubai', week: 18, no: '6R', age: 3, surface: 'ダート', name: 'ドバイワールドカップ', nameEn: 'DUBAI WORLD CUP', grade: '海外GI', gradeKey: 'dubai',
+    id: 'dubai', week: 18, no: '6R', age: 3, surface: 'ダート', name: 'アラビアンワールドカップ', nameEn: 'ARABIAN WORLD CUP', grade: '海外GI', gradeKey: 'dubai',
     distance: 2000, postTime: '20:40', weather: '晴', going: '良', course: 'ダート・左', theme: 'dubai',
     purse: 700000000, tagline: '砂漠の頂点。世界最強を決める一戦。', invitationOnly: true, interactive: true,
     description: '対象のダートGIを制した者だけが挑める、世界最高峰のダート2000m。',
@@ -1365,7 +1365,7 @@ function makeCalendarRace(def) {
       def.base,
       def.salt ?? 0,
       def.rivalLimit ?? (
-        def.invitationOnly || /凱旋門賞|ドバイワールドカップ|ブリーダーズカップ|BREEDERS.? CUP|ARC DE TRIOMPHE/i.test(`${def.name || ''} ${def.nameEn || ''}`)
+        def.invitationOnly || /エトワール大賞|アラビアンワールドカップ|ワールドダートクラシック|ETOILE GRAND PRIX|ARABIAN WORLD CUP|WORLD DIRT CLASSIC/i.test(`${def.name || ''} ${def.nameEn || ''}`)
           ? 127
           : /^(?:GI|G1|海外GI)$/i.test(def.grade || '') ? 120 : (def.base >= 78 ? 110 : 100)
       ),
@@ -1383,49 +1383,49 @@ function makeCalendarRace(def) {
 RACES.push(
   // ---- ダート古馬G1（毎年循環） ----
   makeCalendarRace({
-    id: 'japan-dirt-classic', month: 10, minAge: 3, surface: 'ダート', name: 'ジャパンダートクラシック', nameEn: 'JAPAN DIRT CLASSIC', grade: 'GI', gradeKey: 'g1',
+    id: 'japan-dirt-classic', month: 10, minAge: 3, surface: 'ダート', name: '大和ダートクラシック', nameEn: 'YAMATO DIRT CLASSIC', grade: 'GI', gradeKey: 'g1',
     distance: 2000, course: '右', theme: 'golden', purse: 120000000, base: 83, salt: 11,
     tagline: '砂の3歳頂上決戦。',
     description: 'ダート2000mの3歳G1。パワーとスタミナ、立ち回りのうまさが問われる。',
     rivals: ['サンドキング', 'ブラックパール', 'ゴールドダスト', 'レッドクリフ', 'オアシスソング', 'プラチナサンド', 'スチールハート'],
   }),
   makeCalendarRace({
-    id: 'february-stakes', month: 2, minAge: 4, maxAge: 7, surface: 'ダート', name: 'フェブラリーステークス', nameEn: 'FEBRUARY STAKES', grade: 'GI', gradeKey: 'g1',
+    id: 'february-stakes', month: 2, minAge: 4, maxAge: 7, surface: 'ダート', name: '如月ステークス', nameEn: 'KISARAGI STAKES', grade: 'GI', gradeKey: 'g1',
     distance: 1600, course: '左', theme: 'day', purse: 180000000, base: 87, salt: 12,
     tagline: '砂のマイル王者決定戦。',
     description: '東京ダート1600mの古馬G1。スピードとパワー、そしてスタートが問われる。',
     rivals: ['ゴールドアロー', 'ブラックタイガー', 'サンドブレイカー', 'レッドデザート', 'シルバーダスト', 'オアシスロード', 'アイアンサンド'],
   }),
   makeCalendarRace({
-    id: 'kawasaki-kinen', month: 4, minAge: 4, maxAge: 7, surface: 'ダート', name: '川崎記念', nameEn: 'KAWASAKI KINEN', grade: 'GI', gradeKey: 'g1',
+    id: 'kawasaki-kinen', month: 4, minAge: 4, maxAge: 7, surface: 'ダート', name: '京浜記念', nameEn: 'KEIHIN KINEN', grade: 'GI', gradeKey: 'g1',
     distance: 2100, course: '左', theme: 'day', purse: 120000000, base: 88, salt: 13,
     tagline: '地方砂の頂点を懸けた2100m。',
     description: '川崎ダート2100mの古馬G1。スタミナとパワーが存分に試される。',
     rivals: ['サンドリバー', 'ファイアストーム', 'ゴールドキャメル', 'ダスティロード', 'エメラルドサンド', 'タービュレンス', 'ルビーサンド'],
   }),
   makeCalendarRace({
-    id: 'teio-sho', month: 6, minAge: 4, maxAge: 7, surface: 'ダート', name: '帝王賞', nameEn: 'TEIO SHO', grade: 'GI', gradeKey: 'g1',
+    id: 'teio-sho', month: 6, minAge: 4, maxAge: 7, surface: 'ダート', name: '覇王賞', nameEn: 'HAO SHO', grade: 'GI', gradeKey: 'g1',
     distance: 2000, course: '左', theme: 'golden', purse: 150000000, base: 89, salt: 14,
     tagline: '上半期のダート総決算。',
     description: '大井ダート2000mの古馬G1。パワーと持続力、そして勝負根性が問われる。',
     rivals: ['サンドクラウン', 'ブラックミラージュ', 'レッドデザート', 'シルバーダスト', 'オアシスソング', 'ルビーサンド', 'アイアンサンド'],
   }),
   makeCalendarRace({
-    id: 'jbc-classic', month: 11, minAge: 4, maxAge: 7, surface: 'ダート', name: 'JBCクラシック', nameEn: 'JBC CLASSIC', grade: 'GI', gradeKey: 'g1',
+    id: 'jbc-classic', month: 11, minAge: 4, maxAge: 7, surface: 'ダート', name: '錦秋ダートクラシック', nameEn: 'KINSHU DIRT CLASSIC', grade: 'GI', gradeKey: 'g1',
     distance: 2000, course: '右', theme: 'golden', purse: 180000000, base: 90, salt: 15,
     tagline: '秋のダート中距離王決定戦。',
     description: 'ダート2000mの古馬G1。パワーとスタミナ、そして立ち回りが勝敗を分ける。',
     rivals: ['デザートキング', 'ブラックタイガー', 'サンドブレイカー', 'レッドクリフ', 'ゴールドハンマー', 'プラチナダスト', 'オーシャンクラウン'],
   }),
   makeCalendarRace({
-    id: 'champions-cup', month: 12, minAge: 4, maxAge: 7, surface: 'ダート', name: 'チャンピオンズカップ', nameEn: 'CHAMPIONS CUP', grade: 'GI', gradeKey: 'g1',
+    id: 'champions-cup', month: 12, minAge: 4, maxAge: 7, surface: 'ダート', name: '尾張ダート王座', nameEn: 'OWARI DIRT CROWN', grade: 'GI', gradeKey: 'g1',
     distance: 1800, course: '左', theme: 'final', purse: 200000000, base: 91, salt: 16,
     tagline: '砂のチャンピオンを決める1800m。',
     description: '中京ダート1800mの古馬G1。スピードとパワー、そして持久力が試される。',
     rivals: ['メイダンモナーク', 'デザートミラージュ', 'サンドストームキング', 'ナイトオブドバイ', 'シルクロードブレイズ', 'ゴールデンファルコン', 'クリムゾンダイヤ'],
   }),
   makeCalendarRace({
-    id: 'tokyo-daishoten', month: 12, minAge: 4, maxAge: 7, surface: 'ダート', name: '東京大賞典', nameEn: 'TOKYO DAISHOTEN', grade: 'GI', gradeKey: 'g1',
+    id: 'tokyo-daishoten', month: 12, minAge: 4, maxAge: 7, surface: 'ダート', name: '東都大賞典', nameEn: 'TOHTO DAISHOTEN', grade: 'GI', gradeKey: 'g1',
     distance: 2000, course: '左', theme: 'golden', purse: 180000000, base: 91, salt: 17,
     tagline: '一年の締めくくり、砂の大一番。',
     description: '大井ダート2000mの古馬G1。スタミナとパワー、そして一年の集大成が問われる。',
@@ -1433,7 +1433,7 @@ RACES.push(
   }),
   // ---- 米国ダート三冠（3歳・5〜7月） ----
   makeCalendarRace({
-    id: 'kentucky-derby', month: 5, minAge: 3, maxAge: 3, surface: 'ダート', name: 'ケンタッキーダービー', nameEn: 'KENTUCKY DERBY',
+    id: 'kentucky-derby', month: 5, minAge: 3, maxAge: 3, surface: 'ダート', name: 'ブルーグラスダービー', nameEn: 'BLUEGRASS DERBY',
     grade: '海外GI', gradeKey: 'g1', series: 'usDirtTriple',
     distance: 2000, course: '左', theme: 'golden', firstPrize: 300000000, base: 88, salt: 18,
     tags: ['3歳', '海外ダート', '中距離'],
@@ -1442,7 +1442,7 @@ RACES.push(
     rivals: ['サンダーキャニオン', 'アイアンマスタング', 'ブラックコマンド', 'ゴールドラッシュ', 'デザートホーク', 'シルバーバレット', 'ルビーリバー'],
   }),
   makeCalendarRace({
-    id: 'preakness-stakes', month: 6, minAge: 3, maxAge: 3, surface: 'ダート', name: 'プリークネスステークス', nameEn: 'PREAKNESS STAKES',
+    id: 'preakness-stakes', month: 6, minAge: 3, maxAge: 3, surface: 'ダート', name: 'チェサピークステークス', nameEn: 'CHESAPEAKE STAKES',
     grade: '海外GI', gradeKey: 'g1', series: 'usDirtTriple',
     distance: 1900, course: '左', theme: 'golden', firstPrize: 200000000, base: 88, salt: 19,
     tags: ['3歳', '海外ダート', '中距離'],
@@ -1451,7 +1451,7 @@ RACES.push(
     rivals: ['クリムゾンタイフーン', 'スチールプレッシャー', 'オアシスブレイズ', 'ミッドナイトダスト', 'ファイアキャニオン', 'コーラルサンド', 'ブラックダイヤ'],
   }),
   makeCalendarRace({
-    id: 'belmont-stakes', month: 7, minAge: 3, maxAge: 3, surface: 'ダート', name: 'ベルモントステークス', nameEn: 'BELMONT STAKES',
+    id: 'belmont-stakes', month: 7, minAge: 3, maxAge: 3, surface: 'ダート', name: 'エンパイアステークス', nameEn: 'EMPIRE STAKES',
     grade: '海外GI', gradeKey: 'g1', series: 'usDirtTriple',
     distance: 2400, course: '左', theme: 'golden', firstPrize: 300000000, base: 89, salt: 20,
     tags: ['3歳', '海外ダート', '中距離'],
@@ -2292,7 +2292,7 @@ for (const race of RACES) {
 export const EVENT_ONLY_RACES = Object.freeze([
   {
     id: 'bc-classic', eventOnly: true, month: 11, minAge: 4, maxAge: 7,
-    surface: 'ダート', name: 'BCクラシック', nameEn: 'BREEDERS’ CUP CLASSIC',
+    surface: 'ダート', name: 'ワールドダートクラシック', nameEn: 'WORLD DIRT CLASSIC',
     grade: '海外GI', gradeKey: 'bc', distance: 2000, postTime: '17:25',
     weather: '晴', going: '良', course: 'ダート・左', theme: 'bc-classic',
     venueId: 'churchill', venue: 'アメリカ・チャーチルダウンズ競馬場', venueShort: VENUE_DIRECTORY.churchill.short,
