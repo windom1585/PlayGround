@@ -28,7 +28,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js';
+} from './career.js?v=marketfix1';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -963,6 +963,9 @@ function marketHorseStats(base, horseId, cycleKey) {
 }
 
 function generateMarketLots(cycleKey) {
+  // Read the current persistent snapshot once without replacing the caller's
+  // reference via ensurePersistent() during lot generation.
+  const namePersistent = persistent || loadPersistent();
   const lots = [];
   for (const surface of ['芝', 'ダート']) {
     const sires = getSiresForSurface(surface);
@@ -981,7 +984,7 @@ function generateMarketLots(cycleKey) {
       const average = STAT_META.reduce((sum, meta) => sum + stats[meta.key], 0) / STAT_META.length;
       const rank = rankFromAverage(average);
       const price = rank === 'S' ? 2600 : rank === 'A' ? 1800 : 1200;
-      const marketName = generateMarketHorseName(surface, seed ^ (i + 1) * 2654435761, ensurePersistent());
+      const marketName = generateMarketHorseName(surface, seed ^ (i + 1) * 2654435761, namePersistent);
       const horse = {
         id: marketLotId(surface, `${dam.id}:${i}`, cycleKey),
         name: marketName.name,
@@ -1009,13 +1012,15 @@ function refreshMarket(force = false) {
   const period = state ? periodFromIndex(stateMonthIndex(state)) : null;
   if (!force && period?.month === 1) {
     refreshMarketOnJanuary();
-    return p.market;
+    return ensurePersistent().market;
   }
   const key = marketCycleKey();
   if (!force && p.market?.cycleKey === key && Array.isArray(p.market.lots) && p.market.lots.length > 0) return p.market;
-  p.market = { cycleKey: key, lots: generateMarketLots(key), unseen: true };
+  const lots = generateMarketLots(key);
+  const latest = ensurePersistent();
+  latest.market = { cycleKey: key, lots, unseen: true };
   savePersistent();
-  return p.market;
+  return latest.market;
 }
 
 function januaryMarketKey() {
@@ -1030,8 +1035,10 @@ function refreshMarketOnJanuary() {
   if (period.month !== 1) return;
   const p = ensurePersistent();
   const key = januaryMarketKey();
-  if (p.market?.cycleKey !== key || p.market.lots.length === 0) {
-    p.market = { cycleKey: key, lots: generateMarketLots(key), unseen: true };
+  if (p.market?.cycleKey !== key || !Array.isArray(p.market.lots) || p.market.lots.length === 0) {
+    const lots = generateMarketLots(key);
+    const latest = ensurePersistent();
+    latest.market = { cycleKey: key, lots, unseen: true };
     savePersistent();
   }
 }
@@ -1049,11 +1056,17 @@ function completeMonthAndRefreshMarket(targetState) {
 }
 
 function marketModalHTML(feedback = '') {
-  refreshMarketOnJanuary();
-  refreshMarket();
+  let marketErr = '';
+  try {
+    refreshMarketOnJanuary();
+    refreshMarket();
+  } catch (error) {
+    marketErr = error?.message || String(error);
+  }
   const p = ensurePersistent();
   const tab = ['stable', 'stud'].includes(ui.marketTab) ? ui.marketTab : 'auction';
-  const lots = p.market.lots.filter((lot) => !lot.sold);
+  const rawLots = Array.isArray(p.market?.lots) ? p.market.lots : [];
+  const lots = rawLots.filter((lot) => !lot.sold);
   const auctionCards = lots.map((lot) => {
     const horse = lot.horse;
     const confirm = ui.marketConfirm?.kind === 'buy' && ui.marketConfirm.id === lot.id;
@@ -1127,7 +1140,20 @@ function marketModalHTML(feedback = '') {
   const studSubTab = ui.studSubTab === 'overseas' ? 'overseas' : 'home';
   const studSubTabs = tab === 'stud' ? `<div class="stud-sub-tabs" role="tablist"><button type="button" class="stud-sub-tab ${studSubTab === 'home' ? 'is-active' : ''}" data-action="stud-sub-tab" data-sub-tab="home"><span class="stud-sub-label">自家供用</span><span class="stud-sub-count">${p.customSires.length}</span></button><button type="button" class="stud-sub-tab ${studSubTab === 'overseas' ? 'is-active' : ''}" data-action="stud-sub-tab" data-sub-tab="overseas"><span class="stud-sub-label">海外シンジケート ${p.overseasSyndicate.unseen ? '<span class="stud-new">NEW</span>' : ''}</span><span class="stud-sub-count">${OVERSEAS_SYNDICATE_SIRES.length}</span></button></div>` : '';
 
-  return `<h3 class="modal-title">繁殖市場</h3><div class="modal-body market-modal"><div class="facility-funds market-funds"><span>所持金</span><b>${esc(formatFunds(p.funds))}</b></div><div class="market-tabs" role="tablist"><button type="button" class="market-tab ${tab === 'auction' ? 'is-active' : ''}" data-action="market-tab" data-tab="auction">セリ市 <span>${lots.length}</span></button><button type="button" class="market-tab ${tab === 'stable' ? 'is-active' : ''}" data-action="market-tab" data-tab="stable">自家牧場 <span>${dams.length}</span></button><button type="button" class="market-tab ${tab === 'stud' ? 'is-active' : ''}" data-action="market-tab" data-tab="stud">種牡馬 <span>${studs.length}</span></button></div>${feedback ? `<div class="facility-feedback" role="status">${esc(feedback)}</div>` : ''}${tab === 'stud' ? `${studSubTabs}${studSubTab === 'overseas' ? `${overseasSummaryHTML}<div class="market-grid stud-grid">${overseasCards}</div>` : `${summaryHTML}<div class="market-grid stud-grid">${studCards}</div>`}` : `<div class="market-grid">${tab === 'auction' ? (auctionCards || '<div class="market-empty">本日上場馬はありません。</div>') : stableCards}</div>`}</div>`;
+  let auctionEmpty = '';
+  if (tab === 'auction' && !auctionCards) {
+    let genCount = 'n/a';
+    let diagnosticErr = marketErr;
+    try {
+      genCount = generateMarketLots(p.market?.cycleKey || marketCycleKey()).length;
+    } catch (error) {
+      genCount = 'error';
+      if (!diagnosticErr) diagnosticErr = error?.message || String(error);
+    }
+    const diagnostic = `key=${p.market?.cycleKey || ''} / raw=${rawLots.length} / unsold=${lots.length} / gen=${genCount} / err=${diagnosticErr || 'none'}`;
+    auctionEmpty = `<div class="market-empty">本日上場馬はありません。</div><div class="market-diagnostic" style="font-size:11px;opacity:.75;word-break:break-all;">${esc(diagnostic)}</div>`;
+  }
+  return `<h3 class="modal-title">繁殖市場</h3><div class="modal-body market-modal"><div class="facility-funds market-funds"><span>所持金</span><b>${esc(formatFunds(p.funds))}</b></div><div class="market-tabs" role="tablist"><button type="button" class="market-tab ${tab === 'auction' ? 'is-active' : ''}" data-action="market-tab" data-tab="auction">セリ市 <span>${lots.length}</span></button><button type="button" class="market-tab ${tab === 'stable' ? 'is-active' : ''}" data-action="market-tab" data-tab="stable">自家牧場 <span>${dams.length}</span></button><button type="button" class="market-tab ${tab === 'stud' ? 'is-active' : ''}" data-action="market-tab" data-tab="stud">種牡馬 <span>${studs.length}</span></button></div>${feedback ? `<div class="facility-feedback" role="status">${esc(feedback)}</div>` : ''}${tab === 'stud' ? `${studSubTabs}${studSubTab === 'overseas' ? `${overseasSummaryHTML}<div class="market-grid stud-grid">${overseasCards}</div>` : `${summaryHTML}<div class="market-grid stud-grid">${studCards}</div>`}` : `<div class="market-grid">${tab === 'auction' ? (auctionCards || auctionEmpty) : stableCards}</div>`}</div>`;
 }
 
 let state = null;
