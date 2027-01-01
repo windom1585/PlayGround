@@ -17,7 +17,7 @@ import {
   SUMMER_SPRINT_SERIES, isSummerSprintRace, summerSprintPointsForPos,
   isJockeyInvitationalRace, INVITED_JOCKEYS,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix10';
+} from './data.js?v=marketfix11';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
@@ -32,7 +32,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix10';
+} from './career.js?v=marketfix11';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -1475,6 +1475,8 @@ const ui = {
   preDebutAuto: null,
   helpOpen: false,
   paddockHorseNum: 8,
+  homeTab: 'training',
+  raceScheduleOpen: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -1754,8 +1756,8 @@ function renderChrome() {
       </button>
       <div class="topbar-meta">${meta}</div>
       <div class="topbar-actions">
-        <button type="button" class="icon-btn" data-action="open-graded-wins" aria-label="重賞制覇一覧" title="重賞制覇一覧">${ICON.medal}</button>
-        <button type="button" class="icon-btn" data-action="open-graded-races" aria-label="重賞一覧" title="重賞一覧">${ICON.trophy}</button>
+        ${ui.screen === 'stable' ? '' : `<button type="button" class="icon-btn" data-action="open-graded-wins" aria-label="重賞制覇一覧" title="重賞制覇一覧">${ICON.medal}</button>
+        <button type="button" class="icon-btn" data-action="open-graded-races" aria-label="重賞一覧" title="重賞一覧">${ICON.trophy}</button>`}
         <button type="button" class="icon-btn" data-action="toggle-sound" aria-label="サウンド切替" title="${sound.enabled ? 'サウンド OFF' : 'サウンド ON'}">${sound.enabled ? ICON.soundOn : ICON.soundOff}</button>
         <button type="button" class="icon-btn" data-action="open-help" aria-label="遊び方" title="遊び方">${ICON.help}</button>
         ${inCareer ? `<button type="button" class="icon-btn" data-action="open-reset" aria-label="最初からやり直す" title="最初から">${ICON.reset}</button>` : ''}
@@ -2803,7 +2805,7 @@ function fmtNum(v) {
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
 
-function calendarRailHTML() {
+function calendarRailHTML(showAllAges = false) {
   const route = stateRoute();
   const currentIdx = stateMonthIndex(state);
   const currentPeriod = periodFromIndex(currentIdx);
@@ -2811,7 +2813,8 @@ function calendarRailHTML() {
     ? Number(state.startMonth)
     : getGrowthStartMonth(state?.growthType);
   const startIdx = periodIndexFromAgeMonth(CAREER_START_AGE, startMonth);
-  const rows = [2, 3, 4, 5, 6, 7].map((age) => {
+  const visibleAges = showAllAges ? [2, 3, 4, 5, 6, 7] : [currentPeriod.age];
+  const rows = visibleAges.map((age) => {
     const cells = [];
     for (let month = 1; month <= 12; month++) {
       const idx = periodIndexFromAgeMonth(age, month);
@@ -2852,7 +2855,85 @@ function calendarRailHTML() {
       <div class="calendar-months">${cells.join('')}</div>
     </div>`;
   }).join('');
-  return `<div class="week-rail-wrap calendar-wrap" aria-label="2歳${startMonth}月から7歳12月までの月進行カレンダー"><div class="calendar-grid">${rows}</div></div>`;
+  const ariaLabel = showAllAges
+    ? `2歳${startMonth}月から7歳12月までの月進行カレンダー`
+    : `${currentPeriod.age}歳の月進行カレンダー`;
+  return `<div class="week-rail-wrap calendar-wrap" aria-label="${esc(ariaLabel)}"><div class="calendar-grid${showAllAges ? ' is-all-ages' : ' is-current-age-only'}">${rows}</div></div>`;
+}
+
+function homeRaceScheduleHTML() {
+  const period = statePeriod();
+  const open = Boolean(ui.raceScheduleOpen);
+  return `
+  <section class="panel home-schedule-panel" aria-label="レース日程">
+    <div class="home-schedule-head">
+      <div>
+        <p class="eyebrow">RACE SCHEDULE</p>
+        <h2>レース日程 <span>${period.age}歳${period.month}月</span></h2>
+      </div>
+      <button type="button" class="home-schedule-toggle" data-action="toggle-race-schedule" aria-expanded="${open ? 'true' : 'false'}">${open ? '全日程（2〜7歳）を閉じる ▴' : '全日程（2〜7歳）を開く ▾'}</button>
+    </div>
+    ${calendarRailHTML(open)}
+  </section>`;
+}
+
+function centerCurrentCalendarCell() {
+  const wrap = document.querySelector('.home-schedule-panel .calendar-wrap');
+  const cell = wrap?.querySelector('.calendar-year.is-current-age .cal-cell.is-current');
+  if (!wrap || !cell) return;
+  const wrapRect = wrap.getBoundingClientRect();
+  const cellRect = cell.getBoundingClientRect();
+  const offset = (cellRect.left - wrapRect.left) - (wrapRect.width - cellRect.width) / 2;
+  wrap.scrollLeft = Math.max(0, wrap.scrollLeft + offset);
+}
+
+function activeHomeTab() {
+  return ['training', 'race', 'horse'].includes(ui.homeTab) ? ui.homeTab : 'training';
+}
+
+const HOME_TAB_ITEMS = [
+  { id: 'training', label: '調教', sub: '育成・調教' },
+  { id: 'race', label: 'レース', sub: '日程・出走' },
+  { id: 'horse', label: '愛馬・成長', sub: '詳細・成長曲線' },
+];
+
+function homeTabsHTML(activeTab) {
+  return `<nav class="home-tabs" role="tablist" aria-label="ホーム画面の表示切替">
+    ${HOME_TAB_ITEMS.map((tab) => {
+      const active = tab.id === activeTab;
+      return `<button type="button" class="home-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" aria-controls="home-tab-${tab.id}" data-action="switch-home-tab" data-tab="${tab.id}">
+        <b>${esc(tab.label)}</b><small>${esc(tab.sub)}</small>
+      </button>`;
+    }).join('')}
+  </nav>`;
+}
+
+function homeHorseSummaryHTML() {
+  const silks = activeSilks();
+  const fi = formInfo(state.energy, state.condition);
+  const setup = getHorseJockeySetup(state.horse);
+  const trainer = getHorseTrainer(state.horse);
+  const p = statePeriod();
+  const stats = STAT_META.map((m) => {
+    const display = abilityDisplay(state.stats[m.key]);
+    const short = m.key === 'start' ? 'ス' : m.short;
+    return `<span class="hhs-stat"><i>${esc(short)}</i><b class="${display.className}">${esc(display.text)}</b></span>`;
+  }).join('');
+  return `
+  <section class="home-horse-summary" aria-label="愛馬サマリー">
+    <div class="hhs-main">
+      <div class="hhs-silk">${silkSVG(silks)}</div>
+      <div class="hhs-id">
+        <div class="hhs-title"><b>${esc(state.horse.name)}</b><span class="form-pill hhs-form ${fi.cls}">${esc(fi.label)}</span></div>
+        <div class="hhs-meta">${p.age}歳${p.month}月 ／ ${esc(state.horse.style)} ／ 騎手 ${esc(setup.jockey.name)} ／ 調教師 ${esc(trainer.name)}</div>
+        <div class="hhs-vitals">
+          <span class="hhs-vital"><em>体力</em><span class="hhs-bar"><i style="width:${clamp(state.energy, 0, 100)}%"></i></span><b>${Math.round(state.energy)}</b></span>
+          <span class="hhs-vital"><em>気合</em><span class="hhs-bar"><i style="width:${clamp(state.condition, 0, 100)}%"></i></span><b>${Math.round(state.condition)}</b></span>
+        </div>
+      </div>
+    </div>
+    <div class="hhs-stats" aria-label="5大ステータス">${stats}</div>
+  </section>`;
 }
 
 function growthCurveSVG() {
@@ -3139,6 +3220,9 @@ function autoTrainingPanelHTML(final = false) {
   const actionLabel = t.id === 'rest'
     ? (final ? '休養してキャリアを終える' : '休養して来月へ')
     : 'この調教を行う';
+  const monthlyNoteText = used >= 2
+    ? '上限到達。休養で来月へ進みます。'
+    : (manualMode ? 'メニューと強度を選んで調整します。' : (final ? '最終月。厩舎が最後の調整を整えます。' : ''));
 
   return `
   <section class="panel training-panel auto-panel" aria-label="調教">
@@ -3155,7 +3239,7 @@ function autoTrainingPanelHTML(final = false) {
       </div>
       <div class="panel-note monthly-note">
         <span class="monthly-count">今月の調教 <b>${used}</b> / 2</span>
-        <span>${used >= 2 ? '上限到達。休養で来月へ進みます。' : (manualMode ? 'メニューと強度を選んで調整します。' : (final ? '最終月。厩舎が最後の調整を整えます。' : '最大2回まで調教できます。休養・レースで月が進みます。'))}</span>
+        ${monthlyNoteText ? `<span>${esc(monthlyNoteText)}</span>` : ''}
       </div>
     </div>
     ${trainingResultHTML()}
@@ -3174,7 +3258,7 @@ function autoTrainingPanelHTML(final = false) {
     <div class="training-summary">
       <div class="ts-info">
         <div class="ts-title">${esc(t.name)}${t.id === 'rest' ? '' : `<i>×</i>${esc(inten.label)}`}<span class="ts-growth">${esc(growth.statusLabel)} ×${growth.rate.toFixed(2)}</span></div>
-        <div class="ts-sub">${esc(t.tip)} ／ 実行後：体力 <b>${fmtNum(params.energyAfter)}</b>・気合 <b>${fmtNum(params.conditionAfter)}</b>${t.id === 'rest' ? ` ／ ${final ? '7歳12月で自動引退' : `${esc(periodLabel(Math.min(MAX_MONTH_INDEX, idx + 1)))}へ`}` : ` ／ 今月 ${used + 1}/2 回目`}</div>
+        <div class="ts-sub">実行後：体力 <b>${fmtNum(params.energyAfter)}</b>・気合 <b>${fmtNum(params.conditionAfter)}</b>${t.id === 'rest' ? ` ／ ${final ? '7歳12月で自動引退' : `${esc(periodLabel(Math.min(MAX_MONTH_INDEX, idx + 1)))}へ`}` : ` ／ 今月 ${used + 1}/2 回目`}</div>
       </div>
       <button type="button" class="btn btn-gold btn-lg" data-action="auto-training">${actionLabel} ${ICON.arrow}</button>
     </div>
@@ -3376,7 +3460,6 @@ function raceSelectPanelHTML() {
     <div class="race-program-toolbar">
       <div class="race-filter-tabs" role="tablist" aria-label="レース絞り込み">${tabsHTML}</div>
       <span class="race-program-count">${filtered.length}レース表示中</span>
-      <button type="button" class="graded-open-link" data-action="open-graded-wins">🏆 制覇一覧</button>
       <button type="button" class="graded-open-link" data-action="open-graded-races">重賞一覧</button>
     </div>
     ${listHTML}
@@ -3447,11 +3530,10 @@ function preDebutPanelHTML() {
   return `
   <section class="panel pre-debut-panel" aria-label="デビュー前おまかせ育成">
     <div class="pd-copy">
-      <p class="eyebrow">PRE-DEBUT AUTO TRAINING</p>
-      <h2>デビュー前おまかせ育成 <span>${esc(periodLabel(stateMonthIndex(state)))}</span></h2>
-      <p class="panel-note">通算0戦の間は、入厩時期や年齢に関わらず方針と期間を選んでまとめて育成できます（最大${remaining}ヶ月まで一括対応）。</p>
+      <div class="pd-title-line"><p class="eyebrow">PRE-DEBUT</p><h2>デビュー前おまかせ育成 <span>${esc(periodLabel(stateMonthIndex(state)))}</span></h2></div>
+      <p class="panel-note">通算0戦の間に方針と期間を選んで一括育成（最大${remaining}ヶ月）</p>
     </div>
-    <button type="button" class="btn btn-gold" data-action="open-pre-debut-auto">デビュー前おまかせ育成 ${ICON.arrow}</button>
+    <button type="button" class="btn btn-gold" data-action="open-pre-debut-auto">設定して育成 ${ICON.arrow}</button>
   </section>`;
 }
 
@@ -3665,9 +3747,10 @@ function renderStable() {
   const finalNextMonth = nextIdx <= MAX_MONTH_INDEX
     && isFinalInvited()
     && getScheduledRaces(state, nextIdx).some((r) => r.id === route.finalId);
+  const activeTab = activeHomeTab();
+  ui.homeTab = activeTab;
   const autoPreDebut = canPreDebutAutoTrain(state) ? preDebutPanelHTML() : '';
   const racePanel = isRaceMonth ? raceSelectPanelHTML() : raceLockedPanelHTML(period);
-  const main = `${autoPreDebut}${autoTrainingPanelHTML(isLastMonth)}${racePanel}`;
   let preview = null;
   const used = Math.max(0, Math.min(2, Number(state.trainingsThisMonth) || 0));
   if (ui.trainingMode === 'manual' && used < 2) {
@@ -3675,22 +3758,24 @@ function renderStable() {
   } else {
     preview = computeAutoTraining(state, idx);
   }
+  const trainingTab = `${finalNextMonth ? finalBannerHTML(route) : ''}${autoPreDebut}${autoTrainingPanelHTML(isLastMonth)}`;
+  const raceTab = `${homeRaceScheduleHTML()}${racePanel}${nextRaceCardHTML()}`;
+  const horseTab = `
+    ${horseCardHTML(preview)}
+    ${growthPanelHTML()}
+    <div class="home-horse-actions">
+      <button type="button" class="btn btn-outline graded-wins-side-btn" data-action="open-graded-wins">🏆 重賞制覇一覧 <small>牧場通算</small></button>
+      ${canRetire(state) ? `<button type="button" class="btn btn-outline retire-btn" data-action="open-retire">任意引退する <small>4歳1月以降</small></button>` : ''}
+    </div>
+    <p class="goal-note">${esc(route.goalText)}</p>`;
+  const tabContent = activeTab === 'training' ? trainingTab : (activeTab === 'race' ? raceTab : horseTab);
   return `
   <div class="screen screen--paper">
-    <div class="container stable-screen">
-      ${calendarRailHTML()}
-      <div class="stable-grid">
-        <div class="stable-main">${finalNextMonth ? finalBannerHTML(route) : ''}${main}</div>
-        <aside class="stable-side">
-          ${horseCardHTML(preview)}
-          ${growthPanelHTML()}
-          ${nextRaceCardHTML()}
-          <button type="button" class="btn btn-outline graded-wins-side-btn" data-action="open-graded-wins">🏆 重賞制覇一覧 <small>牧場通算</small></button>
-          ${canRetire(state) ? `<button type="button" class="btn btn-outline retire-btn" data-action="open-retire">任意引退する <small>4歳1月以降</small></button>` : ''}
-          <p class="goal-note">${esc(route.goalText)}<br>1ヶ月に最大2回の調教。休養・レースで月が進みます。進行状況は自動保存されます。</p>
-        </aside>
-      </div>
-      ${mobileSkipBarHTML(period, isLastMonth, races.length)}
+    <div class="container stable-screen${activeTab === 'race' ? ' has-mobile-skip' : ''}">
+      ${homeHorseSummaryHTML()}
+      ${homeTabsHTML(activeTab)}
+      <div class="home-tab-content" id="home-tab-${activeTab}" role="tabpanel">${tabContent}</div>
+      ${activeTab === 'race' ? mobileSkipBarHTML(period, isLastMonth, races.length) : ''}
     </div>
   </div>`;
 }
@@ -6323,7 +6408,10 @@ function render() {
   renderedScreen = ui.screen;
   if (ui.screen === 'title') startTitleAnimation();
   if (ui.screen === 'raceview') startRaceView();
-  if (ui.screen === 'stable') maybeOfferMuchaBuri();
+  if (ui.screen === 'stable') {
+    if (activeHomeTab() === 'race') requestAnimationFrame(centerCurrentCalendarCell);
+    maybeOfferMuchaBuri();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -6432,6 +6520,8 @@ function handleAction(action, el, e) {
       ui.raceProgramSelectedId = null;
       ui.manualTrainingId = null;
       ui.manualIntensityId = 'normal';
+      ui.homeTab = 'training';
+      ui.raceScheduleOpen = false;
       ui.screen = 'route';
       closeModal();
       render();
@@ -6461,6 +6551,8 @@ function handleAction(action, el, e) {
       ui.raceProgramSelectedId = null;
       ui.manualTrainingId = null;
       ui.manualIntensityId = 'normal';
+      ui.homeTab = 'training';
+      ui.raceScheduleOpen = false;
       ui.screen = state.finished ? 'ending' : 'stable';
       render();
       break;
@@ -6877,6 +6969,8 @@ function handleAction(action, el, e) {
       ui.manualTrainingId = null;
       ui.manualIntensityId = 'normal';
       ui.trainingMode = 'auto';
+      ui.homeTab = 'training';
+      ui.raceScheduleOpen = false;
       ui.screen = 'stable';
       sound.select();
       render();
@@ -6973,6 +7067,19 @@ function handleAction(action, el, e) {
       break;
     case 'paddock-select-horse':
       ui.paddockHorseNum = Number(el.dataset.num) || 8;
+      sound.select();
+      render();
+      break;
+    case 'switch-home-tab': {
+      const tab = el.dataset.tab;
+      if (!['training', 'race', 'horse'].includes(tab)) break;
+      ui.homeTab = tab;
+      sound.select();
+      render();
+      break;
+    }
+    case 'toggle-race-schedule':
+      ui.raceScheduleOpen = !ui.raceScheduleOpen;
       sound.select();
       render();
       break;
