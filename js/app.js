@@ -12,8 +12,9 @@ import {
   isFillyOnlyRace, isGradedRace, isNewHorseRace, isRaceEligibleForSex,
   startingStatsForGrowthType,
   getRaceFirstPrize, getRacePrize,
+  TRIPLE_CROWN_SERIES, getTripleCrownSeriesForRace, completedTripleCrownSeriesIds,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix4';
+} from './data.js?v=marketfix5';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
@@ -28,7 +29,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix4';
+} from './career.js?v=marketfix5';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -347,6 +348,9 @@ function normalizeState(s) {
   } else {
     s.titles = [...new Set(s.titles.filter((id) => typeof id === 'string' && !!getRaceById(id)))];
   }
+  const validTripleCrowns = new Set(Object.keys(TRIPLE_CROWN_SERIES));
+  const rawTripleCrowns = Array.isArray(s.tripleCrowns) ? s.tripleCrowns : [];
+  s.tripleCrowns = [...new Set(rawTripleCrowns.filter((id) => typeof id === 'string' && validTripleCrowns.has(id)))];
   if (!Array.isArray(s.autoLog)) s.autoLog = [];
   // Fill additive defaults for race entries saved before 実戦成長 existed.
   for (const entry of s.races) {
@@ -446,6 +450,7 @@ function loadSave() {
       || typeof s.autoRetired !== 'boolean'
       || typeof s.finalInvited !== 'boolean'
       || typeof s.arcInvited !== 'boolean'
+      || !Array.isArray(s.tripleCrowns)
       || !s.horse?.sex
       || !hasJockeyId(s.horse?.jockeyId)
       || !isValidRaceStyleChoice(s.horse?.raceStyle)
@@ -1351,6 +1356,7 @@ function createState(naming) {
     money: 0,
     races: [],
     titles: [],
+    tripleCrowns: [],
     finalInvited: false,
     arcInvited: false,
     muchaBuri: { status: 'none', offeredAge: null, route: null, firstLeg: null, secondLeg: null, rewardGranted: false },
@@ -4496,6 +4502,23 @@ function resultRaceStyleLabel(row) {
   return `${actual}（指示 ${requested}）`;
 }
 
+const TRIPLE_CROWN_REWARD = 200_000_000;
+
+function awardTripleCrownIfEligible(race, pos) {
+  if (!state || pos !== 1) return null;
+  const series = getTripleCrownSeriesForRace(race);
+  if (!series) return null;
+  if (!Array.isArray(state.tripleCrowns)) state.tripleCrowns = [];
+  if (state.tripleCrowns.includes(series.id)) return null;
+  const titleSet = new Set(Array.isArray(state.titles) ? state.titles : []);
+  if (series.raceIds.length !== 3 || !series.raceIds.every((id) => titleSet.has(id))) return null;
+  state.tripleCrowns.push(series.id);
+  state.money += TRIPLE_CROWN_REWARD;
+  ensurePersistent().funds += TRIPLE_CROWN_REWARD / 10000;
+  savePersistent();
+  return { seriesId: series.id, label: series.label, prize: TRIPLE_CROWN_REWARD };
+}
+
 function finishRace(run) {
   const race = run.race;
   const route = stateRoute();
@@ -4644,6 +4667,8 @@ function finishRace(run) {
     state.arcResult = state.finalResult;
     if (pos === 1 && !state.titles.includes(race.id)) state.titles.push(race.id);
   }
+  const tripleCrown = awardTripleCrownIfEligible(race, pos);
+  if (tripleCrown) entry.tripleCrown = tripleCrown;
   entry.trainerEvent = handleMuchaBuriResult(entry);
   // The event reward is added after the race-prize snapshot above; keep the
   // result card in sync with the header's post-event wallet total.
@@ -4662,6 +4687,7 @@ function finishRace(run) {
   stopRaceLoop();
   ui.screen = 'result';
   render();
+  if (tripleCrown) toast(`${tripleCrown.label}達成！ 三冠報奨金 2億円を獲得`);
 }
 
 // ---------------------------------------------------------------------------
@@ -5355,6 +5381,20 @@ function renderResult() {
               </div>
               <small class="rg-note">成長曲線 ×${displayGrowth.growthRate.toFixed(2)}${displayGrowth.growthStatus ? `（${displayGrowth.growthStatus}）` : ''} ／ 走った距離と勝敗に応じて成長</small>
             </div>`;
+  const tripleCrown = res.tripleCrown && typeof res.tripleCrown === 'object'
+    ? {
+      label: typeof res.tripleCrown.label === 'string'
+        ? res.tripleCrown.label
+        : (TRIPLE_CROWN_SERIES[res.tripleCrown.seriesId]?.label || '三冠'),
+      prize: Number.isFinite(Number(res.tripleCrown.prize)) ? Number(res.tripleCrown.prize) : TRIPLE_CROWN_REWARD,
+    }
+    : null;
+  const tripleCrownHTML = tripleCrown ? `
+            <section class="mucha-buri-result" aria-label="三冠達成">
+              <div class="mbr-head"><span>TRIPLE CROWN</span><b>${esc(tripleCrown.label)}</b></div>
+              <p><b>${esc(tripleCrown.label)}達成！ 三冠報奨金 ${esc(formatMoney(tripleCrown.prize))}を獲得</b></p>
+              <small>同じキャリア内の三冠報奨金は一度のみ付与されます。</small>
+            </section>` : '';
   const trainerEventHTML = res.trainerEvent ? `
             <section class="mucha-buri-result" aria-label="調教師・特別挑戦ローテ結果">
               <div class="mbr-head"><span>調教師・特別コメント</span><b>双海 湊 ／ 特別挑戦ローテ</b></div>
@@ -5493,6 +5533,7 @@ function renderResult() {
             ${fatigueComment ? `<p role="status" style="margin:8px 0 0;color:${fatigueCommentColor};font-weight:600">${esc(fatigueComment)}</p>` : ''}
             ${arcExtra}
             ${raceGrowthHTML}
+            ${tripleCrownHTML}
             ${trainerEventHTML}
             ${aptitudeRevealBlock}
           </section>
@@ -5586,6 +5627,10 @@ function renderEnding() {
   const hasJuvenile = won(juvenileId);
   const prepId = isDirt ? 'sokyu-dirt-kinen' : 'sokyu-kinen';
   const hasPrep = won(prepId);
+  const achievedTripleCrowns = new Set([
+    ...(Array.isArray(state.tripleCrowns) ? state.tripleCrowns : []),
+    ...completedTripleCrownSeriesIds(state.titles),
+  ]);
   const races = state.races.length;
   const wins = state.races.filter((r) => r.pos === 1).length;
   const sireName = state.breeding?.sireName || '—';
@@ -5624,7 +5669,15 @@ function renderEnding() {
     <div class="title-medal${hasPrep ? '' : ' is-locked'}">
       <span class="tm-icon">${ICON.trophy}</span>
       <span class="tm-text"><b>${isDirt ? '蒼穹ダート記念' : '蒼穹記念'}</b><small>${hasPrep ? 'GII WINNER' : 'NOT WON'}</small></span>
+    </div>
+    ${Object.values(TRIPLE_CROWN_SERIES).map((series) => {
+      const achieved = achievedTripleCrowns.has(series.id);
+      return `
+    <div class="title-medal${achieved ? '' : ' is-locked'}">
+      <span class="tm-icon">${ICON.trophy}</span>
+      <span class="tm-text"><b>${esc(series.label)}</b><small>${achieved ? 'TRIPLE CROWN' : 'NOT ACHIEVED'}</small></span>
     </div>`;
+    }).join('')}`;
   const sorted = [...state.races].sort((a, b) => raceEntryMonthIndex(a) - raceEntryMonthIndex(b));
   const history = sorted.length
     ? sorted.map((r) => {

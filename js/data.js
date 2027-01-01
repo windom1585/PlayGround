@@ -2322,6 +2322,36 @@ export function getRaceById(id) {
   return RACES.find((r) => r.id === id) || EVENT_ONLY_RACES.find((r) => r.id === id) || null;
 }
 
+export const TRIPLE_CROWN_SERIES = Object.freeze({
+  classic: Object.freeze({
+    id: 'classic',
+    label: 'クラシック三冠',
+    raceIds: Object.freeze(RACES.filter((race) => race.series === 'classic').map((race) => race.id)),
+  }),
+  fillyTriple: Object.freeze({
+    id: 'fillyTriple',
+    label: '牝馬三冠',
+    raceIds: Object.freeze(RACES.filter((race) => race.series === 'fillyTriple').map((race) => race.id)),
+  }),
+  usDirtTriple: Object.freeze({
+    id: 'usDirtTriple',
+    label: '米国ダート三冠',
+    raceIds: Object.freeze(RACES.filter((race) => race.series === 'usDirtTriple').map((race) => race.id)),
+  }),
+});
+
+export function getTripleCrownSeriesForRace(raceOrId) {
+  const race = typeof raceOrId === 'string' ? getRaceById(raceOrId) : raceOrId;
+  return race?.series ? TRIPLE_CROWN_SERIES[race.series] || null : null;
+}
+
+export function completedTripleCrownSeriesIds(titles) {
+  const titleSet = new Set(Array.isArray(titles) ? titles : []);
+  return Object.values(TRIPLE_CROWN_SERIES)
+    .filter((series) => series.raceIds.length === 3 && series.raceIds.every((id) => titleSet.has(id)))
+    .map((series) => series.id);
+}
+
 /** All graded races ordered chronologically for the graded-race directory. */
 export function getGradedRaces() {
   const gradeOrder = { g1: 0, arc: 0, dubai: 0, g2: 1, g3: 2 };
