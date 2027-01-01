@@ -14,8 +14,10 @@ import {
   startingStatsForGrowthType,
   getRaceFirstPrize, getRacePrize,
   TRIPLE_CROWN_SERIES, getTripleCrownSeriesForRace, completedTripleCrownSeriesIds,
+  SUMMER_SPRINT_SERIES, isSummerSprintRace, summerSprintPointsForPos,
+  isJockeyInvitationalRace, INVITED_JOCKEYS,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix7';
+} from './data.js?v=marketfix8';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
@@ -30,7 +32,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix7';
+} from './career.js?v=marketfix8';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -299,6 +301,208 @@ function formComment(energy, condition) {
 }
 
 // ---------------------------------------------------------------------------
+// Summer Sprint Series state helpers
+// ---------------------------------------------------------------------------
+const SUMMER_SPRINT_REWARD = Number(SUMMER_SPRINT_SERIES?.reward) || 50_000_000;
+const SUMMER_SPRINT_MIN_WINS = Number(SUMMER_SPRINT_SERIES?.minWins) || 1;
+const SUMMER_SPRINT_MIN_POINTS = Number(SUMMER_SPRINT_SERIES?.minPoints) || 13;
+
+function summerSprintYearKey(age) {
+  const value = Math.floor(Number(age));
+  return Number.isFinite(value) ? String(value) : '';
+}
+
+function emptySummerSprintYear() {
+  return {
+    points: 0,
+    wins: 0,
+    races: [],
+    champion: false,
+    rewardGranted: false,
+    championPoints: 0,
+    championWins: 0,
+    championPeriod: '',
+  };
+}
+
+function sanitizeSummerSprintRace(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const raceId = typeof raw.raceId === 'string'
+    ? raw.raceId
+    : (typeof raw.id === 'string' ? raw.id : '');
+  if (!raceId) return null;
+  const pos = Math.floor(Number(raw.pos));
+  if (!Number.isFinite(pos) || pos < 1) return null;
+  const rawIndex = Number(raw.monthIndex);
+  const monthIndex = Number.isFinite(rawIndex) ? Math.floor(rawIndex) : null;
+  const period = monthIndex != null ? periodFromIndex(monthIndex) : null;
+  const rawMonth = Number(raw.month);
+  return {
+    ...(monthIndex != null ? { monthIndex } : {}),
+    raceId,
+    raceName: typeof raw.raceName === 'string' ? raw.raceName : (getRaceById(raceId)?.name || ''),
+    month: Number.isFinite(rawMonth) ? Math.floor(rawMonth) : (period ? period.month : null),
+    pos,
+    points: Number.isFinite(Number(raw.points))
+      ? Math.max(0, Math.floor(Number(raw.points)))
+      : summerSprintPointsForPos(pos),
+  };
+}
+
+function normalizeSummerSprintYear(raw) {
+  const out = emptySummerSprintYear();
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    out.points = Math.max(0, Math.floor(raw));
+    return out;
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const rawRaces = Array.isArray(raw.races) ? raw.races : [];
+  const races = [];
+  const seen = new Set();
+  for (const item of rawRaces) {
+    const clean = sanitizeSummerSprintRace(item);
+    if (!clean) continue;
+    const key = `${clean.monthIndex ?? ''}:${clean.raceId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    races.push(clean);
+  }
+  const computedPoints = races.reduce((sum, race) => sum + race.points, 0);
+  const computedWins = races.filter((race) => race.pos === 1).length;
+  const explicitPoints = Number(raw.points);
+  const explicitWins = Number(raw.wins);
+  out.races = races;
+  out.points = Math.max(
+    Number.isFinite(explicitPoints) ? Math.max(0, Math.floor(explicitPoints)) : 0,
+    computedPoints,
+  );
+  out.wins = Math.max(
+    Number.isFinite(explicitWins) ? Math.max(0, Math.floor(explicitWins)) : 0,
+    computedWins,
+  );
+  out.champion = raw.champion === true;
+  out.rewardGranted = raw.rewardGranted === true;
+  out.championPoints = Math.max(0, Math.floor(Number(raw.championPoints) || 0));
+  out.championWins = Math.max(0, Math.floor(Number(raw.championWins) || 0));
+  out.championPeriod = typeof raw.championPeriod === 'string' ? raw.championPeriod : '';
+  return out;
+}
+
+function rebuildSummerSprintYearsFromRaces(s) {
+  const years = {};
+  const entries = Array.isArray(s?.races) ? s.races : [];
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const raceId = entry.raceId || entry.id;
+    const race = getRaceById(raceId);
+    if (!isSummerSprintRace(race || { id: raceId, series: entry.series })) continue;
+    const pos = Math.floor(Number(entry.pos));
+    if (!Number.isFinite(pos) || pos < 1) continue;
+    let idx;
+    if (Number.isFinite(Number(entry.monthIndex))) idx = Math.floor(Number(entry.monthIndex));
+    else if (Number.isFinite(Number(entry.age)) && Number.isFinite(Number(entry.month))) {
+      idx = periodIndexFromAgeMonth(Number(entry.age), Number(entry.month));
+    } else idx = periodIndexFromAgeMonth(2, 6);
+    const period = periodFromIndex(idx);
+    const age = Number.isFinite(Number(entry.age)) ? Math.floor(Number(entry.age)) : period.age;
+    const yearKey = summerSprintYearKey(age);
+    if (!yearKey) continue;
+    const year = years[yearKey] || (years[yearKey] = emptySummerSprintYear());
+    if (year.races.some((saved) => saved.monthIndex === idx && saved.raceId === raceId)) continue;
+    const points = summerSprintPointsForPos(pos);
+    year.races.push({
+      monthIndex: idx,
+      raceId,
+      raceName: entry.raceName || race?.name || '',
+      month: period.month,
+      pos,
+      points,
+    });
+    year.points += points;
+    if (pos === 1) year.wins += 1;
+  }
+  for (const year of Object.values(years)) {
+    if (year.wins >= SUMMER_SPRINT_MIN_WINS && year.points >= SUMMER_SPRINT_MIN_POINTS) {
+      year.champion = true;
+      year.championPoints = year.points;
+      year.championWins = year.wins;
+    }
+  }
+  return years;
+}
+
+function normalizeSummerSprintAchievement(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rawYear = Number(raw.year ?? raw.age ?? raw.yearKey);
+  if (!Number.isFinite(rawYear)) return null;
+  const year = Math.floor(rawYear);
+  const rawIndex = Number(raw.monthIndex);
+  const points = Math.max(0, Math.floor(Number(raw.points) || 0));
+  const wins = Math.max(0, Math.floor(Number(raw.wins) || 0));
+  return {
+    year,
+    age: year,
+    yearLabel: typeof raw.yearLabel === 'string' && raw.yearLabel.trim() ? raw.yearLabel.trim() : `${year}歳`,
+    period: typeof raw.period === 'string' ? raw.period : '',
+    monthIndex: Number.isFinite(rawIndex) ? Math.floor(rawIndex) : null,
+    points,
+    wins,
+    reward: Number.isFinite(Number(raw.reward)) ? Math.max(0, Number(raw.reward)) : SUMMER_SPRINT_REWARD,
+    horseName: typeof raw.horseName === 'string' && raw.horseName.trim() ? raw.horseName.trim() : '—',
+    raceIds: Array.isArray(raw.raceIds)
+      ? [...new Set(raw.raceIds.filter((id) => typeof id === 'string' && isSummerSprintRace(id)))]
+      : [],
+  };
+}
+
+function normalizeSummerSprintState(s) {
+  if (!s || typeof s !== 'object') return s;
+  const raw = s.summerSprint && typeof s.summerSprint === 'object' && !Array.isArray(s.summerSprint)
+    ? s.summerSprint
+    : {};
+  const rawYears = raw.years && typeof raw.years === 'object' && !Array.isArray(raw.years)
+    ? raw.years
+    : {};
+  const years = {};
+  for (const [key, value] of Object.entries(rawYears)) {
+    const age = Math.floor(Number(key));
+    if (!Number.isFinite(age) || age < 0) continue;
+    const yearKey = summerSprintYearKey(age);
+    if (!yearKey) continue;
+    years[yearKey] = normalizeSummerSprintYear(value);
+  }
+  if (!Object.keys(years).length) {
+    Object.assign(years, rebuildSummerSprintYearsFromRaces(s));
+  }
+  const rawAchievements = Array.isArray(raw.achievements) ? raw.achievements : [];
+  const achievements = [];
+  const seenYears = new Set();
+  for (const item of rawAchievements) {
+    const clean = normalizeSummerSprintAchievement(item);
+    if (!clean) continue;
+    const yearKey = summerSprintYearKey(clean.year);
+    if (!yearKey || seenYears.has(yearKey)) continue;
+    seenYears.add(yearKey);
+    achievements.push(clean);
+    const year = years[yearKey] || (years[yearKey] = emptySummerSprintYear());
+    year.champion = true;
+    year.rewardGranted = true;
+    if (!year.championPoints) year.championPoints = clean.points;
+    if (!year.championWins) year.championWins = clean.wins;
+    if (!year.championPeriod) year.championPeriod = clean.period;
+  }
+  for (const year of Object.values(years)) {
+    if (year.wins >= SUMMER_SPRINT_MIN_WINS && year.points >= SUMMER_SPRINT_MIN_POINTS) {
+      year.champion = true;
+      if (!year.championPoints) year.championPoints = year.points;
+      if (!year.championWins) year.championWins = year.wins;
+    }
+  }
+  s.summerSprint = { years, achievements };
+  return s;
+}
+
+// ---------------------------------------------------------------------------
 // Persistence & state
 // ---------------------------------------------------------------------------
 function normalizeState(s) {
@@ -353,6 +557,7 @@ function normalizeState(s) {
   const validTripleCrowns = new Set(Object.keys(TRIPLE_CROWN_SERIES));
   const rawTripleCrowns = Array.isArray(s.tripleCrowns) ? s.tripleCrowns : [];
   s.tripleCrowns = [...new Set(rawTripleCrowns.filter((id) => typeof id === 'string' && validTripleCrowns.has(id)))];
+  normalizeSummerSprintState(s);
   if (!Array.isArray(s.autoLog)) s.autoLog = [];
   // Fill additive defaults for race entries saved before 実戦成長 existed.
   for (const entry of s.races) {
@@ -452,6 +657,9 @@ function loadSave() {
       || typeof s.autoRetired !== 'boolean'
       || typeof s.finalInvited !== 'boolean'
       || typeof s.arcInvited !== 'boolean'
+      || !s.summerSprint || typeof s.summerSprint !== 'object'
+      || !s.summerSprint.years || typeof s.summerSprint.years !== 'object'
+      || !Array.isArray(s.summerSprint.achievements)
       || !Array.isArray(s.tripleCrowns)
       || !s.horse?.sex
       || !hasJockeyId(s.horse?.jockeyId)
@@ -1436,6 +1644,7 @@ function createState(naming) {
     races: [],
     titles: [],
     tripleCrowns: [],
+    summerSprint: { years: {}, achievements: [] },
     finalInvited: false,
     arcInvited: false,
     muchaBuri: { status: 'none', offeredAge: null, route: null, firstLeg: null, secondLeg: null, rewardGranted: false },
@@ -1483,10 +1692,27 @@ function buildField(race) {
     formBoost: formBoostFrom(state.energy, state.condition),
     aptitudeMod: APTITUDE_PERFORMANCE[state.distanceAptitude?.[getDistanceCategory(race?.distance).id]] || 0,
   };
+  const isInvitational = isJockeyInvitationalRace(race);
+  const invitedPool = isInvitational
+    ? INVITED_JOCKEYS.slice().sort((a, b) => (
+      hashString(`${state.seed}:${race.id}:${a.id}:invited-order`)
+      - hashString(`${state.seed}:${race.id}:${b.id}:invited-order`)
+    ))
+    : [];
+  const usedInvited = new Set();
   const rivals = race.rivals.map((h) => {
     const assigned = assignRivalGear(race, h, `${state.seed}:${monthIdx}:${race.id}:${h.num}:${h.name}`);
+    let invitedJockey = null;
+    if (invitedPool.length) {
+      const available = invitedPool.filter((jockey) => !usedInvited.has(jockey.id));
+      const fit = available.find((jockey) => Array.isArray(jockey.fitStyles) && jockey.fitStyles.includes(h.style));
+      invitedJockey = fit || available[0] || invitedPool[0];
+      if (invitedJockey) usedInvited.add(invitedJockey.id);
+    }
     return {
       ...h,
+      jockey: invitedJockey ? invitedJockey.name : h.jockey,
+      invitedJockey,
       gearId: assigned.gearId,
       gearFirstBlinker: assigned.firstBlinker,
       highTension: assigned.highTension,
@@ -1652,6 +1878,8 @@ function gradedRaceTags(race) {
   if (race?.series === 'classic') add('クラシック');
   if (race?.series === 'fillyTriple') add('牝馬三冠');
   if (race?.series === 'usDirtTriple') add('米国三冠');
+  if (isSummerSprintRace(race)) add('夏スプリント');
+  if (isJockeyInvitationalRace(race)) add('騎手招待');
   for (const tag of race?.tags || []) {
     if (/牝馬限定/.test(tag)) continue;
     add(tag);
@@ -1717,7 +1945,7 @@ function gradedRacesModalHTML() {
           ? '<span class="gr-chip is-now">今月</span>'
           : '';
       const tagsHTML = gradedRaceTags(race)
-        .map((tag) => `<span class="gr-chip${/招待制|クラシック|牝馬三冠|古馬王道/.test(tag) ? ' is-major' : ''}">${esc(tag)}</span>`)
+        .map((tag) => `<span class="gr-chip${/招待制|クラシック|牝馬三冠|古馬王道|夏スプリント|騎手招待/.test(tag) ? ' is-major' : ''}">${esc(tag)}</span>`)
         .join('');
       return `<article class="gr-card is-${gradeKey}${isDirt ? ' is-dirt' : ''}">
         <div class="gr-card-top">
@@ -3081,15 +3309,28 @@ function autoTrainingPanelHTML(final = false) {
   </section>`;
 }
 
+function raceRowSeriesBadgesHTML(race) {
+  const badges = [];
+  if (isSummerSprintRace(race)) {
+    badges.push('<span class="race-series-chip is-summer" title="サマースプリントシリーズ対象">夏スプリント</span>');
+  }
+  if (isJockeyInvitationalRace(race)) {
+    badges.push('<span class="race-series-chip is-invite" title="ワールドスター騎手招待">騎手招待</span>');
+  }
+  return badges.join('');
+}
+
 function raceTagsHTML(race) {
   const items = [];
   if (race.sexRestriction === '牝') items.push('牝馬限定');
   if (race.condition) items.push(race.condition);
+  if (isSummerSprintRace(race) && !items.includes('夏スプリント')) items.push('夏スプリント');
+  if (isJockeyInvitationalRace(race) && !items.includes('騎手招待')) items.push('騎手招待');
   for (const tag of race.tags || []) {
     if (!items.includes(tag)) items.push(tag);
   }
   if (!items.length) return '';
-  return `<div class="ro-tags">${items.map((tag) => `<span class="ro-tag-chip${/クラシック|三冠|牝馬限定|古馬王道/.test(tag) ? ' is-major' : ''}">${esc(tag)}</span>`).join('')}</div>`;
+  return `<div class="ro-tags">${items.map((tag) => `<span class="ro-tag-chip${/クラシック|三冠|牝馬限定|古馬王道|夏スプリント|騎手招待/.test(tag) ? ' is-major' : ''}">${esc(tag)}</span>`).join('')}</div>`;
 }
 
 const RACE_PROGRAM_FILTERS = [
@@ -3153,6 +3394,12 @@ function raceProgramDetailHTML(race, route, period) {
   let note = '';
   if (isQualifier) note = `優勝すれば${route.finalName}（${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月）へ招待`;
   if (isFinal) note = '招待制 ／ あなたが手綱を取り、SPACE・PUSHで仕掛ける';
+  if (isJockeyInvitationalRace(race)) note = 'ワールドスター騎手招待 ／ 各国の招待騎手が各馬に騎乗するOP特別';
+  if (isSummerSprintRace(race)) {
+    const yearRecord = state?.summerSprint?.years?.[summerSprintYearKey(period.age)];
+    const currentText = yearRecord ? `現在 ${yearRecord.points}pt・${yearRecord.wins}勝` : '現在 0pt・0勝';
+    note = `${SUMMER_SPRINT_SERIES.label}対象 ／ ${currentText}（1着10pt・2着6pt・3着4pt・4着3pt・5着2pt・6着以下1pt）`;
+  }
   const condition = race.condition || raceAgeLabel(race);
   return `<div class="race-detail" id="race-detail-${esc(race.id)}">
     <div class="rd-top">
@@ -3219,7 +3466,7 @@ function raceSelectPanelHTML() {
       <button type="button" class="race-row${selected ? ' is-selected' : ''}" data-action="toggle-race-detail" data-id="${esc(race.id)}" aria-expanded="${selected ? 'true' : 'false'}" aria-controls="race-detail-${esc(race.id)}">
         <span class="race-row-no" aria-label="レース番号 ${esc(race.no)}">${esc(race.no)}</span>
         <span class="race-row-badge-cell"><span class="grade-badge race-row-badge grade-${info.key}">${esc(info.label)}</span></span>
-        <span class="race-row-name"><span class="race-row-venue" title="${esc(race.venue || '')}">${esc(raceVenueShort(race))}</span><span class="rrn-text">${esc(race.name)}</span>${fillyOnly ? '<span class="filly-chip" title="牝馬限定" aria-label="牝馬限定">牝</span>' : ''}${gradedWonMiniHTML(race, persistentData)}</span>
+        <span class="race-row-name"><span class="race-row-venue" title="${esc(race.venue || '')}">${esc(raceVenueShort(race))}</span><span class="rrn-text">${esc(race.name)}</span>${fillyOnly ? '<span class="filly-chip" title="牝馬限定" aria-label="牝馬限定">牝</span>' : ''}${raceRowSeriesBadgesHTML(race)}${gradedWonMiniHTML(race, persistentData)}</span>
         <span class="race-row-dist" title="${esc(raceSurface(race))} ${esc(String(race.distance))}m">${esc(raceSurface(race))}${esc(String(race.distance))}</span>
         <span class="race-row-apt ${aptitudeGradeClass(apt.grade)}" title="${esc(aptTitle)}" aria-label="${esc(aptTitle)}">${esc(apt.grade)}</span>
         <span class="race-row-prize" aria-label="1着賞金 ${esc(formatMoney(firstPrize))}">${esc(formatMoney(firstPrize))}</span>
@@ -3960,7 +4207,7 @@ function renderRaceDay() {
     return `<button type="button" class="paddock-runner${selected ? ' is-selected' : ''}${isPlayer ? ' is-my-horse' : ''}" data-action="paddock-select-horse" data-num="${h.num}" aria-label="${esc(h.name)}（${esc(stateInfo.short)}：${esc(stateInfo.label)}）を表示">
       <span class="pr-num">${h.num}</span>
       <span class="pr-silk">${silkSVG(h.silks)}</span>
-      <span class="pr-name">${gearBadgeHTML(h.gearId, h.gearFirstBlinker)}${esc(h.name)}${isPlayer ? '<small>MY HORSE</small>' : ''}</span>
+      <span class="pr-name">${gearBadgeHTML(h.gearId, h.gearFirstBlinker)}${esc(h.name)}${h.invitedJockey ? `<small>招待騎手：${esc(h.invitedJockey.name)}</small>` : (isPlayer ? '<small>MY HORSE</small>' : '')}</span>
       <span class="pr-state is-${stateInfo.tone}" title="${esc(stateInfo.short)}：${esc(stateInfo.label)}">${stateInfo.arrow}</span>
       <span class="pr-pop">${pop}人気</span>
     </button>`;
@@ -3974,7 +4221,11 @@ function renderRaceDay() {
     ? `<div class="rh-note">${ICON.trophy}<span>優勝すれば、${esc(route.finalName)}（${route.finalMinAge}〜${route.finalMaxAge}歳 ${route.finalMonth}月・GI）への招待状が届きます。</span></div>`
     : isFinal
       ? `<div class="rh-note">${ICON.invite}<span>本馬場入場後は発走画面へ進みます。SPACE ／ PUSHで手綱を取ります。</span></div>`
-      : '';
+      : isJockeyInvitationalRace(race)
+        ? `<div class="rh-note">${ICON.invite}<span>ワールドスター騎手招待。各国の招待騎手が各馬を導くOP特別です。</span></div>`
+        : isSummerSprintRace(race)
+          ? `<div class="rh-note">${ICON.trophy}<span>${esc(SUMMER_SPRINT_SERIES.label)}対象。勝利とポイントでサマースプリント王者を目指します。</span></div>`
+          : '';
 
   return `
   <div class="screen screen--paddock">
@@ -4001,6 +4252,7 @@ function renderRaceDay() {
           ${weatherFXHTML(race)}
           <div class="paddock-nameplate">
             ${isActivePlayer ? '<span class="my-horse-tag">MY HORSE</span>' : ''}
+            ${active.invitedJockey ? '<span class="invited-jockey-chip">招待騎手</span>' : ''}
             <span class="pn-num">${active.num}</span>
             <strong>${gearBadgeHTML(active.gearId, active.gearFirstBlinker)}${esc(active.name)}</strong>
             <span>${esc(active.style)} / ${esc(active.profile)}</span>
@@ -4027,7 +4279,7 @@ function renderRaceDay() {
               <div><dt>馬番</dt><dd>${active.num}番</dd></div>
               <div><dt>脚質</dt><dd>${esc(active.style)}</dd></div>
               <div><dt>馬具</dt><dd>${esc(getGear(active.gearId).name)}${active.gearFirstBlinker ? '（初）' : ''}</dd></div>
-              <div><dt>騎手</dt><dd>${esc(active.jockey)}</dd></div>
+              <div><dt>騎手</dt><dd>${esc(active.jockey)}${active.invitedJockey ? '<span class="invited-jockey-chip" title="ワールドスター騎手招待">招待</span>' : ''}</dd></div>
               <div><dt>馬体重</dt><dd>${activeWeightInfo.weight}kg</dd></div>
               <div><dt>前走比</dt><dd class="paddock-weight-delta is-${activeWeightInfo.isDebut ? 'debut' : activeWeightInfo.delta > 0 ? 'up' : activeWeightInfo.delta < 0 ? 'down' : 'flat'}">${esc(activeWeightInfo.deltaText)}</dd></div>
             </dl>
@@ -4109,6 +4361,7 @@ function renderRaceView() {
         <div class="rv-title">
           ${gradeBadge(race)}
           <h2>${esc(race.name)}</h2>
+          ${raceRowSeriesBadgesHTML(race)}
           ${weatherBadgeHTML(race)}
           <span class="rv-meta">${esc(periodLabel(stateMonthIndex(state)))} ／ ${esc(raceVenueShort(race))} ／ ${raceSurface(race)} ${race.distance}m ／ ${esc(race.course)}</span>
         </div>
@@ -4420,6 +4673,7 @@ function computeRaceResult(run) {
       num: h.num,
       name: h.name,
       jockey: h.jockey,
+      invitedJockey: h.invitedJockey || null,
       style: h.style,
       gearId: h.gearId || DEFAULT_GEAR_ID,
       gearFirstBlinker: !!h.gearFirstBlinker,
@@ -4769,6 +5023,94 @@ function awardTripleCrownIfEligible(race, pos) {
   return { seriesId: series.id, label: series.label, prize: TRIPLE_CROWN_REWARD };
 }
 
+function recordSummerSprintResult(race, entry) {
+  if (!state || !entry || !isSummerSprintRace(race)) return null;
+  if (!state.summerSprint || typeof state.summerSprint !== 'object') {
+    state.summerSprint = { years: {}, achievements: [] };
+  }
+  if (!state.summerSprint.years || typeof state.summerSprint.years !== 'object') {
+    state.summerSprint.years = {};
+  }
+  if (!Array.isArray(state.summerSprint.achievements)) state.summerSprint.achievements = [];
+  const idx = Number.isFinite(Number(entry.monthIndex)) ? Math.floor(Number(entry.monthIndex)) : stateMonthIndex(state);
+  const period = periodFromIndex(idx);
+  const age = Number.isFinite(Number(entry.age)) ? Math.floor(Number(entry.age)) : period.age;
+  const pos = Math.floor(Number(entry.pos));
+  if (!Number.isFinite(pos) || pos < 1) return null;
+  const yearKey = summerSprintYearKey(age);
+  if (!yearKey) return null;
+  const year = state.summerSprint.years[yearKey] && typeof state.summerSprint.years[yearKey] === 'object'
+    ? state.summerSprint.years[yearKey]
+    : (state.summerSprint.years[yearKey] = emptySummerSprintYear());
+  if (!Array.isArray(year.races)) year.races = [];
+  year.points = Math.max(0, Math.floor(Number(year.points) || 0));
+  year.wins = Math.max(0, Math.floor(Number(year.wins) || 0));
+  if (year.races.some((saved) => saved && saved.monthIndex === idx && saved.raceId === race.id)) {
+    return null;
+  }
+  const pointsEarned = summerSprintPointsForPos(pos);
+  year.races.push({
+    monthIndex: idx,
+    raceId: race.id,
+    raceName: race.name,
+    month: period.month,
+    pos,
+    points: pointsEarned,
+  });
+  year.points += pointsEarned;
+  if (pos === 1) year.wins += 1;
+  let champion = null;
+  const qualified = year.wins >= SUMMER_SPRINT_MIN_WINS && year.points >= SUMMER_SPRINT_MIN_POINTS;
+  if (qualified) {
+    year.champion = true;
+    if (!year.rewardGranted) {
+      const existing = state.summerSprint.achievements.find((item) => (
+        item && summerSprintYearKey(item.year ?? item.age) === yearKey
+      ));
+      let achievement = existing || null;
+      if (!achievement) {
+        achievement = {
+          year: age,
+          age,
+          yearLabel: `${age}歳`,
+          period: periodLabel(idx),
+          monthIndex: idx,
+          points: year.points,
+          wins: year.wins,
+          reward: SUMMER_SPRINT_REWARD,
+          horseName: state.horse?.name || '—',
+          raceIds: [...new Set(year.races.map((item) => item.raceId).filter(Boolean))],
+        };
+        state.summerSprint.achievements.push(achievement);
+        state.money += SUMMER_SPRINT_REWARD;
+        const persistentData = ensurePersistent();
+        persistentData.funds += SUMMER_SPRINT_REWARD / 10000;
+        savePersistent();
+      }
+      year.rewardGranted = true;
+      year.championPoints = year.points;
+      year.championWins = year.wins;
+      year.championPeriod = achievement.period || periodLabel(idx);
+      champion = { ...achievement };
+    }
+  }
+  return {
+    year: age,
+    yearKey,
+    raceId: race.id,
+    raceName: race.name,
+    pos,
+    pointsEarned,
+    points: year.points,
+    wins: year.wins,
+    minPoints: SUMMER_SPRINT_MIN_POINTS,
+    minWins: SUMMER_SPRINT_MIN_WINS,
+    qualified,
+    champion: !!champion,
+    achievement: champion,
+  };
+}
+
 function finishRace(run) {
   const race = run.race;
   const route = stateRoute();
@@ -4901,7 +5243,10 @@ function finishRace(run) {
     } : null,
   };
   if (playerGearId === 'blinkers') state.horse.usedBlinkers = true;
+  normalizeSummerSprintState(state);
   state.races.push(entry);
+  const summerSprint = recordSummerSprintResult(race, entry);
+  if (summerSprint) entry.summerSprint = summerSprint;
   const gradeKeyLower = String(race.gradeKey || '').toLowerCase();
   const invitationRaceWin = pos === 1
     && (race.id === route.qualifierId || gradeKeyLower === 'g1')
@@ -4950,6 +5295,10 @@ function finishRace(run) {
   ui.screen = 'result';
   render();
   if (tripleCrown) toast(`${tripleCrown.label}達成！ 三冠報奨金 2億円を獲得`);
+  if (summerSprint?.champion) {
+    const reward = Number(summerSprint.achievement?.reward) || SUMMER_SPRINT_REWARD;
+    toast(`${SUMMER_SPRINT_SERIES.championLabel}達成！ 報奨金${formatMoney(reward)}を獲得`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -5573,7 +5922,7 @@ function renderResult() {
       <span class="pc-silk">${silkSVG(row.silks)}</span>
       <div class="pc-info">
         <div class="pc-name">${gearBadgeHTML(row.gearId, row.gearFirstBlinker)}${esc(row.name)}</div>
-        <div class="pc-sub">${esc(row.jockey)} ／ ${esc(resultRaceStyleLabel(row))}</div>
+        <div class="pc-sub">${row.invitedJockey ? '<span class="invited-jockey-chip">招待</span>' : ''}${esc(row.jockey)} ／ ${esc(resultRaceStyleLabel(row))}</div>
       </div>
     </div>`).join('');
   const fullRows = res.rows.map((row) => `
@@ -5582,7 +5931,7 @@ function renderResult() {
       <span class="num-badge" style="width:26px;height:26px;font-size:15px">${row.num}</span>
       <span class="rr-silk">${silkSVG(row.silks)}</span>
       <div class="rr-main">
-        <div class="rr-name">${gearBadgeHTML(row.gearId, row.gearFirstBlinker)}${esc(row.name)}${row.isPlayer ? '<span class="you-tag">あなた</span>' : ''}</div>
+        <div class="rr-name">${gearBadgeHTML(row.gearId, row.gearFirstBlinker)}${esc(row.name)}${row.isPlayer ? '<span class="you-tag">あなた</span>' : ''}${row.invitedJockey ? '<span class="invited-jockey-chip" title="ワールドスター騎手招待">招待騎手</span>' : ''}</div>
         <div class="rr-sub">${esc(row.jockey)} ／ ${esc(resultRaceStyleLabel(row))} ／ ${row.popularity}番人気</div>
       </div>
       <span class="rr-time">${formatTime(row.time)}</span>
@@ -5656,6 +6005,27 @@ function renderResult() {
               <div class="mbr-head"><span>TRIPLE CROWN</span><b>${esc(tripleCrown.label)}</b></div>
               <p><b>${esc(tripleCrown.label)}達成！ 三冠報奨金 ${esc(formatMoney(tripleCrown.prize))}を獲得</b></p>
               <small>同じキャリア内の三冠報奨金は一度のみ付与されます。</small>
+            </section>` : '';
+  const summerSprint = res.summerSprint && typeof res.summerSprint === 'object'
+    ? {
+      pointsEarned: Math.max(0, Math.floor(Number(res.summerSprint.pointsEarned) || 0)),
+      points: Math.max(0, Math.floor(Number(res.summerSprint.points) || 0)),
+      wins: Math.max(0, Math.floor(Number(res.summerSprint.wins) || 0)),
+      minPoints: Math.max(1, Math.floor(Number(res.summerSprint.minPoints) || SUMMER_SPRINT_MIN_POINTS)),
+      minWins: Math.max(1, Math.floor(Number(res.summerSprint.minWins) || SUMMER_SPRINT_MIN_WINS)),
+      champion: res.summerSprint.champion === true,
+      reward: Number.isFinite(Number(res.summerSprint.achievement?.reward))
+        ? Number(res.summerSprint.achievement.reward)
+        : SUMMER_SPRINT_REWARD,
+    }
+    : null;
+  const summerSprintHTML = summerSprint ? `
+            <section class="mucha-buri-result summer-sprint-result${summerSprint.champion ? ' is-champion' : ''}" aria-label="サマースプリントシリーズ">
+              <div class="mbr-head"><span>SUMMER SPRINT SERIES</span><b>${esc(summerSprint.champion ? SUMMER_SPRINT_SERIES.championLabel : 'サマースプリントシリーズ')}</b></div>
+              <p>対象レース ${esc(String(summerSprint.pointsEarned))}pt獲得 ／ 今年度累計 <b>${esc(String(summerSprint.points))}pt・${esc(String(summerSprint.wins))}勝</b></p>
+              ${summerSprint.champion
+                ? `<p><b>${esc(SUMMER_SPRINT_SERIES.championLabel)}達成！ 報奨金 ${esc(formatMoney(summerSprint.reward))}を獲得</b></p><small>報奨金は同一年内で一度のみ付与されます。</small>`
+                : `<small>シリーズ条件：${esc(String(summerSprint.minWins))}勝以上 かつ ${esc(String(summerSprint.minPoints))}pt以上（1着10・2着6・3着4・4着3・5着2・6着以下1）</small>`}
             </section>` : '';
   const trainerEventHTML = res.trainerEvent ? `
             <section class="mucha-buri-result" aria-label="調教師・特別挑戦ローテ結果">
@@ -5796,6 +6166,7 @@ function renderResult() {
             ${arcExtra}
             ${raceGrowthHTML}
             ${tripleCrownHTML}
+            ${summerSprintHTML}
             ${trainerEventHTML}
             ${aptitudeRevealBlock}
           </section>
@@ -5893,6 +6264,9 @@ function renderEnding() {
     ...(Array.isArray(state.tripleCrowns) ? state.tripleCrowns : []),
     ...completedTripleCrownSeriesIds(state.titles),
   ]);
+  const summerSprintAchievements = Array.isArray(state.summerSprint?.achievements)
+    ? state.summerSprint.achievements.filter((item) => item && typeof item === 'object')
+    : [];
   const races = state.races.length;
   const wins = state.races.filter((r) => r.pos === 1).length;
   const sireName = state.breeding?.sireName || '—';
@@ -5939,7 +6313,21 @@ function renderEnding() {
       <span class="tm-icon">${ICON.trophy}</span>
       <span class="tm-text"><b>${esc(series.label)}</b><small>${achieved ? 'TRIPLE CROWN' : 'NOT ACHIEVED'}</small></span>
     </div>`;
-    }).join('')}`;
+    }).join('')}
+    ${summerSprintAchievements.length
+      ? summerSprintAchievements.map((achievement) => {
+        const yearText = achievement.period || achievement.yearLabel || (achievement.year != null ? `${achievement.year}歳` : '');
+        return `
+    <div class="title-medal">
+      <span class="tm-icon">${ICON.medal}</span>
+      <span class="tm-text"><b>${esc(SUMMER_SPRINT_SERIES.championLabel)}${yearText ? `（${esc(String(yearText))}）` : ''}</b><small>SUMMER SPRINT CHAMPION</small></span>
+    </div>`;
+      }).join('')
+      : `
+    <div class="title-medal is-locked">
+      <span class="tm-icon">${ICON.medal}</span>
+      <span class="tm-text"><b>${esc(SUMMER_SPRINT_SERIES.championLabel)}</b><small>NOT ACHIEVED</small></span>
+    </div>`}`;
   const sorted = [...state.races].sort((a, b) => raceEntryMonthIndex(a) - raceEntryMonthIndex(b));
   const history = sorted.length
     ? sorted.map((r) => {
@@ -6000,6 +6388,24 @@ function renderEnding() {
             </div>
             ${history}
           </section>
+          ${summerSprintAchievements.length ? `
+          <section class="panel summer-sprint-record" aria-label="サマースプリント達成記録">
+            <div class="field-head">
+              <h2>サマースプリント達成記録</h2>
+              <span>${summerSprintAchievements.length}回達成</span>
+            </div>
+            <div class="ssr-list">
+              ${summerSprintAchievements.map((achievement) => {
+                const whenText = achievement.period || achievement.yearLabel || (achievement.year != null ? `${achievement.year}歳` : '—');
+                const reward = Number.isFinite(Number(achievement.reward)) ? Number(achievement.reward) : SUMMER_SPRINT_REWARD;
+                return `<div class="ssr-row">
+                  <b>${esc(String(whenText))}</b>
+                  <span>${esc(SUMMER_SPRINT_SERIES.championLabel)}</span>
+                  <small>${esc(String(achievement.points ?? 0))}pt ／ ${esc(String(achievement.wins ?? 0))}勝 ／ 報奨金 ${esc(formatMoney(reward))}</small>
+                </div>`;
+              }).join('')}
+            </div>
+          </section>` : ''}
           <div class="ending-quote">${esc(quote)}<small>— 調教師より</small></div>
         </div>
         <aside class="ending-side">

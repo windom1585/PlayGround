@@ -4036,3 +4036,61 @@ em { font-style: normal; }
 .paddock-track-comment { margin-top: 6px; }
 .jc-tactic-log .jc-track-log { color: #ffe8ad; font-weight: 700; }
 .jc-tactic-log .jc-track-log strong { font-size: 11px; color: #f0c96e; margin-right: 4px; }
+
+/* Summer Sprint Series & World Stars Jockey Invitational badges */
+.race-series-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.race-series-chip.is-summer { background: linear-gradient(180deg, #2a8a70, #17604c); color: #f4fff9; }
+.race-series-chip.is-invite { background: linear-gradient(180deg, #c9932f, #98681a); color: #fff9e8; }
+.invited-jockey-chip {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(201, 147, 47, .2);
+  border: 1px solid rgba(156, 109, 34, .38);
+  color: #7a5413;
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.paddock-nameplate .invited-jockey-chip { background: rgba(231, 184, 75, .22); border-color: rgba(231, 184, 75, .5); color: #ffe9b6; }
+.paddock-runner .pr-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summer-sprint-result.is-champion {
+  border-color: rgba(201, 147, 47, .55);
+  background: linear-gradient(135deg, rgba(231, 184, 75, .22), rgba(231, 184, 75, .06));
+}
+.summer-sprint-record { margin-top: 14px; }
+.ssr-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.ssr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(16, 38, 31, .045);
+  font-size: 12px;
+}
+.ssr-row b { color: var(--forest); }
+.ssr-row span { color: #7a5413; font-weight: 800; }
+.ssr-row small { color: #5d6f67; }
+@media (max-width: 640px) {
+  .race-series-chip { height: 16px; padding: 0 4px; font-size: 8px; }
+}
