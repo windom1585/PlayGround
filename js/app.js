@@ -4,7 +4,8 @@ import {
   TRAININGS, INTENSITIES, GROWTH_TYPES, MIN_MONTH_INDEX, MAX_MONTH_INDEX, RETIRE_MIN_MONTH_INDEX,
   CAREER_START_AGE,
   getSiresForSurface, getDamsForSurface,
-  getRaceById, getGradedRaces, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
+  getRaceById, getGradedRaces, getGradedCollectionRaces, getSilkById, getTrainingById, getIntensityById, getSireById, getDamById,
+  isGradedCollectionRace,
   isEventOnlyRace,
   getRacesForPeriod, raceAgeLabel, periodFromIndex, periodIndexFromAgeMonth, periodLabel,
   getGrowthType, getGrowthStartMonth, growthProfileAt, isPreDebutPeriod,
@@ -14,7 +15,7 @@ import {
   getRaceFirstPrize, getRacePrize,
   TRIPLE_CROWN_SERIES, getTripleCrownSeriesForRace, completedTripleCrownSeriesIds,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix6';
+} from './data.js?v=marketfix7';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
@@ -29,7 +30,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix6';
+} from './career.js?v=marketfix7';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -65,6 +66,7 @@ const ICON = {
   help: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2.7c0 1.8-2.6 2.1-2.6 3.9"/><circle cx="12" cy="17.2" r=".7" fill="currentColor" stroke="none"/></svg>',
   reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5V9h4.5"/></svg>',
   trophy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5v1.5A3.5 3.5 0 0 0 8.5 11M16 6h3v1.5A3.5 3.5 0 0 1 15.5 11"/><path d="M12 13v4M8.5 20h7M9.5 17h5v3h-5z"/></svg>',
+  medal: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="5"/><path d="M8.6 13.4L7 21l5-2.5L17 21l-1.6-7.6"/></svg>',
   flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4"/><path d="M6 5h11l-2 4 2 4H6"/></svg>',
   invite: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/></svg>',
   lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
@@ -464,6 +466,7 @@ function loadSave() {
       || (Array.isArray(s.races)
         && s.races.some((r) => r && (!r.rewards || !r.rewards.gains || !r.rewards.raceGrowth || !r.rewards.raceGrowth.gains)));
     const normalized = normalizeState(s);
+    migrateLegacyGradedWins(normalized);
     if (needsMigration && !testShortcutActive) { // TEST_SHORTCUT: never migrate/write a slot during an isolated trial.
       // Persist normalized fields additively so legacy saves keep all prior data.
       try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...normalized, version: SAVE_VERSION })); } catch { /* ignore */ }
@@ -502,6 +505,8 @@ function normalizePersistent(p) {
     market: { cycleKey: '', lots: [], unseen: true },
     studBusiness: { lastSettledCycleKey: '', lastSummary: null, records: {}, unseen: false },
     overseasSyndicate: { lastSettledCycleKey: '', lastSummary: null, holdings: {}, unseen: false },
+    gradedWins: {},
+    gradedWinsMigrated: false,
   };
   if (!p || typeof p !== 'object') return out;
   const funds = Number(p.funds);
@@ -618,6 +623,20 @@ function normalizePersistent(p) {
     holdings,
     unseen: overseas.unseen === true,
   };
+  const rawGradedWins = p.gradedWins && typeof p.gradedWins === 'object' && !Array.isArray(p.gradedWins)
+    ? p.gradedWins
+    : {};
+  const gradedWins = {};
+  for (const [raceId, raw] of Object.entries(rawGradedWins)) {
+    if (!isGradedCollectionRace(raceId) || !raw || typeof raw !== 'object') continue;
+    const count = nonNegativeInt(raw.count);
+    if (count <= 0) continue;
+    const firstHorse = typeof raw.firstHorse === 'string' && raw.firstHorse.trim() ? raw.firstHorse.trim() : '歴代馬';
+    const latestHorse = typeof raw.latestHorse === 'string' && raw.latestHorse.trim() ? raw.latestHorse.trim() : firstHorse;
+    gradedWins[raceId] = { count, firstHorse, latestHorse };
+  }
+  out.gradedWins = gradedWins;
+  out.gradedWinsMigrated = p.gradedWinsMigrated === true;
   normalizeMarketHorseNames(out);
   return out;
 }
@@ -763,7 +782,65 @@ function ensurePersistent() {
   persistent = normalizePersistent(persistent);
   if (!persistent.market) persistent.market = { cycleKey: '', lots: [], unseen: true };
   if (!persistent.overseasSyndicate) persistent.overseasSyndicate = { lastSettledCycleKey: '', lastSummary: null, holdings: {}, unseen: false };
+  if (!persistent.gradedWins) persistent.gradedWins = {};
   return persistent;
+}
+
+function legacyHistoryRaceIds(entry) {
+  const ids = new Set();
+  const add = (value) => {
+    if (typeof value === 'string' && isGradedCollectionRace(value)) ids.add(value);
+  };
+  if (!entry || typeof entry !== 'object') return ids;
+  add(entry.raceId);
+  if (Array.isArray(entry.raceIds)) entry.raceIds.forEach(add);
+  if (Array.isArray(entry.titles)) entry.titles.forEach(add);
+  if (Array.isArray(entry.wins)) {
+    for (const win of entry.wins) {
+      if (typeof win === 'string') add(win);
+      else if (win && typeof win === 'object') add(win.raceId || win.id);
+    }
+  }
+  if (Array.isArray(entry.races)) {
+    for (const race of entry.races) {
+      if (!race || typeof race !== 'object') continue;
+      if (race.pos != null && Number(race.pos) !== 1) continue;
+      add(race.raceId || race.id);
+    }
+  }
+  return ids;
+}
+
+function migrateLegacyGradedWins(career = null) {
+  const p = ensurePersistent();
+  if (p.gradedWinsMigrated) return false;
+  const addMissing = (raceId, horseName) => {
+    if (!isGradedCollectionRace(raceId) || p.gradedWins[raceId]) return false;
+    const name = typeof horseName === 'string' && horseName.trim() ? horseName.trim() : '歴代馬';
+    p.gradedWins[raceId] = { count: 1, firstHorse: name, latestHorse: name };
+    return true;
+  };
+  if (career) {
+    const horseName = career.horse?.name || '愛馬';
+    for (const id of legacyHistoryRaceIds(career)) addMissing(id, horseName);
+  }
+  const legacyLists = new Set([
+    'retiredHorses', 'hallOfFame', 'hallOfFameHorses', 'retiredHistory', 'careerHistory', 'legacyHorses',
+    ...Object.keys(p).filter((key) => Array.isArray(p[key]) && /(retir|hall|fame|histor|legend|champion|heritage)/i.test(key)),
+  ]);
+  for (const key of legacyLists) {
+    const list = p[key];
+    if (!Array.isArray(list)) continue;
+    for (const entry of list) {
+      const name = entry && typeof entry === 'object'
+        ? (entry.name || entry.horseName || (typeof entry.horse === 'string' ? entry.horse : entry.horse?.name) || '歴代馬')
+        : '歴代馬';
+      for (const id of legacyHistoryRaceIds(entry)) addMissing(id, name);
+    }
+  }
+  p.gradedWinsMigrated = true;
+  if (!testShortcutActive) savePersistent();
+  return true;
 }
 
 function marketCycleKey() {
@@ -1187,6 +1264,8 @@ const ui = {
   raceProgramSelectedId: null,
   gradedSurfaceFilter: 'all',
   gradedGradeFilter: 'all',
+  gradedWinsCategory: 'all',
+  gradedWinsUnbeatenOnly: false,
   trainingMode: 'auto',
   manualTrainingId: null,
   manualIntensityId: 'normal',
@@ -1458,6 +1537,7 @@ function renderChrome() {
       </button>
       <div class="topbar-meta">${meta}</div>
       <div class="topbar-actions">
+        <button type="button" class="icon-btn" data-action="open-graded-wins" aria-label="重賞制覇一覧" title="重賞制覇一覧">${ICON.medal}</button>
         <button type="button" class="icon-btn" data-action="open-graded-races" aria-label="重賞一覧" title="重賞一覧">${ICON.trophy}</button>
         <button type="button" class="icon-btn" data-action="toggle-sound" aria-label="サウンド切替" title="${sound.enabled ? 'サウンド OFF' : 'サウンド ON'}">${sound.enabled ? ICON.soundOn : ICON.soundOff}</button>
         <button type="button" class="icon-btn" data-action="open-help" aria-label="遊び方" title="遊び方">${ICON.help}</button>
@@ -1591,6 +1671,7 @@ function gradedRacesModalHTML() {
   ui.gradedGradeFilter = gradeFilter;
 
   const allRaces = getGradedRaces();
+  const persistentData = ensurePersistent();
   const surfaceMatches = (race) => surfaceFilter === 'all'
     || (surfaceFilter === 'dirt' ? raceSurface(race) === 'ダート' : raceSurface(race) === '芝');
   const gradeMatches = (race) => gradeFilter === 'all' || gradedRaceGradeKey(race) === gradeFilter;
@@ -1641,6 +1722,7 @@ function gradedRacesModalHTML() {
       return `<article class="gr-card is-${gradeKey}${isDirt ? ' is-dirt' : ''}">
         <div class="gr-card-top">
           ${gradeBadge(race)}
+          ${gradedWonMiniHTML(race, persistentData)}
           <span class="gr-venue" title="${esc(race.venue || '')}">${esc(raceVenueShort(race))}</span>
           <span class="gr-surface${isDirt ? ' is-dirt' : ''}">${esc(surface)} ${esc(String(race.distance))}m</span>
           <span class="gr-age">${esc(raceAgeLabel(race))}</span>
@@ -1704,6 +1786,170 @@ function gradedRacesModalHTML() {
       <div class="gr-list">${listHTML}</div>
     </div>
     <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-action="open-graded-wins">🏆 重賞制覇一覧</button>
+      <button type="button" class="btn btn-dark" data-action="close-modal">とじる</button>
+    </div>`;
+}
+
+const GRADED_WINS_CATEGORIES = [
+  { id: 'all', label: 'すべて' },
+  { id: 'turf-g1', label: '国内芝G1' },
+  { id: 'dirt-g1', label: '国内ダートG1' },
+  { id: 'overseas-g1', label: '海外G1' },
+  { id: 'others', label: 'G2・その他' },
+];
+
+function gradedRaceIsG1(race) {
+  if (!race) return false;
+  const key = String(race.gradeKey || '').toLowerCase();
+  if (['g1', 'arc', 'dubai', 'bc'].includes(key)) return true;
+  return /^(GI|G1|海外GI)$/i.test(String(race.grade || '').trim());
+}
+
+function gradedRaceCollectionCategory(race) {
+  if (!gradedRaceIsG1(race)) return 'others';
+  const key = String(race?.gradeKey || '').toLowerCase();
+  const tags = Array.isArray(race?.tags) ? race.tags : [];
+  const overseas = ['arc', 'dubai', 'bc'].includes(key)
+    || race?.series === 'usDirtTriple'
+    || /海外/.test(String(race?.grade || ''))
+    || tags.some((tag) => String(tag).includes('海外'));
+  if (overseas) return 'overseas-g1';
+  return raceSurface(race) === 'ダート' ? 'dirt-g1' : 'turf-g1';
+}
+
+function gradedWinRecord(raceId, p = ensurePersistent()) {
+  const record = p?.gradedWins?.[raceId];
+  return record && Number(record.count) > 0 ? record : null;
+}
+
+function currentHorseWonGradedRace(raceId) {
+  if (!state) return false;
+  return (Array.isArray(state.titles) && state.titles.includes(raceId))
+    || (Array.isArray(state.races) && state.races.some((entry) => entry && (entry.raceId || entry.id) === raceId && Number(entry.pos) === 1));
+}
+
+function gradedWonMiniHTML(race, p = ensurePersistent()) {
+  if (!isGradedCollectionRace(race)) return '';
+  const won = !!gradedWinRecord(race?.id, p);
+  return `<span class="gw-mini ${won ? 'is-won' : 'is-unwon'}" title="${won ? '制覇済' : '未制覇'}">${won ? '🏆済' : '未制覇'}</span>`;
+}
+
+function gradedWinsModalHTML() {
+  migrateLegacyGradedWins(state);
+  const p = ensurePersistent();
+  const allRaces = getGradedCollectionRaces();
+  const category = GRADED_WINS_CATEGORIES.some((item) => item.id === ui.gradedWinsCategory)
+    ? ui.gradedWinsCategory
+    : 'all';
+  ui.gradedWinsCategory = category;
+  const unbeatenOnly = ui.gradedWinsUnbeatenOnly === true;
+
+  const isWon = (race) => !!gradedWinRecord(race.id, p);
+  const wonRaces = allRaces.filter(isWon);
+  const g1Races = allRaces.filter(gradedRaceIsG1);
+  const wonCount = wonRaces.length;
+  const totalCount = allRaces.length;
+  const g1WonCount = wonRaces.filter(gradedRaceIsG1).length;
+  const percent = totalCount ? Math.round((wonCount / totalCount) * 100) : 0;
+
+  const categoryMatches = (race) => category === 'all' || gradedRaceCollectionCategory(race) === category;
+  const filtered = allRaces.filter((race) => categoryMatches(race) && (!unbeatenOnly || !isWon(race)));
+
+  const categoryTabs = GRADED_WINS_CATEGORIES.map((item) => {
+    const racesInCategory = allRaces.filter((race) => item.id === 'all' || gradedRaceCollectionCategory(race) === item.id);
+    const wonInCategory = racesInCategory.filter(isWon).length;
+    const active = item.id === category;
+    return `<button type="button" class="race-filter-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" data-action="graded-wins-category" data-category="${item.id}">${esc(item.label)}<span>${wonInCategory}/${racesInCategory.length}</span></button>`;
+  }).join('');
+
+  const cards = filtered.map((race) => {
+    const record = gradedWinRecord(race.id, p);
+    const won = !!record;
+    const surface = raceSurface(race);
+    const isDirt = surface === 'ダート';
+    const conditionParts = [raceAgeLabel(race)];
+    if (isFillyOnlyRace(race)) conditionParts.push('牝馬限定');
+    if (race.condition) conditionParts.push(race.condition);
+    if (race.invitationOnly) conditionParts.push('招待制');
+    if (race.eventOnly) conditionParts.push('イベント限定');
+    const current = currentHorseWonGradedRace(race.id);
+    const topHTML = `<div class="gw-card-top">
+        ${gradeBadge(race)}
+        <span class="gr-venue" title="${esc(race.venue || '')}">${esc(raceVenueShort(race))}</span>
+        <span class="gw-category-chip">${esc(GRADED_WINS_CATEGORIES.find((item) => item.id === gradedRaceCollectionCategory(race))?.label || '')}</span>
+      </div>`;
+    const metaHTML = `<div class="gw-card-meta">
+        <span><i>開催</i>${esc(String(race.month))}月</span>
+        <span><i>馬場</i>${esc(surface)} ${esc(String(race.distance))}m</span>
+        <span><i>条件</i>${esc(conditionParts.join('・'))}</span>
+      </div>`;
+    if (won) {
+      return `<article class="gw-card is-won${isDirt ? ' is-dirt' : ''}">
+        ${topHTML}
+        <div class="gw-card-name">${esc(race.name)}</div>
+        ${metaHTML}
+        <div class="gw-status-row">
+          <span class="gw-status is-won">🏆制覇済</span>
+          <span class="gw-count">通算 ${esc(String(record.count))}勝</span>
+          ${current ? '<span class="gw-current">現愛馬済</span>' : ''}
+        </div>
+        <div class="gw-horses">
+          <span><i>初制覇</i><b>${esc(record.firstHorse || '—')}</b></span>
+          <span><i>最新</i><b>${esc(record.latestHorse || record.firstHorse || '—')}</b></span>
+        </div>
+      </article>`;
+    }
+    return `<article class="gw-card is-locked${isDirt ? ' is-dirt' : ''}">
+      ${topHTML}
+      <div class="gw-card-name">${esc(race.name)}</div>
+      ${metaHTML}
+      <div class="gw-status-row">
+        <span class="gw-status is-locked">未制覇</span>
+        ${current ? '<span class="gw-current">現愛馬済</span>' : ''}
+      </div>
+    </article>`;
+  }).join('');
+
+  const listHTML = cards || '<div class="gr-empty" role="status">条件に合う重賞はありません。別の絞り込みをお試しください。</div>';
+  const contextHTML = state
+    ? `<div class="gr-context">
+        <span class="gr-context-label">現在の愛馬</span>
+        <b>${esc(state.horse?.name || '')}</b>
+        <span>${esc(stateRoute().label)}路線</span>
+        <span>${esc(horseAgeLabel())}</span>
+        <span class="gr-context-hint">牧場通算の重賞制覇記録です。「現愛馬済」は現在の愛馬が制覇した重賞です。</span>
+      </div>`
+    : '';
+
+  return `
+    <p class="eyebrow">GRADED WINS ／ ${totalCount} RACES</p>
+    <h3 class="modal-title">重賞制覇一覧</h3>
+    <div class="modal-body graded-modal-body graded-wins-body">
+      <p class="gr-lead">牧場通算で制覇した重賞コレクションです。G1・G2・G3とイベント限定G1を、レースIDごとに記録しています。</p>
+      ${contextHTML}
+      <div class="gw-progress" role="group" aria-label="重賞制覇の進捗">
+        <div class="gw-progress-head">
+          <span class="gw-progress-main">重賞制覇：<b>${wonCount} / ${totalCount}</b></span>
+          <span class="gw-progress-sub">うちG1制覇 <b>${g1WonCount} / ${g1Races.length}</b> ／ 達成率 <b>${percent}%</b></span>
+        </div>
+        <div class="gw-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}" aria-label="重賞制覇達成率 ${percent}%"><i style="width:${percent}%"></i></div>
+      </div>
+      <div class="gr-toolbar">
+        <div class="gr-filter-row">
+          <span class="gr-filter-label">カテゴリ</span>
+          <div class="race-filter-tabs" role="tablist" aria-label="カテゴリで絞り込み">${categoryTabs}</div>
+        </div>
+        <div class="gr-filter-row">
+          <span class="gr-filter-label">表示</span>
+          <button type="button" class="gw-toggle${unbeatenOnly ? ' is-active' : ''}" data-action="graded-wins-toggle-unbeaten" aria-pressed="${unbeatenOnly ? 'true' : 'false'}">${unbeatenOnly ? '✓ ' : ''}未制覇のみ</button>
+          <span class="gr-count">${filtered.length}レース表示中</span>
+        </div>
+      </div>
+      <div class="gw-grid">${listHTML}</div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-action="open-graded-races">重賞一覧へ</button>
       <button type="button" class="btn btn-dark" data-action="close-modal">とじる</button>
     </div>`;
 }
@@ -1969,6 +2215,7 @@ function renderTitle() {
             ${cont}
             <button type="button" class="btn ${titleSave ? 'btn-ghost' : 'btn-gold'} btn-lg" data-action="new-career">${titleSave ? '新しいキャリアを始める' : 'キャリアを始める'}</button>
             <button type="button" class="btn btn-ghost btn-lg" data-action="open-graded-races">重賞一覧</button>
+            <button type="button" class="btn btn-ghost btn-lg" data-action="open-graded-wins">🏆 重賞制覇一覧</button>
             <button type="button" class="btn btn-ghost btn-lg" data-action="open-help">遊び方</button>
           </div>
         </div>
@@ -2958,6 +3205,7 @@ function raceSelectPanelHTML() {
     .sort((a, b) => (parseInt(a.no, 10) || 999) - (parseInt(b.no, 10) || 999)
       || String(a.postTime || '').localeCompare(String(b.postTime || '')));
   const selectedId = ui.raceProgramSelectedId;
+  const persistentData = ensurePersistent();
   const rows = filtered.map((race) => {
     const firstPrize = getRaceFirstPrize(race);
     const info = raceProgramGradeInfo(race);
@@ -2971,7 +3219,7 @@ function raceSelectPanelHTML() {
       <button type="button" class="race-row${selected ? ' is-selected' : ''}" data-action="toggle-race-detail" data-id="${esc(race.id)}" aria-expanded="${selected ? 'true' : 'false'}" aria-controls="race-detail-${esc(race.id)}">
         <span class="race-row-no" aria-label="レース番号 ${esc(race.no)}">${esc(race.no)}</span>
         <span class="race-row-badge-cell"><span class="grade-badge race-row-badge grade-${info.key}">${esc(info.label)}</span></span>
-        <span class="race-row-name"><span class="race-row-venue" title="${esc(race.venue || '')}">${esc(raceVenueShort(race))}</span><span class="rrn-text">${esc(race.name)}</span>${fillyOnly ? '<span class="filly-chip" title="牝馬限定" aria-label="牝馬限定">牝</span>' : ''}</span>
+        <span class="race-row-name"><span class="race-row-venue" title="${esc(race.venue || '')}">${esc(raceVenueShort(race))}</span><span class="rrn-text">${esc(race.name)}</span>${fillyOnly ? '<span class="filly-chip" title="牝馬限定" aria-label="牝馬限定">牝</span>' : ''}${gradedWonMiniHTML(race, persistentData)}</span>
         <span class="race-row-dist" title="${esc(raceSurface(race))} ${esc(String(race.distance))}m">${esc(raceSurface(race))}${esc(String(race.distance))}</span>
         <span class="race-row-apt ${aptitudeGradeClass(apt.grade)}" title="${esc(aptTitle)}" aria-label="${esc(aptTitle)}">${esc(apt.grade)}</span>
         <span class="race-row-prize" aria-label="1着賞金 ${esc(formatMoney(firstPrize))}">${esc(formatMoney(firstPrize))}</span>
@@ -3009,6 +3257,7 @@ function raceSelectPanelHTML() {
     <div class="race-program-toolbar">
       <div class="race-filter-tabs" role="tablist" aria-label="レース絞り込み">${tabsHTML}</div>
       <span class="race-program-count">${filtered.length}レース表示中</span>
+      <button type="button" class="graded-open-link" data-action="open-graded-wins">🏆 制覇一覧</button>
       <button type="button" class="graded-open-link" data-action="open-graded-races">重賞一覧</button>
     </div>
     ${listHTML}
@@ -3317,6 +3566,7 @@ function renderStable() {
           ${horseCardHTML(preview)}
           ${growthPanelHTML()}
           ${nextRaceCardHTML()}
+          <button type="button" class="btn btn-outline graded-wins-side-btn" data-action="open-graded-wins">🏆 重賞制覇一覧 <small>牧場通算</small></button>
           ${canRetire(state) ? `<button type="button" class="btn btn-outline retire-btn" data-action="open-retire">任意引退する <small>4歳1月以降</small></button>` : ''}
           <p class="goal-note">${esc(route.goalText)}<br>1ヶ月に最大2回の調教。休養・レースで月が進みます。進行状況は自動保存されます。</p>
           ${testShortcutPanelHTML()}<!-- TEST_SHORTCUT: temporary disposable test controls/status -->
@@ -4529,6 +4779,18 @@ function finishRace(run) {
   const prizeMan = prizeFundsFor(race, pos);
   const fundsBefore = persistentData.funds;
   persistentData.funds = fundsBefore + prizeMan;
+  if (pos === 1 && isGradedCollectionRace(race)) {
+    const horseName = state.horse?.name || '—';
+    const current = persistentData.gradedWins?.[race.id];
+    const record = current && typeof current === 'object'
+      ? { ...current }
+      : { count: 0, firstHorse: '', latestHorse: '' };
+    record.count = Math.max(0, Math.round(Number(record.count) || 0)) + 1;
+    if (!record.firstHorse) record.firstHorse = horseName;
+    record.latestHorse = horseName;
+    persistentData.gradedWins[race.id] = record;
+    persistentData.gradedWinsMigrated = true;
+  }
   savePersistent();
   const fundsAfter = persistentData.funds;
   const playerRow = result.rows.find((r) => r.isPlayer);
@@ -5940,6 +6202,23 @@ function handleAction(action, el, e) {
       sound.select();
       openModal(gradedRacesModalHTML(), 'graded-races-modal');
       break;
+    case 'open-graded-wins':
+      sound.select();
+      openModal(gradedWinsModalHTML(), 'graded-wins-modal');
+      break;
+    case 'graded-wins-category': {
+      const category = el.dataset.category;
+      if (!GRADED_WINS_CATEGORIES.some((item) => item.id === category)) break;
+      ui.gradedWinsCategory = category;
+      sound.select();
+      openModal(gradedWinsModalHTML(), 'graded-wins-modal');
+      break;
+    }
+    case 'graded-wins-toggle-unbeaten':
+      ui.gradedWinsUnbeatenOnly = !ui.gradedWinsUnbeatenOnly;
+      sound.select();
+      openModal(gradedWinsModalHTML(), 'graded-wins-modal');
+      break;
     case 'graded-filter-surface': {
       const surface = el.dataset.surface;
       if (!GRADED_SURFACE_FILTERS.some((item) => item.id === surface)) break;
@@ -6247,6 +6526,8 @@ function handleAction(action, el, e) {
 
         persistent = valid.persistent;
         state = valid.career;
+        migrateLegacyGradedWins(state);
+        savePersistent();
         ui.lastTraining = null;
         ui.result = null;
         ui.selectedRaceId = null;
