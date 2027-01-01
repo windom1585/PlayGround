@@ -1277,7 +1277,7 @@ function makeTierRivals(names, base, salt = 0, rivalLimit = 127, options = {}) {
   const offsets = isDirt ? DIRT_STYLE_OFFSETS : STYLE_OFFSETS;
   const minAge = Math.max(2, Math.min(7, Number.isFinite(Number(options.minAge)) ? Math.floor(Number(options.minAge)) : 3));
   const maxAge = Math.max(minAge, Math.min(7, Number.isFinite(Number(options.maxAge)) ? Math.floor(Number(options.maxAge)) : minAge));
-  const sexRestriction = options.sexRestriction === '牝' ? '牝' : options.sexRestriction === '牡' ? '牡' : null;
+  const sexRestriction = options.sexRestriction === '牝' || options.series === 'fillyTriple' ? '牝' : options.sexRestriction === '牡' ? '牡' : null;
   return names.map((name, i) => {
     const style = styles[i % styles.length];
     const off = offsets[style];
@@ -1310,7 +1310,20 @@ function makeTierRivals(names, base, salt = 0, rivalLimit = 127, options = {}) {
           : (isFilly ? '55.0kg' : '58.0kg');
       profile = `${isFilly ? '牝' : '牡'}${age} ${weight}`;
     } else {
-      profile = `牡${base >= 84 ? 4 : 3} ${base >= 84 ? '58.0kg' : '57.0kg'}`;
+      const agePool = [];
+      for (let a = minAge; a <= maxAge; a++) {
+        const weight = a === minAge ? 3 : a === minAge + 1 ? 2 : 1;
+        for (let w = 0; w < weight; w++) agePool.push(a);
+      }
+      const age = agePool[tierHash(`${name}:age:${salt}:${i}`, salt + 17) % agePool.length];
+      const isFilly = sexRestriction === '牝'
+        || (sexRestriction !== '牡' && ((i + salt) % 4 === 1));
+      const weight = age <= 2
+        ? (isFilly ? '53.0kg' : '55.0kg')
+        : age === 3
+          ? (isFilly ? '55.0kg' : '57.0kg')
+          : (isFilly ? '56.0kg' : '58.0kg');
+      profile = `${isFilly ? '牝' : '牡'}${age} ${weight}`;
     }
     return r(i + 1, name, jockey, style, stats, form, STYLE_COMMENTS[style], silk, coat, profile);
   });
@@ -1361,6 +1374,7 @@ function makeCalendarRace(def) {
         minAge,
         maxAge,
         sexRestriction: def.sexRestriction || null,
+        series: def.series || null,
       },
     ),
   };
