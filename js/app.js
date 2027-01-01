@@ -17,7 +17,7 @@ import {
   SUMMER_SPRINT_SERIES, isSummerSprintRace, summerSprintPointsForPos,
   isJockeyInvitationalRace, INVITED_JOCKEYS,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix11';
+} from './data.js?v=marketfix12';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
@@ -32,7 +32,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix11';
+} from './career.js?v=marketfix12';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -3009,6 +3009,7 @@ function horseCardHTML(preview) {
   const t = preview ? getTrainingById(preview.trainingId) : null;
   const inten = preview ? getIntensityById(preview.intensityId) : null;
   const hasTrainingPreview = Boolean(t && inten);
+  const trainer = getHorseTrainer(state.horse);
 
   const stats = STAT_META.map((m) => {
     const v = state.stats[m.key];
@@ -3041,8 +3042,15 @@ function horseCardHTML(preview) {
       <div>
         <p class="eyebrow">MY HORSE</p>
         <div class="hc-name">${esc(state.horse.name)}</div>
-        <div class="hc-sub">${esc(state.horse.style)} ／ ${horseAgeLabel()} ／ 騎手 ${esc(getHorseJockeySetup(state.horse).jockey.name)} ／ 調教師 ${esc(getHorseTrainer(state.horse).name)}</div>
+        <div class="hc-sub">${esc(state.horse.style)} ／ ${horseAgeLabel()} ／ 騎手 ${esc(getHorseJockeySetup(state.horse).jockey.name)}</div>
       </div>
+    </div>
+    <div class="trainer-change-row hc-trainer-row">
+      <div class="trainer-change-info">
+        <span class="trainer-change-name">担当調教師 <b>${esc(trainer.name)}</b><small>${esc(trainer.field)}・${esc(trainer.tag)}</small></span>
+        <span class="trainer-change-effect">${esc(trainer.effectText)}</span>
+      </div>
+      <button type="button" class="trainer-change-btn" data-action="open-trainer-picker" aria-label="調教師を変更">調教師を変更</button>
     </div>
     <div class="record-row">
       <div class="record-cell"><b>${races}</b><span>出走</span></div>
@@ -3231,10 +3239,12 @@ function autoTrainingPanelHTML(final = false) {
         <p class="eyebrow">${manualMode ? 'MANUAL TRAINING' : 'AUTO TRAINING'} ／ ${state.trainingsThisMonth || 0}/2</p>
         <h2>${manualMode ? '調教メニュー選択' : 'おまかせ調教'} <span>${esc(periodLabel(idx))}</span></h2>
         ${modeTabs}
-        <div class="training-trainer-line">
-          <span>調教師 <b>${esc(trainer.name)}</b>（${esc(trainer.field)}）</span>
-          <span class="training-trainer-effect">${esc(trainer.effectText)}</span>
-          <button type="button" class="js-open" data-action="open-trainer-picker">変更</button>
+        <div class="trainer-change-row training-trainer-line">
+          <div class="trainer-change-info">
+            <span class="trainer-change-name">担当調教師 <b>${esc(trainer.name)}</b><small>${esc(trainer.field)}</small></span>
+            <span class="trainer-change-effect">${esc(trainer.effectText)}</span>
+          </div>
+          <button type="button" class="trainer-change-btn" data-action="open-trainer-picker" aria-label="調教師を変更">調教師を変更</button>
         </div>
       </div>
       <div class="panel-note monthly-note">
