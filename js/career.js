@@ -1,6 +1,6 @@
 // 蒼穹のターフ — pure career logic
 // Breeding, automatic training, race rewards and the interactive overseas final model
-// (used for both the Arc de Triomphe and the Dubai World Cup).
+// (used for both the Etoile Grand Prix and the Arabian World Cup).
 // No DOM access in this module, so it can be exercised from Node for balance checks.
 
 import {
@@ -13,7 +13,7 @@ import {
   isNewHorseRace, isMaidenRace, isGradedRace,
   PRIZE_PLACE_SHARES, getRacePrize,
   BREEDING_SIRES, BREEDING_DAMS,
-} from './data.js?v=marketfix5';
+} from './data.js?v=marketfix6';
 import { clamp, mulberry32, hashString, progressAt } from './engine.js';
 import { trackStaminaMultiplier, courseStaminaMultiplier } from './track.js';
 import { getTrainerMods } from './trainers.js';
@@ -1352,7 +1352,7 @@ export function grantRaceRewards(state, race, pos) {
   const isOverseas = gradeKey === 'arc' || gradeKey === 'dubai' || gradeKey === 'bc'
     || race?.id === 'arc' || race?.id === 'dubai' || race?.id === 'bc-classic'
     || !!race?.invitationOnly
-    || /凱旋門賞|ARC DE TRIOMPHE|ドバイワールドカップ|DUBAI WORLD CUP|BCクラシック|BREEDERS.? CUP CLASSIC/i.test(raceNameText);
+    || /エトワール大賞|ETOILE GRAND PRIX|アラビアンワールドカップ|ARABIAN WORLD CUP|ワールドダートクラシック|WORLD DIRT CLASSIC/i.test(raceNameText);
   const isHighGrade = isOverseas
     || ['g1', 'g2'].includes(gradeKey)
     || /(?:^|\s)(?:GI|GII|G1|G2|重賞)(?:\s|$)/.test(gradeText);
@@ -1443,7 +1443,7 @@ export function grantRaceRewards(state, race, pos) {
 }
 
 // ---------------------------------------------------------------------------
-// Interactive overseas final model (Arc de Triomphe / Dubai World Cup)
+// Interactive overseas final model (Etoile Grand Prix / Arabian World Cup)
 // ---------------------------------------------------------------------------
 // Calibrated so that:
 //  - holding PUSH from the start drains stamina early and loses almost always,

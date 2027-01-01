@@ -136,11 +136,11 @@ const COURSE_TAG_NAME_PATTERNS = [
     tags: ['急坂', '小回り'],
   },
   {
-    pattern: /(?:^arc$)|(?:^|[-_])arc(?:$|[-_])|凱旋門賞/,
+    pattern: /(?:^arc$)|(?:^|[-_])arc(?:$|[-_])|エトワール大賞/,
     tags: ['長い直線'],
   },
   {
-    pattern: /kawasaki-kinen|teio-sho|japan-dirt-classic|tokyo-daishoten|川崎記念|帝王賞|ジャパンダートクラシック|東京大賞典/,
+    pattern: /kawasaki-kinen|teio-sho|japan-dirt-classic|tokyo-daishoten|京浜記念|覇王賞|大和ダートクラシック|東都大賞典/,
     tags: ['小回り'],
   },
 ];
