@@ -13,7 +13,7 @@ import {
   startingStatsForGrowthType,
   getRaceFirstPrize, getRacePrize,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js';
+} from './data.js?v=marketfix2';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
@@ -28,7 +28,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix1';
+} from './career.js?v=marketfix2';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -1544,6 +1544,7 @@ function gradedRaceTags(race) {
   if (isFillyOnlyRace(race)) add('牝馬限定');
   if (race?.series === 'classic') add('クラシック');
   if (race?.series === 'fillyTriple') add('牝馬三冠');
+  if (race?.series === 'usDirtTriple') add('米国三冠');
   for (const tag of race?.tags || []) {
     if (/牝馬限定/.test(tag)) continue;
     add(tag);
