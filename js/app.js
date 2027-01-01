@@ -17,7 +17,7 @@ import {
   SUMMER_SPRINT_SERIES, isSummerSprintRace, summerSprintPointsForPos,
   isJockeyInvitationalRace, INVITED_JOCKEYS,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix9';
+} from './data.js?v=marketfix10';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
@@ -32,7 +32,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix9';
+} from './career.js?v=marketfix10';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -1475,7 +1475,6 @@ const ui = {
   preDebutAuto: null,
   helpOpen: false,
   paddockHorseNum: 8,
-  trainerJockeyDisclosure: { raceKey: null, open: false },
 };
 
 // ---------------------------------------------------------------------------
@@ -1788,7 +1787,7 @@ function helpModalHTML() {
         <li><b>生産：</b>選択した路線に適した実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。ダート路線ではダート適性の実在馬だけが候補に並びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。</li>
         <li><b>成長型：</b>早熟・普通・晩成・早熟持続・晩成持続の5タイプ。持続型は低確率で、成長曲線・調教の伸び・ピークアウトの時期が変わります。カレンダー横の成長グラフで現在の成長状態（成長／ピーク／維持／ピークアウト）を確認できます。</li>
         <li><b>調教：</b>1ヶ月に最大2回まで調教できます。休養・レースでターン完了。追い切りは成功すれば大きな成長が狙えますが、失敗リスクと疲労も大きい高リスク・高ボーナス。併せ馬はスピード・パワー（スタミナ）・気合・切れ味を同時に鍛えます。おまかせと手動選択を切り替えられます。</li>
-        <li><b>調教師：</b>愛馬の作成（登録）画面で8人から初期の担当を選べます。調教の伸び・体力消費、休養の回復、ゲート練習、実戦補正、道悪やG1での強み、出遅れ抑制など担当ごとの得意分野が、調教・休養・レース結果に反映されます。担当は馬ごとに保存され、作成時に選んだ調教師のまま育成を始められ、あとから騎手・作戦パネルでいつでも変更できます。</li>
+        <li><b>調教師：</b>愛馬の作成（登録）画面で8人から初期の担当を選べます。調教の伸び・体力消費、休養の回復、ゲート練習、実戦補正、道悪やG1での強み、出遅れ抑制など担当ごとの得意分野が、調教・休養・レース結果に反映されます。担当は馬ごとに保存され、作成時に選んだ調教師のまま育成を始められ、あとから調教パネルの調教師欄でいつでも変更できます（パドックでは確認のみ）。</li>
         <li><b>デビュー前：</b>2歳6月の新馬戦解禁前はレースに出走できません。通算0戦の間は入厩時期や年齢に関わらず、<b>デビュー前おまかせ育成</b>で方針（バランス／スピード・短距離／スタミナ・中長距離）と期間を選んで一括育成できます。通常の調教・休養で1ヶ月ずつ進めることもできます。</li>
         <li><b>レース：</b>2歳6月以降、国内芝の条件戦・重賞・G1から、勝利数・年齢・性別の出走資格を満たすレースだけが番組表に表示され、自由に選べます。牝馬は牝馬三冠・牝馬限定戦に加えてクラシック・一般・混合戦にも出走でき、牡馬は牝馬限定レースを除くクラシック・一般・混合戦に出走できます。距離適性は短距離・マイル・中距離・長距離の4区分で、入厩時に得意な1区分だけが開示され、出走や厩舎の見立てで残りが判明します。未開示の適性もレース性能にわずかに反映されます。出走しない場合は見送って翌月へ。通常レースは自動観戦で、<b>エトワール大賞・アラビアンワールドカップはあなたが手綱を取ります</b>。予選GIやG1を制すると海外決戦へ招待されます。</li>
         <li><b>海外決戦：</b>エトワール大賞は4〜7歳の10月、アラビアンワールドカップは4〜7歳の3月に毎年挑戦できます。SPACEキー、または画面の<b>PUSH</b>ボタンを長押しして仕掛けます。スタミナは有限。早くから押し続けると脚を使い切って失速します。残り600〜900mあたり（進捗60〜70%付近）から、最後まで押し切るのが理想です。</li>
@@ -2721,7 +2720,7 @@ function previewHorseHTML() {
     <div class="preview-lineage"><span>父</span><b>${esc(sire.name)}</b><i>×</i><span>母</span><b>${esc(dam.name)}</b></div>
     <p class="preview-desc" id="preview-desc">${esc(STYLE_DESC[foal.style])}</p>
     <div class="preview-stats" id="preview-stats">${foalStatsHTML(foal.stats)}</div>
-    <p class="preview-note">キャリアは成長型に応じた入厩時期（2歳1月・3月・6月）からスタート。1ヶ月に最大2回調教でき、休養・レースで月が進みます。出るレースは自分で選びましょう。<br>目標：${esc(route.goalText)}<br>調教師は登録時に8人から選べます（現在：${esc(trainer.name)}）。あとから騎手・作戦パネルで変更できます。<br>騎手は出走前に12人から自由に選べます（初期値：${esc(getDefaultJockey().name)}）。脚質と仕掛けもレースごとに指示できます。</p>`;
+    <p class="preview-note">キャリアは成長型に応じた入厩時期（2歳1月・3月・6月）からスタート。1ヶ月に最大2回調教でき、休養・レースで月が進みます。出るレースは自分で選びましょう。<br>目標：${esc(route.goalText)}<br>調教師は登録時に8人から選べます（現在：${esc(trainer.name)}）。あとから調教パネルの調教師欄で変更できます。<br>騎手は出走前に12人から自由に選べます（初期値：${esc(getDefaultJockey().name)}）。脚質と仕掛けもレースごとに指示できます。</p>`;
 }
 
 function renderNaming() {
@@ -2767,7 +2766,7 @@ function renderNaming() {
           </div>
 
           <div class="option-block">
-            <span class="field-label">担当調教師 <small>入厩時に8人から選択・あとから騎手・作戦パネルで変更可能</small></span>
+            <span class="field-label">担当調教師 <small>入厩時に8人から選択・あとから調教パネルで変更可能</small></span>
             ${trainerChoiceHTML(n.trainerId, 'select-naming-trainer')}
           </div>
 
@@ -3881,13 +3880,19 @@ function raceIsScheduledNow(race) {
 }
 
 
+function paddockTrainerSummaryHTML(trainer) {
+  return `<div class="js-trainer-summary" aria-label="担当調教師（パドックでは変更できません）">
+    <div class="js-trainer-head">
+      <span class="js-trainer-label">担当調教師</span>
+      <b>${esc(trainer.name)}</b>
+      <small>${esc(trainer.field)}・${esc(trainer.tag)}</small>
+    </div>
+    <p class="js-trainer-effect">${esc(trainer.effectText)}</p>
+  </div>`;
+}
+
 function paddockJockeyPanelHTML(race) {
   const manualRace = isFinalRace(race);
-  const disclosureRaceKey = `${stateMonthIndex(state)}:${race?.id || ''}`;
-  if (ui.trainerJockeyDisclosure?.raceKey !== disclosureRaceKey) {
-    ui.trainerJockeyDisclosure = { raceKey: disclosureRaceKey, open: false };
-  }
-  const trainerJockeyDisclosureOpen = manualRace && ui.trainerJockeyDisclosure.open;
   const setup = getHorseJockeySetup(state.horse);
   const gearState = getHorseGearState(state.horse);
   const jockey = setup.jockey;
@@ -3924,36 +3929,24 @@ function paddockJockeyPanelHTML(race) {
       ? `<span class="js-allow">減量 ${jockey.allowanceKg}kg 有効</span>`
       : allowanceOff ? `<span class="js-allow is-off">減量 ${jockey.allowanceKg}kg 対象外</span>` : '')
     : '';
-  const trainerJockeyControls = manualRace
-    ? `<p class="js-manual-note">現在の調教師・騎手補正と作戦（脚質・仕掛け・馬具）は基礎走行に反映されます。仕掛け操作はあなたの入力で行われます。</p>
-      <details class="js-trainer-jockey-disclosure" data-race-key="${esc(disclosureRaceKey)}"${trainerJockeyDisclosureOpen ? ' open' : ''}>
-        <summary>調教師・騎手を確認・変更</summary>
-        <div class="js-trainer-jockey-body">
-          ${trainerChoiceHTML(trainer.id, 'select-trainer', '担当調教師')}
-          <button type="button" class="js-jockey" data-action="open-jockey-picker" aria-label="騎手を選ぶ">
-            <span class="js-rank is-${esc(jockey.rank)}">${esc(jockey.rank)}</span>
-            <span class="js-jockey-main">
-              <strong>${esc(jockey.name)}<small>${esc(jockey.tag)}</small></strong>
-              <small class="js-fit-text">${fitBadge} ${esc(jockey.fitText)}</small>
-            </span>
-          </button>
-        </div>
-      </details>`
-    : `${trainerChoiceHTML(trainer.id, 'select-trainer', '担当調教師')}
-      <button type="button" class="js-jockey" data-action="open-jockey-picker" aria-label="騎手を選ぶ">
-        <span class="js-rank is-${esc(jockey.rank)}">${esc(jockey.rank)}</span>
-        <span class="js-jockey-main">
-          <strong>${esc(jockey.name)}<small>${esc(jockey.tag)}</small></strong>
-          <small class="js-fit-text">${fitBadge} ${esc(jockey.fitText)}</small>
-        </span>
-      </button>`;
+  const jockeyRow = `<div class="js-jockey-row">
+    <button type="button" class="js-jockey" data-action="open-jockey-picker" aria-label="騎手を変更">
+      <span class="js-rank is-${esc(jockey.rank)}">${esc(jockey.rank)}</span>
+      <span class="js-jockey-main">
+        <strong>${esc(jockey.name)}<small>${esc(jockey.tag)}</small></strong>
+        <small class="js-fit-text">${fitBadge}<span class="js-fit-desc">${esc(jockey.fitText)}</span></small>
+      </span>
+    </button>
+    ${manualRace ? '' : '<button type="button" class="js-jockey-change" data-action="open-jockey-picker">騎手を変更</button>'}
+  </div>`;
   return `
-  <div class="paddock-card jockey-setup" aria-label="${manualRace ? '愛馬の作戦・レース補正' : '愛馬の騎手とレース指示'}">
+  <div class="paddock-card jockey-setup" aria-label="${manualRace ? '愛馬の作戦・レース補正' : '愛馬の調教師・騎手・作戦'}">
     <div class="js-head">
       <span class="paddock-kicker">${manualRace ? '作戦・レース補正' : '愛馬の調教師・騎手・作戦'}</span>
-      ${manualRace ? '' : '<button type="button" class="js-open" data-action="open-jockey-picker">騎手を変更</button>'}
     </div>
-    ${trainerJockeyControls}
+    ${manualRace ? '<p class="js-manual-note">現在の調教師・騎手補正と作戦（脚質・仕掛け・馬具）は基礎走行に反映されます。仕掛け操作はあなたの入力で行われます。</p>' : ''}
+    ${paddockTrainerSummaryHTML(trainer)}
+    ${jockeyRow}
     <div class="js-axis">
       <span class="js-axis-label">脚質<small>${esc(styleSummary)}</small></span>
       <div class="js-pills" role="group" aria-label="脚質">${styleButtons}</div>
@@ -3969,10 +3962,9 @@ function paddockJockeyPanelHTML(race) {
       <span class="js-axis-label">馬具<small>${esc(gearSummary)}</small></span>
       <div class="js-pills" role="group" aria-label="馬具">${gearButtons}</div>
     </div>
-    <p class="js-note js-gear-note${gearState.isFirstBlinkers ? ' is-first' : ''}">${esc(gearNote)}</p>
+    <p class="js-note js-gear-note${gearState.isFirstBlinkers ? ' is-first' : ''}"><strong class="js-gear-label">馬具効果：</strong>${esc(gearNote)}</p>
   </div>`;
 }
-
 function jockeyPickerModalHTML() {
   if (!state) return '';
   const setup = getHorseJockeySetup(state.horse);
@@ -7134,14 +7126,6 @@ document.addEventListener('click', (e) => {
   if (action === 'arc-push') return;
   handleAction(action, el, e);
 });
-
-document.addEventListener('toggle', (e) => {
-  const details = e.target;
-  if (!(details instanceof HTMLDetailsElement) || !details.matches('.js-trainer-jockey-disclosure')) return;
-  const raceKey = details.dataset.raceKey;
-  if (!raceKey || raceKey !== ui.trainerJockeyDisclosure?.raceKey) return;
-  ui.trainerJockeyDisclosure.open = details.open;
-}, true);
 
 document.addEventListener('input', (e) => {
   if (e.target && e.target.id === 'horse-name') {
