@@ -881,11 +881,11 @@ class SoundEngine {
     // Two smooth layers: low stadium swell + warm mid-high crowd roar (no harsh top band).
     addCheerLayer({
       freq: 390, endFreq: 470, q: 0.48, level: 0.22,
-      pannerKey: 'chordLeft', pan: -0.28, attack: 0.24, holdScale: 0.38,
+      pannerKey: 'chordLeft', pan: -0.28, attack: 0.18, holdScale: 0.38,
     });
     addCheerLayer({
       freq: 760, endFreq: 1120, q: 0.52, level: 0.16,
-      pannerKey: 'chordRight', pan: 0.26, attack: 0.20, decayScale: 0.94,
+      pannerKey: 'chordRight', pan: 0.26, attack: 0.18, decayScale: 0.94,
     });
   }
 
@@ -979,11 +979,17 @@ class SoundEngine {
       this.crashNoiseOnly(start * beat, dur * beat, vol);
     }
 
+    const cheerStart = Math.max(0, timing.toneEnd - 0.55);
+    const crowdReturnAt = Math.max(0, timing.toneEnd - 0.35);
     const lastCheerDur = 2.6;
-    this.g1LastCheer(timing.totalSec, lastCheerDur);
-    this.quietCrowdForFanfare(timing.totalSec);
-    this.scheduleFanfareCleanup(bus, Math.ceil((timing.totalSec + lastCheerDur + 0.20) * 1000));
-    return timing.totalSec;
+    const cheerEnd = cheerStart + lastCheerDur;
+    this.g1LastCheer(cheerStart, lastCheerDur);
+    this.quietCrowdForFanfare(crowdReturnAt);
+    this.scheduleFanfareCleanup(
+      bus,
+      Math.ceil((Math.max(timing.totalSec, cheerEnd) + 0.3) * 1000),
+    );
+    return timing.toneEnd + 0.15;
   }
 
   tubaBass(freq, when = 0, dur = 0.2, vol = 0.12) {
