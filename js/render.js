@@ -2,7 +2,7 @@
 // A hand-drawn, side-on turf race: sky, grandstand, rail, gate, eight horses and jockeys.
 // Rendering behavior is unchanged; this comment is for the publish check.
 
-import { progressAt, clamp, lerp, smooth } from './engine.js?v=marketfix15';
+import { progressAt, clamp, lerp, smooth } from './engine.js?v=marketfix16';
 import { shade } from './silk.js';
 import { isValidGearId } from './gear.js';
 import { resolveTrackCondition } from './track.js';

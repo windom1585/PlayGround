@@ -17,12 +17,12 @@ import {
   SUMMER_SPRINT_SERIES, isSummerSprintRace, summerSprintPointsForPos,
   isJockeyInvitationalRace, INVITED_JOCKEYS,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix15';
+} from './data.js?v=marketfix16';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
   progressAt, buildCallEvents,
-} from './engine.js?v=marketfix15';
+} from './engine.js?v=marketfix16';
 import {
   breedFoal, getAvailableRaces, getUpcomingRace, computeAutoTraining,
   trainingParams, previewTrainingGain, applyTraining, grantRaceRewards,
@@ -32,10 +32,10 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix15';
+} from './career.js?v=marketfix16';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
-import { createRaceRenderer } from './render.js?v=marketfix15';
+import { createRaceRenderer } from './render.js?v=marketfix16';
 import {
   JOCKEYS, STYLE_CHOICES, TEMPO_INSTRUCTIONS, DEFAULT_JOCKEY_ID, DEFAULT_TEMPO_INSTRUCTION,
   getDefaultJockey, getJockeyById, hasJockeyId, getHorseJockeySetup, normalizeHorseJockeySetup,
@@ -2292,7 +2292,10 @@ function handleMuchaBuriResult(entry) {
 function renderTitle() {
   titleSave = loadSave();
   const cont = titleSave ? `
-    <button type="button" class="btn btn-gold btn-lg" data-action="continue-career">前回の続きから <small>${esc(periodLabel(stateMonthIndex(titleSave)))}・${esc(titleSave.horse.name)}・${esc(getRouteInfo(titleSave.route).label)}</small></button>` : '';
+    <button type="button" class="btn btn-gold btn-lg title-continue-btn" data-action="continue-career">
+      <span class="title-continue-label">前回の続きから</span>
+      <small class="title-continue-meta">${esc(periodLabel(stateMonthIndex(titleSave)))}・${esc(titleSave.horse.name)}・${esc(getRouteInfo(titleSave.route).label)}</small>
+    </button>` : '';
   const road = [
     ['芝', 'debut'], ['芝', 'seisou-juvenile'], ['芝', 'sokyu-kinen'], ['芝', 'grand-prix'], ['芝', 'arc'],
     ['ダート', 'debut-dirt'], ['ダート', 'seisou-dirt'], ['ダート', 'sokyu-dirt-kinen'], ['ダート', 'sokyu-dirt'], ['ダート', 'dubai'],

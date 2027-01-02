@@ -13,8 +13,8 @@ import {
   isNewHorseRace, isMaidenRace, isGradedRace,
   PRIZE_PLACE_SHARES, getRacePrize,
   BREEDING_SIRES, BREEDING_DAMS,
-} from './data.js?v=marketfix15';
-import { clamp, mulberry32, hashString, progressAt } from './engine.js?v=marketfix15';
+} from './data.js?v=marketfix16';
+import { clamp, mulberry32, hashString, progressAt } from './engine.js?v=marketfix16';
 import { trackStaminaMultiplier, courseStaminaMultiplier } from './track.js';
 import { getTrainerMods } from './trainers.js';
 
