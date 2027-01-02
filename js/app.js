@@ -11,18 +11,18 @@ import {
   getGrowthType, getGrowthStartMonth, growthProfileAt, isPreDebutPeriod,
   DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, APTITUDE_STAMINA_MULTIPLIER, getDistanceCategory,
   isFillyOnlyRace, isGradedRace, isNewHorseRace, isRaceEligibleForSex,
-  startingStatsForGrowthType, startingStatCapsForGrowthType,
+  startingStatsForGrowthType,
   getRaceFirstPrize, getRacePrize,
   TRIPLE_CROWN_SERIES, getTripleCrownSeriesForRace, completedTripleCrownSeriesIds,
   SUMMER_SPRINT_SERIES, isSummerSprintRace, summerSprintPointsForPos,
   isJockeyInvitationalRace, INVITED_JOCKEYS,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix18';
+} from './data.js?v=marketfix19';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
   progressAt, buildCallEvents,
-} from './engine.js?v=marketfix18';
+} from './engine.js?v=marketfix19';
 import {
   breedFoal, getAvailableRaces, getUpcomingRace, computeAutoTraining,
   trainingParams, previewTrainingGain, applyTraining, grantRaceRewards,
@@ -32,10 +32,10 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix18';
+} from './career.js?v=marketfix19';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
-import { createRaceRenderer } from './render.js?v=marketfix18';
+import { createRaceRenderer } from './render.js?v=marketfix19';
 import {
   JOCKEYS, STYLE_CHOICES, TEMPO_INSTRUCTIONS, DEFAULT_JOCKEY_ID, DEFAULT_TEMPO_INSTRUCTION,
   getDefaultJockey, getJockeyById, hasJockeyId, getHorseJockeySetup, normalizeHorseJockeySetup,
@@ -1290,7 +1290,7 @@ function generateMarketLots(cycleKey) {
       const sire = sirePool[(hashString(`${cycleKey}:${surface}:sire:${i}`) >>> 0) % sirePool.length];
       const seed = hashString(`${cycleKey}:${surface}:lot:${i}`);
       const foal = breedFoal(sire, dam, seed);
-      const baseStats = foal.stats;
+      const baseStats = foal.baseStats;
       const growthType = rollGrowthType(`${cycleKey}:${surface}:lot:${i}:growth`);
       const rawStats = Object.fromEntries(STAT_META.map((meta) => [
         meta.key,
@@ -1601,8 +1601,9 @@ function createState(naming) {
   const startMonth = getGrowthStartMonth(growthType);
   const startIndex = periodIndexFromAgeMonth(CAREER_START_AGE, startMonth);
   const period = periodFromIndex(startIndex);
-  const startingStats = startingStatsForGrowthType(foal.stats, growthType);
-  const startingCaps = startingStatCapsForGrowthType(foal.statCaps, startingStats, growthType);
+  // breedFoal already applies the growth-type bonus/cap adjustment once.
+  const startingStats = { ...foal.stats };
+  const startingCaps = { ...foal.statCaps };
   const newState = {
     version: SAVE_VERSION,
     seed,
@@ -1669,7 +1670,7 @@ function createState(naming) {
   };
   // Derive new-horse aptitudes from the pre-growth base stats so late bloomers
   // are judged on relative balance, not their lowered starting totals.
-  normalizeDistanceAptitudeState(newState, foal.stats);
+  normalizeDistanceAptitudeState(newState, foal.baseStats || foal.stats);
   return newState;
 }
 
