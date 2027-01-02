@@ -11,13 +11,13 @@ import {
   getGrowthType, getGrowthStartMonth, growthProfileAt, isPreDebutPeriod,
   DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, getDistanceCategory,
   isFillyOnlyRace, isGradedRace, isNewHorseRace, isRaceEligibleForSex,
-  startingStatsForGrowthType,
+  startingStatsForGrowthType, startingStatCapsForGrowthType,
   getRaceFirstPrize, getRacePrize,
   TRIPLE_CROWN_SERIES, getTripleCrownSeriesForRace, completedTripleCrownSeriesIds,
   SUMMER_SPRINT_SERIES, isSummerSprintRace, summerSprintPointsForPos,
   isJockeyInvitationalRace, INVITED_JOCKEYS,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix13';
+} from './data.js?v=marketfix14';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
@@ -32,7 +32,7 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix13';
+} from './career.js?v=marketfix14';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
 import { createRaceRenderer } from './render.js';
@@ -213,9 +213,13 @@ function horseSex() {
   return state?.horse?.sex === '牝' ? '牝' : '牡';
 }
 
+function sexLabel(sex) {
+  return sex === '牝' ? '牝馬' : '牡馬';
+}
+
 function horseAgeLabel() {
   const p = statePeriod();
-  return `${p.age}歳${p.month}月・${horseSex() === '牝' ? '牝馬' : '牡馬'}`;
+  return `${p.age}歳${p.month}月・${sexLabel(horseSex())}`;
 }
 
 function playerProfileFor(race) {
@@ -1282,10 +1286,12 @@ function generateMarketLots(cycleKey) {
       const seed = hashString(`${cycleKey}:${surface}:lot:${i}`);
       const foal = breedFoal(sire, dam, seed);
       const baseStats = foal.stats;
-      const stats = Object.fromEntries(STAT_META.map((meta) => [
+      const growthType = rollGrowthType(`${cycleKey}:${surface}:lot:${i}:growth`);
+      const rawStats = Object.fromEntries(STAT_META.map((meta) => [
         meta.key,
         Math.max(55, Math.min(96, Number(baseStats[meta.key]) + ((seed >>> (meta.key.length % 16)) % 9 - 4))),
       ]));
+      const stats = startingStatsForGrowthType(rawStats, growthType);
       const average = STAT_META.reduce((sum, meta) => sum + stats[meta.key], 0) / STAT_META.length;
       const rank = rankFromAverage(average);
       const price = rank === 'S' ? 2600 : rank === 'A' ? 1800 : 1200;
@@ -1300,6 +1306,7 @@ function generateMarketLots(cycleKey) {
         coat: foal.coat,
         born: (periodFromIndex(state ? stateMonthIndex(state) : 0)?.age || 2) * 100 + (periodFromIndex(state ? stateMonthIndex(state) : 0)?.month || 1),
         stats,
+        growthType,
         line: foal.line || 'セリ市育成系',
         pedigree: foal.pedigree,
         pedigreeTree: foal.pedigreeTree,
@@ -1589,6 +1596,8 @@ function createState(naming) {
   const startMonth = getGrowthStartMonth(growthType);
   const startIndex = periodIndexFromAgeMonth(CAREER_START_AGE, startMonth);
   const period = periodFromIndex(startIndex);
+  const startingStats = startingStatsForGrowthType(foal.stats, growthType);
+  const startingCaps = startingStatCapsForGrowthType(foal.statCaps, startingStats, growthType);
   const newState = {
     version: SAVE_VERSION,
     seed,
@@ -1606,7 +1615,7 @@ function createState(naming) {
     },
     horse: {
       name: naming.name.trim() || DEFAULT_HORSE.name,
-      sex: naming.sex === '牝' ? '牝' : '牡',
+      sex: foal.sex === '牝' ? '牝' : '牡',
       style: foal.style,
       breedingEffects: { ...foal.breedingEffects, tags: [...foal.breedingEffects.tags] },
       jockeyId: DEFAULT_JOCKEY_ID,
@@ -1631,8 +1640,8 @@ function createState(naming) {
     trainingsThisMonth: 0,
     energy: 85,
     condition: 70,
-    stats: startingStatsForGrowthType(foal.stats, growthType),
-    statCaps: { ...foal.statCaps },
+    stats: startingStats,
+    statCaps: startingCaps,
     money: 0,
     races: [],
     titles: [],
@@ -1786,8 +1795,8 @@ function helpModalHTML() {
       <p>あなたは実在の名馬から愛馬を<b>生産</b>し、成長型に応じた入厩時期（早熟は2歳1月、普通は2歳3月、晩成は2歳6月）から<b>7歳12月</b>までの月進行キャリアを歩みます。最初に<b>芝</b>か<b>ダート</b>の路線を選びます。1ターンは1ヶ月。毎月<b>調教（最大2回）</b>・<b>休養</b>・<b>レース出走</b>を自由に選べ、レースを見送って翌月へ進むこともできます。</p>
       <ol>
         <li><b>路線選択：</b>キャリア開始時に<b>芝</b>か<b>ダート</b>を選択。芝なら<strong>エトワール大賞</strong>、ダートなら<strong>アラビアンワールドカップ</strong>が最終目標です。</li>
-        <li><b>生産：</b>選択した路線に適した実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。ダート路線ではダート適性の実在馬だけが候補に並びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。</li>
-        <li><b>成長型：</b>早熟・普通・晩成・早熟持続・晩成持続の5タイプ。持続型は低確率で、成長曲線・調教の伸び・ピークアウトの時期が変わります。カレンダー横の成長グラフで現在の成長状態（成長／ピーク／維持／ピークアウト）を確認できます。</li>
+        <li><b>生産：</b>選択した路線に適した実在の種牡馬（牡馬）と繁殖牝馬（牝馬）を1頭ずつ選びます。ダート路線ではダート適性の実在馬だけが候補に並びます。生まれる仔の初期能力・脚質・毛色・素質は両親から受け継がれます。仔の性別は牡馬・牝馬50:50のランダムで決まり、プロフィールやプレビューに表示されます。</li>
+        <li><b>成長型：</b>早熟・普通・晩成・早熟持続・晩成持続の5タイプ。持続型は低確率で、初期能力・成長曲線・調教の伸び・ピークアウトの時期が変わります。早熟は入厩時から高めでピークは早く、晩成は入厩時は控えめながら3歳秋以降・古馬で伸びて高い到達点を狙えます。カレンダー横の成長グラフで現在の成長状態（成長／ピーク／維持／ピークアウト）を確認できます。</li>
         <li><b>調教：</b>1ヶ月に最大2回まで調教できます。休養・レースでターン完了。追い切りは成功すれば大きな成長が狙えますが、失敗リスクと疲労も大きい高リスク・高ボーナス。併せ馬はスピード・パワー（スタミナ）・気合・切れ味を同時に鍛えます。おまかせと手動選択を切り替えられます。</li>
         <li><b>調教師：</b>愛馬の作成（登録）画面で8人から初期の担当を選べます。調教の伸び・体力消費、休養の回復、ゲート練習、実戦補正、道悪やG1での強み、出遅れ抑制など担当ごとの得意分野が、調教・休養・レース結果に反映されます。担当は馬ごとに保存され、作成時に選んだ調教師のまま育成を始められ、あとから調教パネルの調教師欄でいつでも変更できます（パドックでは確認のみ）。</li>
         <li><b>デビュー前：</b>2歳6月の新馬戦解禁前はレースに出走できません。通算0戦の間は入厩時期や年齢に関わらず、<b>デビュー前おまかせ育成</b>で方針（バランス／スピード・短距離／スタミナ・中長距離）と期間を選んで一括育成できます。通常の調教・休養で1ヶ月ずつ進めることもできます。</li>
@@ -2590,6 +2599,7 @@ function breedingPreviewHTML() {
       <div>
         <div class="preview-name"><span>${esc(sire.name)}</span><b>×</b><span>${esc(dam.name)}</span></div>
         <div class="preview-meta">
+          <span class="preview-chip preview-chip--sex">${sexLabel(foal.sex)}（50:50ランダム）</span>
           <span class="preview-chip">${esc(foal.style)}・${esc(foal.styleFrom)}</span>
           <span class="preview-chip">${esc(COAT_META[foal.coat].name)}・${esc(foal.coatFrom)}</span>
           <span class="preview-chip preview-chip--grade">素質 ${esc(foal.potentialGrade)}</span>
@@ -2687,8 +2697,7 @@ function trainerChoiceHTML(selectedId, action, ariaLabel = '担当調教師') {
 }
 
 function ensureNaming() {
-  if (!ui.naming) ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId, sex: '牡', trainerId: DEFAULT_TRAINER_ID };
-  if (ui.naming.sex !== '牝' && ui.naming.sex !== '牡') ui.naming.sex = '牡';
+  if (!ui.naming) ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId, trainerId: DEFAULT_TRAINER_ID };
   if (!hasTrainerId(ui.naming.trainerId)) ui.naming.trainerId = DEFAULT_TRAINER_ID;
   return ui.naming;
 }
@@ -2709,7 +2718,7 @@ function previewHorseHTML() {
       <div>
         <div class="preview-name" id="preview-name">${esc(n.name.trim() || '（馬名未入力）')}</div>
         <div class="preview-meta">
-          <span class="preview-chip">2歳 ${n.sex === '牝' ? '牝馬' : '牡馬'}</span>
+          <span class="preview-chip">2歳 ${sexLabel(foal.sex)}</span>
           <span class="preview-chip preview-chip--route${route.id === 'ダート' ? ' is-dirt' : ''}">${esc(route.label)}路線</span>
           <span class="preview-chip">${esc(foal.style)}</span>
           <span class="preview-chip">${esc(silks.name)}</span>
@@ -2750,7 +2759,7 @@ function renderNaming() {
       <div class="section-head">
         <p class="eyebrow">NEW CAREER ／ REGISTER ・ ${esc(route.en)} ROUTE</p>
         <h2>愛馬を登録する</h2>
-        <p>馬名と勝負服を決めて、成長型に応じた入厩時期から始まる月進行キャリアをスタートしましょう。能力・脚質・毛色は生産した時点で決まっています。目標は<b>${esc(route.qualifierName)}</b>制覇、そして<b>${esc(route.finalName)}</b>です。</p>
+        <p>馬名と勝負服を決めて、成長型に応じた入厩時期から始まる月進行キャリアをスタートしましょう。能力・脚質・毛色・性別は生産した時点で決まっています（性別は牡馬・牝馬50:50のランダム）。目標は<b>${esc(route.qualifierName)}</b>制覇、そして<b>${esc(route.finalName)}</b>です。</p>
       </div>
       <div class="naming-grid">
         <div class="panel">
@@ -2758,13 +2767,6 @@ function renderNaming() {
           <div class="name-input-wrap">
             <input id="horse-name" class="name-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" value="${esc(n.name)}" placeholder="ソウキュウノツバサ">
             <span class="name-count" id="name-count">${[...n.name].length} / 12</span>
-          </div>
-
-          <div class="option-block">
-            <span class="field-label">性別 <small>牝馬限定レースは牝馬のみ出走できます</small></span>
-            <div class="sex-options" role="group" aria-label="愛馬の性別">
-              ${['牡', '牝'].map((sex) => `<button type="button" class="sex-option${n.sex === sex ? ' is-selected' : ''}" data-action="select-sex" data-value="${sex}" aria-pressed="${n.sex === sex ? 'true' : 'false'}"><b>${sex}馬</b><small>${sex === '牡' ? 'クラシック・一般／混合戦（牝馬限定を除く）' : '牝馬三冠・牝馬限定戦＋クラシック・混合戦'}</small></button>`).join('')}
-            </div>
           </div>
 
           <div class="option-block">
@@ -2925,7 +2927,7 @@ function homeHorseSummaryHTML() {
       <div class="hhs-silk">${silkSVG(silks)}</div>
       <div class="hhs-id">
         <div class="hhs-title"><b>${esc(state.horse.name)}</b><span class="form-pill hhs-form ${fi.cls}">${esc(fi.label)}</span></div>
-        <div class="hhs-meta">${p.age}歳${p.month}月 ／ ${esc(state.horse.style)} ／ 騎手 ${esc(setup.jockey.name)} ／ 調教師 ${esc(trainer.name)}</div>
+        <div class="hhs-meta"><b class="hhs-sex">${esc(sexLabel(horseSex()))}</b> ／ ${p.age}歳${p.month}月 ／ ${esc(state.horse.style)} ／ 騎手 ${esc(setup.jockey.name)} ／ 調教師 ${esc(trainer.name)}</div>
         <div class="hhs-vitals">
           <span class="hhs-vital"><em>体力</em><span class="hhs-bar"><i style="width:${clamp(state.energy, 0, 100)}%"></i></span><b>${Math.round(state.energy)}</b></span>
           <span class="hhs-vital"><em>気合</em><span class="hhs-bar"><i style="width:${clamp(state.condition, 0, 100)}%"></i></span><b>${Math.round(state.condition)}</b></span>
@@ -6103,6 +6105,7 @@ function renderResult() {
         <aside class="result-side">
           <section class="panel player-card">
             <h3>愛馬の成長</h3>
+            <p class="result-horse-profile"><b>${esc(state.horse.name)}</b>（${esc(sexLabel(horseSex()))}）／ ${esc(getGrowthType(state.growthType).label)}</p>
             <div class="result-prize" aria-label="賞金と所持金">
               <div class="rp-cell is-earned">
                 <span>獲得賞金</span>
@@ -6946,19 +6949,13 @@ function handleAction(action, el, e) {
     }
     case 'breed-confirm':
       if (!currentFoal().foal) break;
-      ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId, sex: '牡', trainerId: DEFAULT_TRAINER_ID };
+      ui.naming = { name: DEFAULT_HORSE.name, silkId: DEFAULT_HORSE.silkId, trainerId: DEFAULT_TRAINER_ID };
       ui.screen = 'naming';
       sound.select();
       render();
       break;
     case 'go-breeding':
       ui.screen = 'breeding';
-      render();
-      break;
-    case 'select-sex':
-      if (el.dataset.value !== '牡' && el.dataset.value !== '牝') break;
-      ensureNaming().sex = el.dataset.value;
-      sound.select();
       render();
       break;
     case 'select-silk':
@@ -6984,6 +6981,9 @@ function handleAction(action, el, e) {
       ui.screen = 'stable';
       sound.select();
       render();
+      const enteredSex = sexLabel(state.horse.sex);
+      const enteredGrowth = getGrowthType(state.growthType).label;
+      toast(`${state.horse.name}（${enteredSex}・${enteredGrowth}）が入厩しました`);
       break;
     case 'training-mode':
       if (el.dataset.mode === 'auto' || el.dataset.mode === 'manual') {

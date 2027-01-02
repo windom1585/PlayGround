@@ -13,7 +13,7 @@ import {
   isNewHorseRace, isMaidenRace, isGradedRace,
   PRIZE_PLACE_SHARES, getRacePrize,
   BREEDING_SIRES, BREEDING_DAMS,
-} from './data.js?v=marketfix13';
+} from './data.js?v=marketfix14';
 import { clamp, mulberry32, hashString, progressAt } from './engine.js';
 import { trackStaminaMultiplier, courseStaminaMultiplier } from './track.js';
 import { getTrainerMods } from './trainers.js';
@@ -326,6 +326,9 @@ export function evaluateBreeding(sire, dam) {
 /** Deterministically combine a real stallion and mare into a foal profile. */
 export function breedFoal(sire, dam, seed) {
   const rng = mulberry32(hashString(`${seed}:${sire.id}:${dam.id}:foal`));
+  // Sex is determined 50:50 from the breeding seed so the preview and the
+  // entered career always agree on the same foal.
+  const sex = rollFoalSex(`${seed}:${sire.id}:${dam.id}:sex`);
   const diagnosis = evaluateBreeding(sire, dam);
   const effects = diagnosis.effects;
   const breedingEffects = {
@@ -380,6 +383,7 @@ export function breedFoal(sire, dam, seed) {
     stats,
     statCaps,
     breedingEffects,
+    sex,
     style,
     styleFrom: styleFromSire ? '父ゆずり' : '母ゆずり',
     coat,
@@ -494,6 +498,11 @@ export function rollGrowthType(seed) {
   if (r < 0.88) return 'late';
   if (r < 0.93) return 'earlyLong';
   return 'lateLong';
+}
+
+export function rollFoalSex(seed) {
+  const rng = mulberry32(hashString(`${seed}:foal-sex`));
+  return rng() < 0.5 ? '牡' : '牝';
 }
 
 export function growthFor(state, monthIndex = stateMonthIndex(state)) {
