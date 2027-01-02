@@ -17,12 +17,12 @@ import {
   SUMMER_SPRINT_SERIES, isSummerSprintRace, summerSprintPointsForPos,
   isJockeyInvitationalRace, INVITED_JOCKEYS,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix21';
+} from './data.js?v=marketfix22';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
   progressAt, buildCallEvents,
-} from './engine.js?v=marketfix21';
+} from './engine.js?v=marketfix22';
 import {
   breedFoal, getAvailableRaces, getUpcomingRace, computeAutoTraining,
   trainingParams, previewTrainingGain, applyTraining, grantRaceRewards,
@@ -32,10 +32,10 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix21';
+} from './career.js?v=marketfix22';
 import { silkSVG, shade } from './silk.js';
-import { sound } from './sound.js?v=marketfix21';
-import { createRaceRenderer } from './render.js?v=marketfix21';
+import { sound } from './sound.js?v=marketfix22';
+import { createRaceRenderer } from './render.js?v=marketfix22';
 import {
   JOCKEYS, STYLE_CHOICES, TEMPO_INSTRUCTIONS, DEFAULT_JOCKEY_ID, DEFAULT_TEMPO_INSTRUCTION,
   getDefaultJockey, getJockeyById, hasJockeyId, getHorseJockeySetup, normalizeHorseJockeySetup,
