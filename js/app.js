@@ -17,25 +17,25 @@ import {
   SUMMER_SPRINT_SERIES, isSummerSprintRace, summerSprintPointsForPos,
   isJockeyInvitationalRace, INVITED_JOCKEYS,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix16';
+} from './data.js?v=marketfix17';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
   progressAt, buildCallEvents,
-} from './engine.js?v=marketfix16';
+} from './engine.js?v=marketfix17';
 import {
   breedFoal, getAvailableRaces, getUpcomingRace, computeAutoTraining,
   trainingParams, previewTrainingGain, applyTraining, grantRaceRewards,
   createArcLive, buildArcLiveResult,
   stateMonthIndex, syncStatePeriod, completeMonth, canRetire, retireState,
-  rollGrowthType, growthFor, getScheduledRaces, raceEntryMonthIndex,
+  rollGrowthType, resolveParentGrowthType, growthFor, getScheduledRaces, raceEntryMonthIndex,
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix16';
+} from './career.js?v=marketfix17';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
-import { createRaceRenderer } from './render.js?v=marketfix16';
+import { createRaceRenderer } from './render.js?v=marketfix17';
 import {
   JOCKEYS, STYLE_CHOICES, TEMPO_INSTRUCTIONS, DEFAULT_JOCKEY_ID, DEFAULT_TEMPO_INSTRUCTION,
   getDefaultJockey, getJockeyById, hasJockeyId, getHorseJockeySetup, normalizeHorseJockeySetup,
@@ -264,6 +264,11 @@ function raceAptitudeInfo(race) {
 
 function styleTag(style) {
   return `<span class="style-tag style-${STYLE_KEY[style] || 'senko'}">${esc(style)}</span>`;
+}
+
+function growthTypeBadgeHTML(typeId, extraClass = '') {
+  const def = getGrowthType(typeId);
+  return `<span class="growth-type-badge${extraClass ? ` ${extraClass}` : ''}" style="--growth-color:${def.color}" title="成長型：${esc(def.label)}"><i aria-hidden="true">${esc(def.short)}</i>${esc(def.label)}</span>`;
 }
 
 function styleMiniTag(style) {
@@ -1592,7 +1597,7 @@ function createState(naming) {
   const foal = breedFoal(sire, dam, b.seed);
   const route = selectedRoute();
   const seed = randomSeed() >>> 0;
-  const growthType = rollGrowthType(`${seed}:${b.seed}`);
+  const growthType = foal.growthType || rollGrowthType(`${seed}:${b.seed}`);
   const startMonth = getGrowthStartMonth(growthType);
   const startIndex = periodIndexFromAgeMonth(CAREER_START_AGE, startMonth);
   const period = periodFromIndex(startIndex);
@@ -2549,6 +2554,7 @@ function breedingDiagnosisHTML(diagnosis) {
 function parentCardHTML(p, sex, selected, action) {
   const coat = COAT_META[p.coat] || COAT_META[0];
   const isDirt = p.surface === 'ダート';
+  const parentGrowth = resolveParentGrowthType(p, sex === '牡' ? 'sire' : 'dam');
   return `
   <button type="button" class="parent-card${selected ? ' is-selected' : ''}${isDirt ? ' is-dirt' : ''}" data-action="${action}" data-id="${esc(p.id)}" aria-pressed="${selected}">
     <span class="parent-top">
@@ -2565,6 +2571,7 @@ function parentCardHTML(p, sex, selected, action) {
     </span>
     ${pedigreeSummaryHTML(p)}
     <span class="parent-note">${esc(p.note || '永続繁殖ストック')}</span>
+    <span class="parent-growth-row"><span>成長型</span>${growthTypeBadgeHTML(parentGrowth, 'growth-type-badge--parent')}</span>
     <span class="parent-stats">
       ${STAT_META.map((m) => {
         const display = abilityDisplay(p.stats[m.key]);
@@ -2607,6 +2614,7 @@ function breedingPreviewHTML() {
         <div class="preview-name"><span>${esc(sire.name)}</span><b>×</b><span>${esc(dam.name)}</span></div>
         <div class="preview-meta">
           <span class="preview-chip preview-chip--sex">${sexLabel(foal.sex)}（50:50ランダム）</span>
+          ${growthTypeBadgeHTML(foal.growthType, 'growth-type-badge--preview')}
           <span class="preview-chip">${esc(foal.style)}・${esc(foal.styleFrom)}</span>
           <span class="preview-chip">${esc(COAT_META[foal.coat].name)}・${esc(foal.coatFrom)}</span>
           <span class="preview-chip preview-chip--grade">素質 ${esc(foal.potentialGrade)}</span>
@@ -2726,6 +2734,7 @@ function previewHorseHTML() {
         <div class="preview-name" id="preview-name">${esc(n.name.trim() || '（馬名未入力）')}</div>
         <div class="preview-meta">
           <span class="preview-chip">2歳 ${sexLabel(foal.sex)}</span>
+          ${growthTypeBadgeHTML(foal.growthType, 'growth-type-badge--preview')}
           <span class="preview-chip preview-chip--route${route.id === 'ダート' ? ' is-dirt' : ''}">${esc(route.label)}路線</span>
           <span class="preview-chip">${esc(foal.style)}</span>
           <span class="preview-chip">${esc(silks.name)}</span>

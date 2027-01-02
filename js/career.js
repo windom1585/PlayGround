@@ -10,11 +10,11 @@ import {
   isPreDebutPeriod, debutMonthIndex,
   DISTANCE_APTITUDE_ORDER, APTITUDE_GRADES, getDistanceCategory, getDistanceCategoryById,
   generateDistanceAptitude, createRevealedAptitudeMap, isRaceEligibleForSex, statGrowthBrake,
-  isNewHorseRace, isMaidenRace, isGradedRace,
+  isNewHorseRace, isMaidenRace, isGradedRace, GROWTH_TYPES,
   PRIZE_PLACE_SHARES, getRacePrize,
   BREEDING_SIRES, BREEDING_DAMS,
-} from './data.js?v=marketfix16';
-import { clamp, mulberry32, hashString, progressAt } from './engine.js?v=marketfix16';
+} from './data.js?v=marketfix17';
+import { clamp, mulberry32, hashString, progressAt } from './engine.js?v=marketfix17';
 import { trackStaminaMultiplier, courseStaminaMultiplier } from './track.js';
 import { getTrainerMods } from './trainers.js';
 
@@ -383,6 +383,7 @@ export function breedFoal(sire, dam, seed) {
     stats,
     statCaps,
     breedingEffects,
+    growthType: rollGrowthType(`${seed}:${sire.id}:${dam.id}:growth-type`),
     sex,
     style,
     styleFrom: styleFromSire ? '父ゆずり' : '母ゆずり',
@@ -503,6 +504,15 @@ export function rollGrowthType(seed) {
 export function rollFoalSex(seed) {
   const rng = mulberry32(hashString(`${seed}:foal-sex`));
   return rng() < 0.5 ? '牡' : '牝';
+}
+
+/** Resolve a display growth type for a parent without changing breeding odds. */
+export function resolveParentGrowthType(horse, role = 'sire') {
+  if (horse && GROWTH_TYPES.some((g) => g.id === horse.growthType)) {
+    return horse.growthType;
+  }
+  const id = horse?.id || horse?.nameEn || horse?.name || 'parent';
+  return rollGrowthType(`parent:${role}:${id}`);
 }
 
 export function growthFor(state, monthIndex = stateMonthIndex(state)) {
