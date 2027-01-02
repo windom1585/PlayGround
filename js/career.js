@@ -14,8 +14,8 @@ import {
   startingStatsForGrowthType, startingStatCapsForGrowthType,
   PRIZE_PLACE_SHARES, getRacePrize,
   BREEDING_SIRES, BREEDING_DAMS,
-} from './data.js?v=marketfix17';
-import { clamp, mulberry32, hashString, progressAt } from './engine.js?v=marketfix17';
+} from './data.js?v=marketfix20';
+import { clamp, mulberry32, hashString, progressAt } from './engine.js?v=marketfix20';
 import { trackStaminaMultiplier, courseStaminaMultiplier } from './track.js';
 import { getTrainerMods } from './trainers.js';
 

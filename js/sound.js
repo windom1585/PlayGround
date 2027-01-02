@@ -1,29 +1,127 @@
 // 蒼穹のターフ — tiny WebAudio sound engine (no assets required)
 
 const midiToHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
-const GI_FANFARE_SPECS = {
+export const GI_FANFARE_SPECS = {
   kanto: {
-    bpm: 128, reverbWet: 0.32, reverbTailSec: 0.82, leadBright: 0.96, brassAttack: 0.018,
-    melody: [[0,0.5,62,0.17],[0.5,0.5,66,0.17],[1,0.75,69,0.18],[1.75,0.25,69,0.16],[2,1.5,74,0.2],[3.5,0.5,73,0.18],[4,0.75,71,0.18],[4.75,0.25,69,0.16],[5,1,67,0.18],[6,0.5,66,0.17],[6.5,0.5,67,0.17],[7,0.5,69,0.18],[7.5,0.5,66,0.17],[8,0.75,64,0.17],[8.75,0.25,66,0.17],[9,1,67,0.18],[10,0.5,69,0.18],[10.5,0.5,71,0.19],[11,0.5,73,0.19],[11.5,0.5,76,0.2],[12,1,74,0.2],[13,0.5,71,0.18],[13.5,0.5,69,0.18],[14,0.5,66,0.17],[14.5,0.5,69,0.18],[15,1,71,0.19],[16,0.75,69,0.18],[16.75,0.25,71,0.18],[17,0.5,73,0.19],[17.5,0.5,76,0.2],[18,3.2,74,0.22]],
-    harmony: [[18,3.2,69,0.1],[18,3.2,66,0.08]],
-    chords: [[0,3.4,[50,54,57],0.052],[3.5,0.5,[49,52,57],0.05],[4,2,[50,55,59],0.05],[6,2,[50,54,57],0.05],[8,2,[52,55,59],0.052],[10,2,[49,55,57],0.054],[12,2,[50,54,57],0.056],[14,1,[50,54,59],0.052],[15,1,[50,55,59],0.052],[16,2,[49,52,57],0.056],[18,3.2,[50,54,57,62],0.058]],
-    bass: [[0,1.8,38,0.22],[2,1.4,38,0.21],[3.5,0.5,45,0.19],[4,1.5,43,0.21],[5.5,0.5,43,0.18],[6,1.9,42,0.21],[8,1.9,40,0.21],[10,0.9,45,0.21],[11,0.45,45,0.19],[11.5,0.45,45,0.21],[12,1.9,38,0.22],[14,0.95,47,0.2],[15,0.95,43,0.21],[16,0.9,45,0.21],[17,0.45,45,0.2],[17.5,0.45,45,0.22],[18,3.2,38,0.25]],
-    snare: [[1,0.35],[1.75,0.25],[2,0.45],[3.5,0.3],[3.75,0.35],[4,0.4],[4.75,0.28],[5,0.4],[6,0.35],[6.5,0.3],[7,0.38],[7.5,0.35],[8,0.38],[9,0.38],[10,0.18],[10.25,0.2],[10.5,0.23],[10.75,0.26],[11,0.3],[11.25,0.34],[11.5,0.39],[11.75,0.45],[12,0.5],[13,0.35],[14,0.38],[15,0.4],[16.5,0.2],[16.75,0.24],[17,0.3],[17.25,0.36],[17.5,0.42],[17.75,0.5],[18,0.58]],
-    timpani: [[0,50,0.55],[2,50,0.5],[4,43,0.52],[7,45,0.48],[8,40,0.52],[10,45,0.48],[11,45,0.52],[11.5,45,0.58],[12,50,0.62],[16,45,0.54],[17,45,0.56],[17.5,45,0.64],[18,50,0.78]],
-    crash: [[18,1.9,0.24]]
+    bpm: 126, reverbWet: 0.36, reverbTailSec: 0.78, leadBright: 1.02, brassAttack: 0.016,
+    wetLp: 6900, wetHp: 185,
+    melody: [
+      [0, 0.42, 69, 0.19], [0.5, 0.22, 71, 0.18], [0.75, 0.25, 74, 0.19], [1, 1.15, 78, 0.215],
+      [4, 0.45, 78, 0.20], [4.5, 0.25, 81, 0.195], [4.75, 0.25, 83, 0.205], [5, 0.75, 81, 0.20],
+      [8, 0.45, 78, 0.20], [8.5, 0.25, 81, 0.195], [8.75, 0.25, 83, 0.205], [9, 0.45, 85, 0.21], [9.5, 0.5, 86, 0.22],
+      [14, 0.45, 83, 0.215], [14.5, 0.25, 86, 0.22], [14.75, 0.25, 85, 0.21], [15, 0.5, 83, 0.21], [15.5, 0.5, 81, 0.205],
+      [16, 0.45, 78, 0.205], [16.5, 0.25, 81, 0.205], [16.75, 0.25, 83, 0.21], [17, 0.5, 85, 0.22], [17.5, 0.5, 86, 0.225],
+      [18, 3.4, 86, 0.235]
+    ],
+    counter: [
+      [2.25, 0.45, 66, 0.14], [2.75, 0.25, 64, 0.13], [3, 0.25, 66, 0.135], [3.25, 0.75, 69, 0.15],
+      [6, 0.45, 66, 0.145], [6.5, 0.25, 69, 0.14], [6.75, 0.25, 71, 0.15], [7, 0.75, 69, 0.155],
+      [10, 0.75, 64, 0.12], [10.75, 0.75, 66, 0.125],
+      [12.5, 0.45, 67, 0.13], [13, 0.45, 69, 0.14], [13.5, 0.45, 73, 0.15],
+      [14, 0.9, 69, 0.13], [15, 0.9, 66, 0.13], [16, 0.9, 67, 0.13], [17, 0.9, 69, 0.14]
+    ],
+    harmony: [[18, 3.4, 81, 0.10], [18, 3.4, 78, 0.095]],
+    chords: [
+      [0, 2, [50, 57, 62, 66], 0.048], [2, 1, [47, 54, 59, 62], 0.046], [3, 1, [45, 52, 57, 61], 0.046],
+      [4, 1, [50, 57, 62, 66], 0.05], [5, 1, [45, 52, 57, 61], 0.05], [6, 1, [47, 54, 59, 62], 0.05], [7, 1, [45, 52, 57, 61], 0.05],
+      [8, 1, [50, 57, 62, 66], 0.052], [9, 1, [45, 52, 57, 61], 0.052], [10, 1.5, [50, 57, 62, 66], 0.044],
+      [11.5, 0.75, [47, 54, 59, 62], 0.048], [12.25, 0.75, [43, 50, 55, 59], 0.05], [13, 1, [45, 52, 57, 61], 0.056],
+      [14, 1, [50, 57, 62, 66], 0.056], [15, 1, [47, 54, 59, 62], 0.058], [16, 1, [43, 50, 55, 59], 0.058], [17, 1, [45, 52, 57, 61], 0.058],
+      [18, 3.4, [50, 57, 62, 66, 69], 0.064]
+    ],
+    bass: [
+      [0, 1.75, 38, 0.21], [1.75, 1.25, 45, 0.19], [3, 1, 45, 0.18],
+      [4, 1, 38, 0.20], [5, 1, 45, 0.185], [6, 1, 47, 0.195], [7, 1, 45, 0.185], [8, 1, 38, 0.20], [9, 1, 45, 0.19],
+      [10, 1.5, 38, 0.16], [11.5, 0.75, 47, 0.18], [12.25, 0.75, 43, 0.185], [13, 1, 45, 0.195],
+      [14, 1, 38, 0.20], [15, 1, 47, 0.195], [16, 1, 43, 0.195], [17, 1, 45, 0.20], [18, 3.4, 38, 0.235]
+    ],
+    snare: [
+      [0, 0.35], [0.5, 0.24], [0.75, 0.28], [1, 0.4],
+      [2, 0.22], [2.25, 0.16], [2.5, 0.18], [2.75, 0.2], [3, 0.24], [3.25, 0.18], [3.5, 0.22], [3.75, 0.26],
+      [4, 0.36], [4.5, 0.24], [5, 0.3], [5.5, 0.24], [6, 0.32], [6.5, 0.24], [7, 0.3], [7.5, 0.28],
+      [8, 0.38], [8.5, 0.26], [9, 0.32], [9.5, 0.28], [9.75, 0.32],
+      [12, 0.14], [12.25, 0.16], [12.5, 0.18], [12.75, 0.20], [13, 0.23], [13.25, 0.26], [13.5, 0.30], [13.75, 0.36], [13.875, 0.4],
+      [14, 0.5], [15, 0.32], [16, 0.34], [16.5, 0.24], [16.75, 0.28], [17, 0.38], [17.25, 0.3], [17.5, 0.36], [17.75, 0.42], [18, 0.58]
+    ],
+    timpani: [
+      [0, 50, 0.52], [2.25, 47, 0.42], [4, 50, 0.52], [6, 47, 0.46], [8, 50, 0.52], [10, 38, 0.46],
+      [11.5, 47, 0.44], [12.25, 43, 0.46], [13, 45, 0.5], [13.5, 45, 0.54],
+      [14, 38, 0.62], [15, 47, 0.48], [16, 43, 0.48], [17, 45, 0.52], [17.5, 45, 0.6], [18, 38, 0.82]
+    ],
+    crash: [[14, 0.9, 0.12], [18, 2.4, 0.28]]
   },
   kansai: {
-    bpm: 140, reverbWet: 0.28, reverbTailSec: 0.72, leadBright: 1.02, brassAttack: 0.012,
-    melody: [[0,0.46,72,0.17],[0.5,0.23,69,0.16],[0.75,0.23,70,0.16],[1,0.46,72,0.18],[1.5,0.46,77,0.19],[2,0.7,76,0.19],[2.75,0.23,74,0.17],[3,0.9,72,0.18],[4,0.46,74,0.18],[4.5,0.46,72,0.17],[5,0.46,70,0.17],[5.5,0.46,69,0.17],[6,0.46,67,0.17],[6.5,0.46,69,0.17],[7,0.46,70,0.18],[7.5,0.46,72,0.18],[8,0.46,69,0.17],[8.5,0.46,72,0.18],[9,0.7,77,0.2],[9.75,0.23,76,0.17],[10,0.46,74,0.18],[10.5,0.46,72,0.18],[11,0.9,74,0.19],[12,0.46,70,0.18],[12.5,0.46,74,0.19],[13,0.46,77,0.2],[13.5,0.46,74,0.18],[14,0.46,72,0.18],[14.5,0.46,74,0.19],[15,0.46,76,0.19],[15.5,0.46,76,0.2],[16,0.46,77,0.2],[16.5,0.46,74,0.19],[17,0.46,70,0.18],[17.5,0.46,74,0.19],[18,0.46,72,0.18],[18.5,0.46,74,0.19],[19,0.46,76,0.2],[19.5,0.46,76,0.2],[20,0.4,77,0.22],[20.75,0.4,77,0.22],[21.5,2.5,77,0.23]],
-    harmony: [[20,0.4,72,0.1],[20.75,0.4,72,0.1],[21.5,2.5,72,0.11],[21.5,2.5,69,0.09]],
-    chords: [[0,1.9,[53,57,60],0.048],[2,1.9,[52,55,60],0.048],[4,1.9,[53,58,62],0.048],[6,0.95,[50,55,58],0.046],[7,0.95,[52,55,60],0.048],[8,1.9,[53,57,60],0.05],[10,1.9,[50,53,57],0.05],[12,1.9,[50,55,58],0.05],[14,1.9,[52,55,58],0.052],[16,1.9,[53,58,62],0.052],[18,1.9,[52,55,60],0.054],[20,0.4,[53,57,60],0.056],[20.75,0.4,[53,57,60],0.056],[21.5,2.5,[53,57,60,65],0.058]],
-    bass: [[0,0.45,41,0.21],[1,0.45,48,0.2],[2,0.45,48,0.21],[3,0.45,43,0.2],[4,0.45,46,0.21],[5,0.45,41,0.2],[6,0.45,43,0.2],[7,0.45,48,0.21],[8,0.45,41,0.22],[9,0.45,48,0.21],[10,0.45,50,0.21],[11,0.45,45,0.2],[12,0.45,43,0.21],[13,0.45,50,0.21],[14,0.9,48,0.21],[15,0.9,48,0.22],[16,0.9,46,0.22],[17,0.9,46,0.21],[18,0.9,48,0.22],[19,0.9,48,0.23],[20,0.4,41,0.24],[20.75,0.4,41,0.24],[21.5,2.5,41,0.25]],
-    snare: [[0,0.4],[0.5,0.28],[1,0.36],[1.5,0.42],[2,0.4],[2.5,0.28],[3,0.36],[3.5,0.42],[4,0.4],[4.5,0.28],[5,0.36],[5.5,0.3],[6,0.38],[6.5,0.3],[7,0.36],[7.25,0.25],[7.5,0.36],[7.75,0.42],[8,0.44],[8.5,0.3],[9,0.4],[9.5,0.32],[10,0.4],[10.5,0.32],[11,0.42],[11.5,0.36],[12,0.42],[12.5,0.34],[13,0.42],[13.5,0.36],[14,0.2],[14.25,0.23],[14.5,0.27],[14.75,0.31],[15,0.35],[15.25,0.4],[15.5,0.45],[15.75,0.5],[16,0.46],[17,0.4],[18,0.22],[18.25,0.26],[18.5,0.3],[18.75,0.34],[19,0.38],[19.25,0.42],[19.5,0.47],[19.75,0.52],[20,0.56],[20.75,0.58],[21.5,0.62]],
-    timpani: [[0,41,0.52],[2,48,0.48],[4,46,0.5],[6,43,0.48],[8,41,0.55],[10,50,0.48],[14,48,0.52],[15.5,48,0.56],[18,48,0.56],[19.5,48,0.6],[20,41,0.72],[20.75,41,0.72],[21.5,41,0.8]],
-    crash: [[20,0.75,0.16],[21.5,1.7,0.24]]
+    bpm: 142, reverbWet: 0.30, reverbTailSec: 0.72, leadBright: 1.05, brassAttack: 0.012,
+    wetLp: 7000, wetHp: 185,
+    melody: [
+      [0, 0.28, 77, 0.195], [0.5, 0.22, 77, 0.18], [0.75, 0.22, 81, 0.19], [1, 0.42, 84, 0.205],
+      [1.5, 0.18, 82, 0.185], [1.6667, 0.18, 81, 0.185], [1.8333, 0.18, 79, 0.18],
+      [2, 0.42, 79, 0.20], [2.5, 0.22, 77, 0.185], [2.75, 0.22, 79, 0.185],
+      [3, 0.28, 81, 0.20], [3.3333, 0.18, 82, 0.19], [3.5, 0.2, 84, 0.20], [3.75, 0.22, 81, 0.19],
+      [6, 0.28, 81, 0.20], [6.5, 0.22, 81, 0.185], [6.75, 0.22, 84, 0.20], [7, 0.28, 86, 0.21], [7.25, 0.2, 84, 0.195], [7.5, 0.45, 81, 0.20],
+      [8, 0.2, 84, 0.22], [8.5, 0.2, 81, 0.21],
+      [10, 0.3, 84, 0.20], [10.25, 0.22, 81, 0.19], [11, 0.3, 84, 0.205], [11.25, 0.25, 86, 0.21], [11.5, 0.4, 84, 0.205],
+      [12, 0.22, 77, 0.19], [12.25, 0.22, 79, 0.19], [12.5, 0.22, 81, 0.195], [12.75, 0.22, 82, 0.20],
+      [13, 0.22, 84, 0.205], [13.25, 0.22, 86, 0.21], [13.5, 0.22, 88, 0.215], [13.75, 0.22, 89, 0.225],
+      [14, 0.22, 89, 0.225], [14.25, 0.22, 88, 0.21], [14.5, 0.22, 86, 0.21], [14.75, 0.22, 84, 0.205],
+      [15, 0.45, 86, 0.215], [15.5, 0.22, 89, 0.22], [15.75, 0.22, 86, 0.21],
+      [16, 0.3, 84, 0.21], [16.5, 0.24, 84, 0.20], [16.75, 0.24, 86, 0.21], [17, 0.3, 84, 0.21], [17.5, 0.45, 81, 0.20],
+      [18, 0.28, 84, 0.21], [18.5, 0.22, 84, 0.20], [18.75, 0.22, 86, 0.21], [19, 0.28, 84, 0.21], [19.5, 0.22, 81, 0.20], [19.75, 0.22, 82, 0.205],
+      [20, 0.28, 84, 0.21], [20.5, 0.22, 84, 0.20], [20.75, 0.22, 86, 0.21],
+      [21.5, 0.28, 84, 0.225], [22.25, 0.28, 84, 0.225], [23, 1, 89, 0.245]
+    ],
+    counter: [
+      [0.5, 0.18, 65, 0.12], [1.5, 0.18, 65, 0.12], [2.5, 0.18, 67, 0.12], [3.5, 0.18, 65, 0.12],
+      [4, 0.28, 65, 0.145], [4.5, 0.22, 65, 0.13], [4.75, 0.22, 69, 0.14], [5, 0.3, 72, 0.15], [5.5, 0.22, 69, 0.14], [5.75, 0.22, 65, 0.13],
+      [8, 0.2, 65, 0.15], [8.5, 0.2, 65, 0.15],
+      [9.5, 0.3, 69, 0.14], [9.75, 0.22, 72, 0.14], [10.5, 0.3, 69, 0.14], [10.75, 0.22, 72, 0.14],
+      [21.5, 0.28, 69, 0.15], [22.25, 0.28, 69, 0.15], [23, 1, 69, 0.17]
+    ],
+    harmony: [
+      [21.5, 0.28, 72, 0.11], [22.25, 0.28, 72, 0.11], [23, 1, 72, 0.13], [23, 1, 77, 0.12]
+    ],
+    chords: [
+      [0, 1, [53, 57, 60, 65], 0.048], [1, 1, [46, 53, 58, 62], 0.048], [2, 1, [48, 55, 60, 64], 0.048], [3, 1, [53, 57, 60, 65], 0.05],
+      [4, 2, [53, 57, 60, 65], 0.05], [6, 1, [53, 57, 60, 65], 0.052], [7, 1, [48, 55, 60, 64], 0.05],
+      [8, 0.5, [53, 57, 60, 65], 0.06], [8.5, 0.5, [53, 57, 60, 65], 0.06],
+      [9.5, 1, [53, 57, 60, 65], 0.05], [10.5, 0.5, [46, 53, 58, 62], 0.052], [11, 1, [48, 55, 60, 64], 0.052],
+      [12, 1, [46, 53, 58, 62], 0.054], [13, 1, [48, 55, 60, 64], 0.056],
+      [14, 1, [53, 57, 60, 65], 0.058], [15, 1, [46, 53, 58, 62], 0.058], [16, 1, [53, 57, 60, 65], 0.058], [17, 1, [48, 55, 60, 64], 0.058],
+      [18, 1, [53, 57, 60, 65], 0.06], [19, 1, [46, 53, 58, 62], 0.06], [20, 1, [48, 55, 60, 64], 0.062],
+      [21.5, 0.28, [53, 57, 60, 65], 0.066], [22.25, 0.28, [53, 57, 60, 65], 0.066], [23, 1, [53, 57, 60, 65, 69], 0.072]
+    ],
+    bass: [
+      [0, 0.9, 41, 0.20], [1, 0.9, 46, 0.19], [2, 0.9, 48, 0.19], [3, 0.9, 41, 0.20],
+      [4, 0.9, 41, 0.20], [5, 0.45, 48, 0.18], [5.5, 0.45, 41, 0.18],
+      [6, 0.9, 41, 0.20], [7, 0.45, 48, 0.19], [7.5, 0.45, 41, 0.18],
+      [8, 0.4, 41, 0.22], [8.5, 0.4, 41, 0.22],
+      [9.5, 0.9, 41, 0.20], [10.5, 0.45, 46, 0.19], [11, 0.9, 48, 0.20],
+      [12, 0.95, 46, 0.20], [13, 0.95, 48, 0.21],
+      [14, 0.95, 41, 0.21], [15, 0.95, 46, 0.21], [16, 0.95, 41, 0.21], [17, 0.95, 48, 0.21], [18, 0.95, 41, 0.21], [19, 0.95, 46, 0.21], [20, 0.95, 48, 0.22],
+      [21.5, 0.28, 41, 0.23], [22.25, 0.28, 41, 0.23], [23, 1, 41, 0.25]
+    ],
+    snare: [
+      [0, 0.34], [0.5, 0.25], [0.75, 0.28], [1, 0.34], [1.5, 0.26], [1.75, 0.30],
+      [2, 0.34], [2.5, 0.26], [2.75, 0.30], [3, 0.34], [3.5, 0.28], [3.75, 0.34],
+      [4, 0.34], [4.5, 0.22], [5, 0.30], [5.5, 0.22], [6, 0.34], [6.5, 0.24], [6.75, 0.26], [7, 0.32], [7.5, 0.38],
+      [8, 0.45], [8.5, 0.45],
+      [10, 0.3], [10.25, 0.24], [10.5, 0.3], [11, 0.34], [11.5, 0.38],
+      [12, 0.18], [12.25, 0.20], [12.5, 0.22], [12.75, 0.24], [13, 0.26], [13.25, 0.29], [13.5, 0.32], [13.75, 0.36], [14, 0.48],
+      [14.5, 0.28], [15, 0.34], [15.5, 0.30], [16, 0.4], [16.5, 0.3], [16.75, 0.3], [17, 0.36], [17.5, 0.32],
+      [18, 0.44], [18.5, 0.3], [19, 0.36], [19.5, 0.32], [20, 0.44], [20.25, 0.26], [20.5, 0.34], [20.75, 0.4],
+      [21.5, 0.55], [22.25, 0.55], [23, 0.64]
+    ],
+    timpani: [
+      [0, 41, 0.52], [2, 48, 0.48], [4, 41, 0.5], [6, 41, 0.5], [8, 41, 0.6], [8.5, 41, 0.6],
+      [9.5, 41, 0.48], [10.5, 46, 0.48], [11.5, 48, 0.54], [12, 46, 0.44], [13, 48, 0.52],
+      [14, 41, 0.58], [15, 46, 0.54], [16, 41, 0.56], [17, 48, 0.58], [18, 41, 0.6], [19, 46, 0.58], [20, 48, 0.62],
+      [21.5, 41, 0.7], [22.25, 41, 0.72], [23, 41, 0.85]
+    ],
+    crash: [[14, 0.7, 0.12], [18, 0.9, 0.14], [21.5, 0.9, 0.14], [23, 1.4, 0.26]]
   },
   overseas: {
-    bpm: 108, reverbWet: 0.40, reverbTailSec: 1.02, leadBright: 0.90, brassAttack: 0.03,
+    bpm: 108, reverbWet: 0.44, reverbTailSec: 0.95, leadBright: 0.92, brassAttack: 0.028,
+    wetLp: 6800, wetHp: 175,
     melody: [[0.5,1.5,70,0.18],[2,1,75,0.2],[3,1,74,0.18],[4,1.5,72,0.19],[5.5,0.5,70,0.17],[6,1,68,0.18],[7,1,70,0.18],[8,1,67,0.17],[9,0.5,68,0.17],[9.5,0.5,70,0.18],[10,1,72,0.19],[11,1,70,0.19],[12,1.5,71,0.2],[13.5,1.5,73,0.21],[15,3.2,75,0.23]],
     harmony: [[12,1.5,63,0.09],[13.5,1.5,65,0.09],[15,3.2,67,0.1],[15,3.2,70,0.1]],
     chords: [[0,3,[51,55,58],0.056],[3,1,[50,53,58],0.054],[4,2,[48,51,55],0.056],[6,1,[51,56,60],0.054],[7,1,[50,53,58],0.054],[8,1,[50,55,58],0.054],[9,2,[51,56,60],0.056],[11,1,[50,53,58],0.058],[12,1.5,[47,51,54],0.06],[13.5,1.5,[49,53,56],0.062],[15,3.2,[51,55,58,63],0.062]],
@@ -33,6 +131,31 @@ const GI_FANFARE_SPECS = {
     crash: [[15,2.4,0.25]]
   }
 };
+
+const FANFARE_SNARE_DURATION = 0.085;
+const FANFARE_TIMPANI_DURATION = 0.55;
+
+export function fanfareSpecTiming(spec) {
+  if (!spec || !Number.isFinite(spec.bpm) || spec.bpm <= 0) {
+    return { beat: 0, toneEnd: 0, fxEnd: 0, tailSec: 0, totalSec: 0 };
+  }
+  const beat = 60 / spec.bpm;
+  let toneEnd = 0;
+  let fxEnd = 0;
+  const addTone = (entries = []) => {
+    for (const [start, dur] of entries) toneEnd = Math.max(toneEnd, (start + dur) * beat);
+  };
+  addTone(spec.melody);
+  addTone(spec.counter);
+  addTone(spec.harmony);
+  addTone(spec.chords);
+  addTone(spec.bass);
+  for (const [start] of spec.snare || []) fxEnd = Math.max(fxEnd, start * beat + FANFARE_SNARE_DURATION);
+  for (const [start] of spec.timpani || []) fxEnd = Math.max(fxEnd, start * beat + FANFARE_TIMPANI_DURATION);
+  for (const [start, dur] of spec.crash || []) fxEnd = Math.max(fxEnd, (start + dur) * beat);
+  const tailSec = spec.reverbTailSec ?? 0.75;
+  return { beat, toneEnd, fxEnd, tailSec, totalSec: Math.max(toneEnd, fxEnd) + tailSec };
+}
 
 class SoundEngine {
   constructor() {
@@ -45,6 +168,7 @@ class SoundEngine {
     this.fanfareBus = null;
     this.fanfareNodes = null;
     this.fanfareCleanupTimer = null;
+    this.fanfareIR = null;
   }
 
   ensure() {
@@ -224,81 +348,158 @@ class SoundEngine {
   }
 
   brass(freq, dur = 0.2, vol = 0.08, when = 0, opts = {}) {
-    const ctx = this.ensure();
-    if (!ctx) return;
-    const out = this.fanfareBus || this.master;
-    const t = ctx.currentTime + when;
-    const bright = opts.bright ?? 2300;
-    const filt = ctx.createBiquadFilter();
-    filt.type = 'lowpass';
-    filt.frequency.setValueAtTime(bright, t);
-    filt.frequency.exponentialRampToValueAtTime(Math.max(650, bright * 0.52), t + Math.max(0.08, dur));
-    filt.Q.value = 1.1;
-    const g = ctx.createGain();
-    const oscA = ctx.createOscillator();
-    const oscB = ctx.createOscillator();
-    const gainA = ctx.createGain();
-    const gainB = ctx.createGain();
-    oscA.type = 'sawtooth';
-    oscB.type = 'triangle';
-    oscA.frequency.setValueAtTime(freq, t);
-    oscB.frequency.setValueAtTime(freq, t);
-    oscA.detune.setValueAtTime(-4, t);
-    oscB.detune.setValueAtTime(5, t);
-    gainA.gain.value = 0.58;
-    gainB.gain.value = 0.82;
-    oscA.connect(gainA).connect(filt);
-    oscB.connect(gainB).connect(filt);
-    filt.connect(g).connect(out);
-    const attack = Math.min(0.02, Math.max(0.008, dur * 0.14));
-    const hold = Math.max(attack + 0.012, dur * 0.68);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + attack);
-    g.gain.setValueAtTime(vol, t + hold);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    oscA.start(t);
-    oscB.start(t);
-    oscA.stop(t + dur + 0.06);
-    oscB.stop(t + dur + 0.06);
-    this.trackFanfareNode(oscA);
-    this.trackFanfareNode(oscB);
+    const lead = opts.lead ?? false;
+    this.fmBrass(freq, dur, vol, when, {
+      ...opts,
+      lead,
+      pan: opts.pan ?? (lead ? 0.08 : -0.22),
+      attack: opts.attack ?? 0.016,
+    });
   }
 
-  timpani(freq, when = 0, dur = 0.5, vol = 0.16, opts = {}) {
+  timpani(freq, when = 0, dur = 0.55, vol = 0.16, opts = {}) {
     const ctx = this.ensure();
     if (!ctx) return;
     const out = this.fanfareBus || this.master;
-    const t = ctx.currentTime + when;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = opts.sine ? 'sine' : 'triangle';
-    osc.frequency.setValueAtTime(freq, t);
-    const drop = opts.pitchDrop ?? 0.62;
-    osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * drop), t + dur * (opts.sine ? 0.4 : 0.6));
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g).connect(out);
-    osc.start(t);
-    osc.stop(t + dur + 0.05);
-    this.trackFanfareNode(osc);
+    const t = ctx.currentTime + Math.max(0, when);
+    const safeDur = Math.max(0.18, dur);
+    const panner = this.createFanfarePanner(ctx, opts.pan ?? 0.22);
+    panner.connect(out);
+
+    const bodyFilter = ctx.createBiquadFilter();
+    bodyFilter.type = 'lowpass';
+    bodyFilter.frequency.setValueAtTime(Math.min(1200, Math.max(380, freq * 5)), t);
+    bodyFilter.Q.value = 0.72;
+    const bodyGain = ctx.createGain();
+    bodyFilter.connect(bodyGain).connect(panner);
+    this.trackFanfareNode(bodyFilter);
+    this.trackFanfareNode(bodyGain);
+
+    const addBodyOsc = (type, ratio, weight, settleRatio = 0.94, stopAfter = safeDur) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      const baseFreq = Math.max(24, freq * ratio);
+      osc.frequency.setValueAtTime(baseFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(
+        Math.max(20, baseFreq * settleRatio),
+        t + Math.min(stopAfter * 0.42, Math.max(0.05, safeDur * 0.32)),
+      );
+      const og = ctx.createGain();
+      og.gain.value = weight;
+      osc.connect(og).connect(bodyFilter);
+      osc.start(t);
+      osc.stop(t + stopAfter + 0.05);
+      this.trackFanfareNode(osc);
+      this.trackFanfareNode(og);
+    };
+    addBodyOsc('triangle', 1, 0.72);
+    addBodyOsc('sine', 1, 0.30);
+    addBodyOsc('sine', 1.504, 0.22, 0.955, Math.min(safeDur, 0.26));
+
+    bodyGain.gain.setValueAtTime(0.0001, t);
+    bodyGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 1.08), t + 0.007);
+    bodyGain.gain.exponentialRampToValueAtTime(
+      Math.max(0.0001, vol * 0.36),
+      t + Math.min(safeDur * 0.35, 0.18),
+    );
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, t + safeDur);
+
     if (!this.noiseBuffer) return;
     try {
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const filt = ctx.createBiquadFilter();
       filt.type = 'lowpass';
-      filt.frequency.setValueAtTime(190, t);
+      filt.frequency.setValueAtTime(215, t);
       filt.frequency.exponentialRampToValueAtTime(70, t + 0.1);
+      filt.Q.value = 0.8;
       const ng = ctx.createGain();
       ng.gain.setValueAtTime(0.0001, t);
-      ng.gain.exponentialRampToValueAtTime(vol * 0.38, t + 0.006);
-      ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-      src.connect(filt).connect(ng).connect(out);
-      src.start(t, Math.random() * 0.5, 0.16);
-      src.stop(t + 0.16);
+      ng.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 0.42), t + 0.005);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      src.connect(filt).connect(ng).connect(panner);
+      src.start(t, Math.random() * 0.5, 0.17);
+      src.stop(t + 0.17);
       this.trackFanfareNode(src);
+      this.trackFanfareNode(filt);
+      this.trackFanfareNode(ng);
     } catch {}
+  }
+
+  createFanfarePanner(ctx, pan = 0) {
+    const value = Number.isFinite(pan) ? Math.max(-1, Math.min(1, pan)) : 0;
+    if (typeof ctx.createStereoPanner === 'function') {
+      try {
+        const panner = ctx.createStereoPanner();
+        panner.pan.value = value;
+        this.trackFanfareNode(panner);
+        return panner;
+      } catch {}
+    }
+    // Safe mono fallback for engines without StereoPannerNode.
+    const fallback = ctx.createGain();
+    fallback.gain.value = 1;
+    this.trackFanfareNode(fallback);
+    return fallback;
+  }
+
+  buildFanfareOutput(ctx, opts = {}) {
+    const wetAmount = Math.max(0, Math.min(0.7, opts.reverbWet ?? 0.32));
+    const bus = ctx.createGain();
+    bus.gain.value = 1;
+    this.fanfareBus = bus;
+    this.fanfareNodes = [];
+    this.trackFanfareNode(bus);
+
+    const dry = ctx.createGain();
+    dry.gain.value = Math.max(0.55, 1 - wetAmount * 0.55);
+
+    const convolver = ctx.createConvolver();
+    try {
+      convolver.normalize = true;
+      convolver.buffer = this.fanfareImpulse();
+    } catch {}
+
+    const wetHp = ctx.createBiquadFilter();
+    wetHp.type = 'highpass';
+    wetHp.frequency.value = opts.wetHp ?? 190;
+    wetHp.Q.value = 0.7;
+
+    const wetLp = ctx.createBiquadFilter();
+    wetLp.type = 'lowpass';
+    wetLp.frequency.value = opts.wetLp ?? 6800;
+    wetLp.Q.value = 0.7;
+
+    const wet = ctx.createGain();
+    wet.gain.value = wetAmount;
+
+    const mix = ctx.createGain();
+    mix.gain.value = 1;
+
+    let comp;
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = Math.max(-100, Math.min(0, opts.threshold ?? -16));
+      comp.knee.value = Math.max(0, Math.min(40, opts.knee ?? 18));
+      comp.ratio.value = Math.max(1, Math.min(20, opts.ratio ?? 4));
+      comp.attack.value = Math.max(0, Math.min(1, opts.compAttack ?? 0.005));
+      comp.release.value = Math.max(0, Math.min(1, opts.compRelease ?? 0.22));
+    } else {
+      comp = ctx.createGain();
+      comp.gain.value = 1;
+    }
+
+    const makeup = ctx.createGain();
+    makeup.gain.value = opts.makeup ?? 1.3;
+
+    for (const node of [dry, convolver, wetHp, wetLp, wet, mix, comp, makeup]) {
+      this.trackFanfareNode(node);
+    }
+
+    bus.connect(dry).connect(mix);
+    bus.connect(convolver).connect(wetHp).connect(wetLp).connect(wet).connect(mix);
+    mix.connect(comp).connect(makeup).connect(this.master);
+    return bus;
   }
 
   trackFanfareNode(node) {
@@ -315,15 +516,17 @@ class SoundEngine {
 
   scheduleFanfareCleanup(bus, delayMs) {
     if (this.fanfareCleanupTimer) clearTimeout(this.fanfareCleanupTimer);
-    this.fanfareCleanupTimer = setTimeout(() => {
-      if (this.fanfareBus !== bus) return;
+    const timer = setTimeout(() => {
+      if (this.fanfareCleanupTimer !== timer) return;
       this.fanfareCleanupTimer = null;
+      if (this.fanfareBus !== bus) return;
       this.fanfareBus = null;
       const nodes = this.fanfareNodes;
       this.fanfareNodes = null;
       try { bus.disconnect(); } catch {}
       this.disconnectFanfareNodes(nodes);
     }, Math.max(0, delayMs));
+    this.fanfareCleanupTimer = timer;
   }
 
   stopFanfare() {
@@ -334,7 +537,7 @@ class SoundEngine {
     if (this.fanfareCleanupTimer) clearTimeout(this.fanfareCleanupTimer);
     this.fanfareCleanupTimer = null;
 
-    // Only source nodes have stop(); filters, gains, and the convolver are disconnected only.
+    // Only source nodes have stop(); filters, gains, panners, convolver and compressor are disconnected.
     if (nodes) {
       const now = this.ctx ? this.ctx.currentTime : 0;
       for (const node of nodes) {
@@ -366,75 +569,123 @@ class SoundEngine {
     const ctx = this.ensure();
     if (!ctx) return;
     const out = this.fanfareBus || this.master;
-    const t = ctx.currentTime + when;
+    const t = ctx.currentTime + Math.max(0, when);
+    const safeFreq = Math.max(20, freq);
+    const safeDur = Math.max(0.055, dur);
     const lead = !!opts.lead;
+    const attack = Math.max(0.006, Math.min(safeDur * 0.45, opts.attack ?? (lead ? 0.016 : 0.022)));
+    const bright = Math.max(0.78, Math.min(1.25, opts.leadBright ?? 1));
+
+    const panner = this.createFanfarePanner(ctx, opts.pan ?? (lead ? 0.08 : -0.22));
+    panner.connect(out);
+
     const filt = ctx.createBiquadFilter();
     filt.type = 'lowpass';
     if (lead) {
-      // Trumpet "pa!" envelope: open fast from 450Hz to 2600Hz, then settle near 1700Hz.
-      filt.frequency.setValueAtTime(450, t);
-      filt.frequency.exponentialRampToValueAtTime(2600, t + 0.045);
-      const settle = t + Math.max(0.1, Math.min(0.3, dur * 0.5));
-      filt.frequency.exponentialRampToValueAtTime(1700, settle);
-      filt.Q.value = 1.15;
-    } else {
-      const cutoff = Math.min(1200, opts.cutoff ?? 1200);
-      filt.frequency.setValueAtTime(cutoff, t);
-      filt.frequency.exponentialRampToValueAtTime(
-        Math.max(700, cutoff * 0.78),
-        t + Math.max(0.12, Math.min(dur, 0.5)),
+      // Trumpet "pa!" envelope: 450Hz -> bright peak, settling to a warm sustained band.
+      const peak = Math.max(2500, Math.min(3200, 2900 * bright));
+      const settle = Math.max(1450, Math.min(1950, 1750 * bright));
+      const openTime = Math.min(safeDur * 0.5, Math.max(0.032, Math.min(0.095, attack * 2.6 + 0.018)));
+      const settleAt = Math.min(
+        safeDur * 0.9,
+        Math.max(openTime + 0.012, Math.min(safeDur * 0.72, openTime + Math.max(0.08, safeDur * 0.3))),
       );
-      filt.Q.value = 0.9;
+      filt.frequency.setValueAtTime(460, t);
+      filt.frequency.exponentialRampToValueAtTime(peak, t + openTime);
+      filt.frequency.exponentialRampToValueAtTime(settle, t + settleAt);
+      if (safeDur > settleAt + 0.03) {
+        filt.frequency.exponentialRampToValueAtTime(Math.max(1100, settle * 0.86), t + safeDur);
+      }
+      filt.Q.value = 1.22;
+    } else {
+      const base = Math.max(1200, Math.min(1800, opts.bright ?? 1550));
+      const openTime = Math.min(safeDur * 0.45, Math.max(0.03, Math.min(0.11, attack * 2 + 0.02)));
+      const settleAt = Math.min(
+        safeDur * 0.9,
+        Math.max(openTime + 0.012, Math.min(safeDur * 0.74, openTime + Math.max(0.08, safeDur * 0.35))),
+      );
+      filt.frequency.setValueAtTime(base * 0.62, t);
+      filt.frequency.exponentialRampToValueAtTime(base, t + openTime);
+      filt.frequency.exponentialRampToValueAtTime(base * 0.84, t + settleAt);
+      filt.Q.value = 0.82;
     }
+    this.trackFanfareNode(filt);
+
     const g = ctx.createGain();
-    const sawA = ctx.createOscillator();
-    const sawB = ctx.createOscillator();
-    const gainA = ctx.createGain();
-    const gainB = ctx.createGain();
-    const detune = opts.detune ?? 7;
-    sawA.type = 'sawtooth';
-    sawB.type = 'sawtooth';
-    sawA.frequency.setValueAtTime(freq, t);
-    sawB.frequency.setValueAtTime(freq, t);
-    sawA.detune.setValueAtTime(-detune, t);
-    sawB.detune.setValueAtTime(detune, t);
-    gainA.gain.value = lead ? 0.5 : 0.42;
-    gainB.gain.value = lead ? 0.5 : 0.42;
-    sawA.connect(gainA).connect(filt);
-    sawB.connect(gainB).connect(filt);
-    filt.connect(g).connect(out);
-    const attack = opts.attack ?? 0.008;
-    const hold = Math.max(attack + 0.012, dur * 0.62);
+    filt.connect(g).connect(panner);
+    this.trackFanfareNode(g);
+
+    const oscs = [];
+    const addOsc = (type, detuneCents, weight) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(safeFreq, t);
+      if (detuneCents) osc.detune.setValueAtTime(detuneCents, t);
+      const og = ctx.createGain();
+      og.gain.value = weight;
+      osc.connect(og).connect(filt);
+      osc.start(t);
+      osc.stop(t + safeDur + 0.07);
+      this.trackFanfareNode(osc);
+      this.trackFanfareNode(og);
+      oscs.push(osc);
+    };
+    if (lead) {
+      const detune = opts.detune ?? 7;
+      addOsc('sawtooth', -detune, 0.32);
+      addOsc('sawtooth', 0, 0.34);
+      addOsc('sawtooth', detune, 0.30);
+      addOsc('triangle', 0, 0.42);
+    } else {
+      const detune = opts.detune ?? 5;
+      addOsc('sawtooth', -detune, 0.36);
+      addOsc('sawtooth', detune, 0.32);
+      addOsc('triangle', 0, 0.46);
+    }
+
+    const peakLevel = Math.max(0.0001, vol * (lead ? 0.95 : 0.92));
+    const sustainLevel = Math.max(0.0001, peakLevel * 0.82);
+    const attackEnd = t + attack;
+    const decayEnd = Math.min(t + safeDur * 0.62, attackEnd + 0.12);
+    const releaseStart = Math.max(decayEnd, t + safeDur * 0.84);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + attack);
-    g.gain.setValueAtTime(vol, t + hold);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    sawA.start(t);
-    sawB.start(t);
-    sawA.stop(t + dur + 0.05);
-    sawB.stop(t + dur + 0.05);
-    if (opts.vibrato) {
+    g.gain.exponentialRampToValueAtTime(peakLevel, attackEnd);
+    if (decayEnd > attackEnd + 0.005) g.gain.exponentialRampToValueAtTime(sustainLevel, decayEnd);
+    if (releaseStart > decayEnd + 0.004) g.gain.setValueAtTime(sustainLevel, releaseStart);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + safeDur);
+
+    const vibratoOn = opts.vibrato ?? (lead && safeDur >= 0.45);
+    if (vibratoOn && safeDur >= 0.3) {
       const lfo = ctx.createOscillator();
       const depth = ctx.createGain();
       lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(5.2, t);
+      lfo.frequency.setValueAtTime(opts.vibratoRate ?? 5.15, t);
+      const vibStart = t + safeDur * (lead ? 0.48 : 0.56);
+      const vibRamp = Math.max(0.06, Math.min(0.24, safeDur * 0.22));
       depth.gain.setValueAtTime(0.0001, t);
-      const vibStart = t + dur * 0.45;
-      depth.gain.setValueAtTime(0.0001, vibStart);
-      depth.gain.linearRampToValueAtTime(9, vibStart + Math.min(0.25, dur * 0.2));
+      depth.gain.setValueAtTime(0.0001, Math.max(t, vibStart - 0.02));
+      depth.gain.linearRampToValueAtTime(
+        opts.vibratoDepth ?? 7.5,
+        Math.min(t + safeDur * 0.92, vibStart + vibRamp),
+      );
       lfo.connect(depth);
-      depth.connect(sawA.detune);
-      depth.connect(sawB.detune);
+      for (const osc of oscs) depth.connect(osc.detune);
       lfo.start(t);
-      lfo.stop(t + dur + 0.05);
+      lfo.stop(t + safeDur + 0.07);
+      this.trackFanfareNode(lfo);
+      this.trackFanfareNode(depth);
     }
   }
 
-  fanfareNoise(dur = 0.08, vol = 0.1, freq = 1800, when = 0, type = 'highpass', q = 0.7, attack = 0.002) {
+  fanfareNoise(dur = 0.08, vol = 0.1, freq = 1800, when = 0, type = 'highpass', q = 0.7, attack = 0.002, pan = 0) {
     const ctx = this.ensure();
     if (!ctx || !this.noiseBuffer) return;
     const out = this.fanfareBus || this.master;
-    const t = ctx.currentTime + when;
+    const t = ctx.currentTime + Math.max(0, when);
+    const safeDur = Math.max(0.02, dur);
+    const safeAttack = Math.max(0.001, Math.min(safeDur * 0.4, attack));
+    const panner = this.createFanfarePanner(ctx, pan);
+    panner.connect(out);
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filt = ctx.createBiquadFilter();
@@ -443,35 +694,102 @@ class SoundEngine {
     filt.Q.value = q;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(filt).connect(g).connect(out);
-    src.start(t, Math.random() * 1.4, dur + 0.05);
-    src.stop(t + dur + 0.05);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol), t + safeAttack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + safeDur);
+    src.connect(filt).connect(g).connect(panner);
+    src.start(t, Math.random() * 0.5, safeDur + 0.05);
+    src.stop(t + safeDur + 0.05);
     this.trackFanfareNode(src);
+    this.trackFanfareNode(filt);
+    this.trackFanfareNode(g);
   }
 
   snare(when = 0, vol = 0.08) {
-    this.fanfareNoise(0.085, vol, 1500, when, 'bandpass', 0.65, 0.0015);
+    const ctx = this.ensure();
+    if (!ctx || !this.noiseBuffer) return;
+    const out = this.fanfareBus || this.master;
+    const t = ctx.currentTime + Math.max(0, when);
+    const panner = this.createFanfarePanner(ctx, -0.18);
+    panner.connect(out);
+
+    // Short marching-drum shell body: 185Hz -> 115Hz triangle.
+    const body = ctx.createOscillator();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(185, t);
+    body.frequency.exponentialRampToValueAtTime(115, t + 0.052);
+    const bodyGain = ctx.createGain();
+    bodyGain.gain.setValueAtTime(0.0001, t);
+    bodyGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 0.34), t + 0.0025);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+    body.connect(bodyGain).connect(panner);
+    body.start(t);
+    body.stop(t + 0.085);
+    this.trackFanfareNode(body);
+    this.trackFanfareNode(bodyGain);
+
+    const addWire = (filterType, freq, q, level, layerDur, attack = 0.0012) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filt = ctx.createBiquadFilter();
+      filt.type = filterType;
+      filt.frequency.setValueAtTime(freq, t);
+      filt.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0001, level), t + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + layerDur);
+      src.connect(filt).connect(g).connect(panner);
+      src.start(t, Math.random() * 0.5, layerDur + 0.05);
+      src.stop(t + layerDur + 0.05);
+      this.trackFanfareNode(src);
+      this.trackFanfareNode(filt);
+      this.trackFanfareNode(g);
+    };
+    addWire('bandpass', 1700, 0.72, vol * 0.74, 0.085, 0.0014);
+    addWire('highpass', 4300, 0.8, vol * 0.52, 0.058, 0.001);
   }
 
   cymbal(when = 0, dur = 1.35, vol = 0.1) {
-    this.fanfareNoise(dur, vol, 4500, when, 'highpass', 0.65, 0.004);
-    this.fanfareNoise(dur * 0.72, vol * 0.45, 8200, when, 'bandpass', 0.6, 0.004);
+    this.crashNoiseOnly(when, dur, vol);
   }
 
   fanfareImpulse() {
     const ctx = this.ctx;
+    if (!ctx) return null;
     if (this.fanfareIR && this.fanfareIR.sampleRate === ctx.sampleRate) return this.fanfareIR;
-    const seconds = 1.8;
-    const len = Math.floor(ctx.sampleRate * seconds);
-    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    const seconds = 2.05;
+    const sr = ctx.sampleRate;
+    const len = Math.max(1, Math.floor(sr * seconds));
+    const ir = ctx.createBuffer(2, len, sr);
+    let seed = 0x51f15e;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const reflections = [
+      [0.017, 0.34, -0.35], [0.029, 0.26, 0.42], [0.043, 0.21, -0.55],
+      [0.061, 0.17, 0.58], [0.083, 0.13, -0.48], [0.109, 0.10, 0.44],
+      [0.139, 0.08, -0.32], [0.173, 0.06, 0.36],
+    ];
+    const kernel = [-0.22, 0.58, 0.36, -0.14];
     for (let ch = 0; ch < 2; ch++) {
       const data = ir.getChannelData(ch);
+      let lp = 0;
       for (let i = 0; i < len; i++) {
-        const t = i / len;
-        const decay = Math.pow(1 - t, 2.8);
-        data[i] = (Math.random() * 2 - 1) * decay;
+        const t = i / sr;
+        const white = rand() * 2 - 1;
+        lp += (white - lp) * 0.28;
+        const fadeIn = t < 0.022 ? t / 0.022 : 1;
+        const decay = Math.pow(Math.max(0, 1 - t / seconds), 2.35);
+        data[i] = lp * fadeIn * decay * 0.42;
+      }
+      for (const [time, amp, pan] of reflections) {
+        const start = Math.floor((time + (ch === 0 ? 0 : 0.0013)) * sr);
+        const tapGain = amp * (1 + pan * (ch === 0 ? -1 : 1) * 0.35);
+        for (let k = 0; k < kernel.length; k++) {
+          const idx = start + k;
+          if (idx >= 0 && idx < len) data[idx] += tapGain * kernel[k];
+        }
       }
     }
     this.fanfareIR = ir;
@@ -498,138 +816,153 @@ class SoundEngine {
   }
 
   g1SpecFanfare(specName) {
+    const spec = GI_FANFARE_SPECS[specName];
+    if (!spec) return 0;
+    const timing = fanfareSpecTiming(spec);
     const ctx = this.ensure();
-    if (!ctx) return;
+    if (!ctx) return timing.totalSec;
     this.stopFanfare();
 
-    const spec = GI_FANFARE_SPECS[specName];
-    if (!spec) return;
-    const beat = 60 / spec.bpm;
+    const beat = timing.beat;
+    const bus = this.buildFanfareOutput(ctx, {
+      reverbWet: spec.reverbWet,
+      wetHp: spec.wetHp,
+      wetLp: spec.wetLp,
+    });
 
-    const bus = ctx.createGain();
-    bus.gain.value = 1;
-    const convolver = ctx.createConvolver();
-    convolver.buffer = this.fanfareImpulse();
-    const dry = ctx.createGain();
-    const wet = ctx.createGain();
-    const wetLpf = ctx.createBiquadFilter();
-    wetLpf.type = 'lowpass';
-    wetLpf.frequency.value = specName === 'overseas' ? 7200 : 6800;
-    wetLpf.Q.value = 0.7;
-    dry.gain.value = 1 - spec.reverbWet;
-    wet.gain.value = spec.reverbWet;
-    bus.connect(dry).connect(this.master);
-    bus.connect(convolver).connect(wetLpf).connect(wet).connect(this.master);
-    this.fanfareBus = bus;
-    this.fanfareNodes = [dry, wet, wetLpf, convolver];
-
-    let toneEnd = 0;
-    let fxEnd = 0;
-
-    const scheduleTone = (startBeat, durBeats, midi, vol, lead = false) => {
-      const when = startBeat * beat;
-      const dur = durBeats * beat;
-      const end = when + dur;
-      toneEnd = Math.max(toneEnd, end);
-      this.brass(midiToHz(midi), dur, vol * (lead ? 0.98 : 0.92), when, {
-        bright: (lead ? 2500 : 1550) * spec.leadBright,
+    for (const [start, dur, midi, vol] of spec.melody || []) {
+      const noteDur = dur * beat;
+      this.fmBrass(midiToHz(midi), noteDur, vol * 0.98, start * beat, {
+        lead: true,
         attack: spec.brassAttack,
+        leadBright: spec.leadBright,
+        pan: 0.08,
+        vibrato: noteDur >= 0.45,
       });
-    };
-
-    for (const [start, dur, midi, vol] of spec.melody) {
-      scheduleTone(start, dur, midi, vol, true);
-    }
-    for (const [start, dur, midi, vol] of spec.harmony) {
-      scheduleTone(start, dur, midi, vol, false);
-    }
-    for (const [start, dur, notes, vol] of spec.chords) {
-      for (const midi of notes) scheduleTone(start, dur, midi, vol, false);
     }
 
-    for (const [start, dur, midi, vol] of spec.bass) {
-      const when = start * beat;
-      const toneDur = dur * beat;
-      toneEnd = Math.max(toneEnd, when + toneDur);
-      this.trackFanfareNode(this.timpaniBass(midiToHz(midi), when, toneDur, vol * 1.04));
+    for (const [start, dur, midi, vol] of spec.counter || []) {
+      this.fmBrass(midiToHz(midi), dur * beat, vol, start * beat, {
+        lead: false,
+        attack: Math.min(0.04, spec.brassAttack * 1.25),
+        bright: 1480,
+        pan: -0.30,
+      });
     }
 
-    for (const [start, vol] of spec.snare) {
-      const when = start * beat;
-      const dur = 0.085;
-      fxEnd = Math.max(fxEnd, when + dur);
-      this.snare(when, vol);
+    for (const [start, dur, midi, vol] of spec.harmony || []) {
+      this.fmBrass(midiToHz(midi), dur * beat, vol, start * beat, {
+        lead: false,
+        attack: Math.min(0.04, spec.brassAttack * 1.2),
+        bright: 1520,
+        pan: -0.22,
+      });
     }
 
-    for (const [start, midi, vol] of spec.timpani) {
-      const when = start * beat;
-      const dur = 0.55;
-      fxEnd = Math.max(fxEnd, when + dur);
-      this.timpani(midiToHz(midi), when, dur, vol);
+    for (const [start, dur, notes, vol] of spec.chords || []) {
+      const pans = notes.length >= 4
+        ? [-0.36, 0.34, -0.14, 0.22, 0.0]
+        : notes.length === 3
+          ? [-0.32, 0.30, 0.02]
+          : notes.length === 2
+            ? [-0.22, 0.24]
+            : [0];
+      for (let i = 0; i < notes.length; i++) {
+        this.fmBrass(midiToHz(notes[i]), dur * beat, vol, start * beat, {
+          lead: false,
+          attack: Math.min(0.05, spec.brassAttack * 1.35),
+          bright: 1540,
+          pan: pans[i] ?? pans[pans.length - 1],
+        });
+      }
     }
 
-    for (const [start, dur, vol] of spec.crash) {
-      const when = start * beat;
-      const fxDur = dur * beat;
-      fxEnd = Math.max(fxEnd, when + fxDur);
-      this.crashNoiseOnly(when, fxDur, vol);
+    for (const [start, dur, midi, vol] of spec.bass || []) {
+      this.tubaBass(midiToHz(midi), start * beat, dur * beat, vol);
     }
 
-    const totalSec = Math.max(toneEnd, fxEnd) + spec.reverbTailSec;
-    this.quietCrowdForFanfare(totalSec);
-    this.scheduleFanfareCleanup(bus, Math.ceil((totalSec + 0.20) * 1000));
-    return totalSec;
+    for (const [start, vol] of spec.snare || []) {
+      this.snare(start * beat, vol);
+    }
+
+    for (const [start, midi, vol] of spec.timpani || []) {
+      this.timpani(midiToHz(midi), start * beat, FANFARE_TIMPANI_DURATION, vol);
+    }
+
+    for (const [start, dur, vol] of spec.crash || []) {
+      this.crashNoiseOnly(start * beat, dur * beat, vol);
+    }
+
+    this.quietCrowdForFanfare(timing.totalSec);
+    this.scheduleFanfareCleanup(bus, Math.ceil((timing.totalSec + 0.20) * 1000));
+    return timing.totalSec;
   }
 
-  timpaniBass(freq, when = 0, dur = 0.2, vol = 0.12) {
+  tubaBass(freq, when = 0, dur = 0.2, vol = 0.12) {
     const ctx = this.ensure();
     if (!ctx) return;
     const out = this.fanfareBus || this.master;
-    const t = ctx.currentTime + when;
+    const t = ctx.currentTime + Math.max(0, when);
+    const safeFreq = Math.max(20, freq);
+    const safeDur = Math.max(0.08, dur);
+
+    const panner = this.createFanfarePanner(ctx, 0);
+    panner.connect(out);
 
     const filt = ctx.createBiquadFilter();
     filt.type = 'lowpass';
-    filt.frequency.setValueAtTime(780, t);
-    filt.frequency.exponentialRampToValueAtTime(220, t + dur);
-    filt.Q.value = 0.8;
-
+    const openTime = Math.min(safeDur * 0.45, 0.075);
+    const settleAt = Math.min(safeDur * 0.7, Math.max(openTime + 0.04, 0.26));
+    filt.frequency.setValueAtTime(360, t);
+    filt.frequency.exponentialRampToValueAtTime(820, t + openTime);
+    filt.frequency.exponentialRampToValueAtTime(440, t + settleAt);
+    filt.Q.value = 0.72;
     const g = ctx.createGain();
+    filt.connect(g).connect(panner);
+    this.trackFanfareNode(filt);
+    this.trackFanfareNode(g);
+
+    // Stable low-brass pitch: sine fundamental + triangle body + restrained saw warmth.
+    const addStableOsc = (type, weight) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(safeFreq, t);
+      const og = ctx.createGain();
+      og.gain.value = weight;
+      osc.connect(og).connect(filt);
+      osc.start(t);
+      osc.stop(t + safeDur + 0.06);
+      this.trackFanfareNode(osc);
+      this.trackFanfareNode(og);
+    };
+    addStableOsc('sine', 0.62);
+    addStableOsc('triangle', 0.38);
+    addStableOsc('sawtooth', 0.20);
+
+    const attack = Math.max(0.016, Math.min(0.042, safeDur * 0.28));
+    const peakLevel = Math.max(0.0001, vol * 1.06);
+    const sustainLevel = Math.max(0.0001, peakLevel * 0.86);
+    const attackEnd = t + attack;
+    const decayEnd = Math.min(t + safeDur * 0.55, attackEnd + 0.14);
+    const releaseStart = Math.max(decayEnd, t + safeDur * 0.86);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    filt.connect(g).connect(out);
-
-    const saw = ctx.createOscillator();
-    const sawGain = ctx.createGain();
-    saw.type = 'sawtooth';
-    saw.frequency.setValueAtTime(freq, t);
-    saw.frequency.exponentialRampToValueAtTime(Math.max(20, freq * 0.72), t + dur);
-    sawGain.gain.value = 0.36;
-    saw.connect(sawGain).connect(filt);
-
-    const triangle = ctx.createOscillator();
-    const triangleGain = ctx.createGain();
-    triangle.type = 'triangle';
-    triangle.frequency.setValueAtTime(freq, t);
-    triangle.frequency.exponentialRampToValueAtTime(Math.max(20, freq * 0.72), t + dur);
-    triangleGain.gain.value = 0.64;
-    triangle.connect(triangleGain).connect(filt);
-
-    saw.start(t);
-    triangle.start(t);
-    saw.stop(t + dur + 0.03);
-    triangle.stop(t + dur + 0.03);
-    this.trackFanfareNode(saw);
-    this.trackFanfareNode(triangle);
+    g.gain.exponentialRampToValueAtTime(peakLevel, attackEnd);
+    if (decayEnd > attackEnd + 0.005) g.gain.exponentialRampToValueAtTime(sustainLevel, decayEnd);
+    if (releaseStart > decayEnd + 0.004) g.gain.setValueAtTime(sustainLevel, releaseStart);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + safeDur);
   }
 
   crashNoiseOnly(when = 0, dur = 1.0, vol = 0.1) {
     const ctx = this.ensure();
     if (!ctx || !this.noiseBuffer) return;
     const out = this.fanfareBus || this.master;
-    const t = ctx.currentTime + when;
+    const t = ctx.currentTime + Math.max(0, when);
+    const safeDur = Math.max(0.18, dur);
+    const panner = this.createFanfarePanner(ctx, 0.08);
+    panner.connect(out);
 
-    const makeLayer = (filterType, freq, q, volume) => {
+    const addLayer = (filterType, freq, q, level, decayScale, attack) => {
+      const layerDur = safeDur * decayScale;
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const filt = ctx.createBiquadFilter();
@@ -637,17 +970,26 @@ class SoundEngine {
       filt.frequency.setValueAtTime(freq, t);
       filt.Q.value = q;
       const g = ctx.createGain();
+      const peak = Math.max(0.0001, level);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(volume, t + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      src.connect(filt).connect(g).connect(out);
-      src.start(t, Math.random() * 1.4, dur + 0.05);
-      src.stop(t + dur + 0.05);
+      g.gain.exponentialRampToValueAtTime(peak, t + attack);
+      g.gain.exponentialRampToValueAtTime(
+        Math.max(0.0001, peak * 0.42),
+        t + Math.min(layerDur * 0.35, 0.26),
+      );
+      g.gain.exponentialRampToValueAtTime(0.0001, t + layerDur);
+      src.connect(filt).connect(g).connect(panner);
+      src.start(t, Math.random() * 0.4, layerDur + 0.05);
+      src.stop(t + layerDur + 0.05);
       this.trackFanfareNode(src);
+      this.trackFanfareNode(filt);
+      this.trackFanfareNode(g);
     };
 
-    makeLayer('highpass', 6500, 0.7, vol);
-    makeLayer('bandpass', 3400, 0.75, vol * 0.55);
+    addLayer('highpass', 5600, 0.7, vol, 1, 0.004);
+    addLayer('bandpass', 3500, 0.68, vol * 0.58, 0.88, 0.003);
+    addLayer('bandpass', 1500, 0.55, vol * 0.28, 0.62, 0.004);
+    addLayer('bandpass', 8800, 0.6, vol * 0.22, 0.8, 0.002);
   }
 
   /** Spec-driven Kanto / classic score G1 fanfare. */
@@ -667,13 +1009,21 @@ class SoundEngine {
 
   /** Standard race-day post fanfare for non-G1 races. */
   standardPostFanfare() {
+    const totalSec = 2.92;
     const ctx = this.ensure();
-    if (!ctx) return;
+    if (!ctx) return totalSec;
     this.stopFanfare();
-    const bus = ctx.createGain();
-    bus.gain.value = 1;
-    bus.connect(this.master);
-    this.fanfareBus = bus;
+    const bus = this.buildFanfareOutput(ctx, {
+      reverbWet: 0.16,
+      wetHp: 210,
+      wetLp: 6200,
+      threshold: -16,
+      knee: 16,
+      ratio: 3.2,
+      compAttack: 0.004,
+      compRelease: 0.18,
+      makeup: 1.22,
+    });
 
     // Three rising triadic calls (Bb - Eb - F) resolving into a broad Bb major chord.
     const lead = [
@@ -686,42 +1036,69 @@ class SoundEngine {
       [932.33, 2.14, 0.78, 0.095],
     ];
     for (const [freq, when, dur, vol] of lead) {
-      this.brass(freq, dur, vol, when, { bright: 2500 });
+      this.fmBrass(freq, dur, vol, when, {
+        lead: true,
+        attack: 0.014,
+        leadBright: 1.02,
+        pan: 0.08,
+        vibrato: dur >= 0.45,
+      });
     }
 
     const harmony = [
       // Bb
-      [233.08, 0.40, 0.31, 0.06], [349.23, 0.40, 0.31, 0.045],
+      [233.08, 0.40, 0.31, 0.065], [349.23, 0.40, 0.31, 0.05],
       // Eb
-      [311.13, 1.12, 0.31, 0.06], [466.16, 1.12, 0.31, 0.042],
+      [311.13, 1.12, 0.31, 0.06], [466.16, 1.12, 0.31, 0.045],
       // F
       [349.23, 1.84, 0.29, 0.06], [440.00, 1.84, 0.29, 0.045],
-      // Final Bb major spread
-      [116.54, 2.14, 0.80, 0.075], [174.61, 2.14, 0.80, 0.06],
-      [233.08, 2.14, 0.80, 0.062], [293.66, 2.14, 0.80, 0.052],
-      [349.23, 2.14, 0.80, 0.048], [466.16, 2.14, 0.80, 0.04],
     ];
-    for (const [freq, when, dur, vol] of harmony) {
-      this.brass(freq, dur, vol, when, { bright: 1350 });
+    for (let i = 0; i < harmony.length; i++) {
+      const [freq, when, dur, vol] = harmony[i];
+      this.fmBrass(freq, dur, vol, when, {
+        lead: false,
+        attack: 0.018,
+        bright: 1420,
+        pan: i % 2 === 0 ? -0.30 : -0.18,
+      });
     }
 
-    this.timpani(116.54, 0.40, 0.42, 0.15);
-    this.timpani(77.78, 1.12, 0.42, 0.15);
-    this.timpani(87.31, 1.84, 0.34, 0.14);
-    this.timpani(116.54, 2.14, 0.88, 0.19);
+    const finalChord = [
+      [174.61, 2.14, 0.80, 0.062], [233.08, 2.14, 0.80, 0.066],
+      [293.66, 2.14, 0.80, 0.055], [349.23, 2.14, 0.80, 0.052],
+      [466.16, 2.14, 0.80, 0.045],
+    ];
+    const finalPans = [-0.34, -0.18, 0.02, 0.24, 0.38];
+    for (let i = 0; i < finalChord.length; i++) {
+      const [freq, when, dur, vol] = finalChord[i];
+      this.fmBrass(freq, dur, vol, when, {
+        lead: false,
+        attack: 0.022,
+        bright: 1500,
+        pan: finalPans[i % finalPans.length],
+      });
+    }
 
-    setTimeout(() => {
-      if (this.fanfareBus !== bus) return;
-      try { bus.disconnect(); } catch {}
-      this.fanfareBus = null;
-    }, 3600);
+    const bass = [
+      [116.54, 0.40, 0.31, 0.115], [155.56, 1.12, 0.31, 0.115],
+      [174.61, 1.84, 0.29, 0.115], [116.54, 2.14, 0.80, 0.145],
+    ];
+    for (const [freq, when, dur, vol] of bass) {
+      this.tubaBass(freq, when, dur, vol);
+    }
+
+    this.timpani(116.54, 0.40, 0.42, 0.15, { pan: 0.20 });
+    this.timpani(77.78, 1.12, 0.42, 0.15, { pan: 0.22 });
+    this.timpani(87.31, 1.84, 0.34, 0.14, { pan: 0.24 });
+    this.timpani(116.54, 2.14, 0.88, 0.19, { pan: 0.20 });
+
+    this.quietCrowdForFanfare(totalSec);
+    this.scheduleFanfareCleanup(bus, 3350);
+    return totalSec;
   }
 
   postFanfare(isG1 = true, fanfareType = null) {
-    if (!isG1) {
-      this.standardPostFanfare();
-      return 2.92;
-    }
+    if (!isG1) return this.standardPostFanfare();
     if (fanfareType === 'kansai') return this.g1KansaiFanfare();
     if (fanfareType === 'overseas') return this.g1OverseasFanfare();
     return this.g1Fanfare();
