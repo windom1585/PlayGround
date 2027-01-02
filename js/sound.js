@@ -72,6 +72,7 @@ class SoundEngine {
     this.crowdLevel = 0;
     this.fanfareBus = null;
     this.fanfareNodes = null;
+    this.fanfarePanners = null;
     this.fanfareCleanupTimer = null;
     this.fanfareIR = null;
   }
@@ -265,70 +266,63 @@ class SoundEngine {
   timpani(freq, when = 0, dur = 0.55, vol = 0.16, opts = {}) {
     const ctx = this.ensure();
     if (!ctx) return;
-    const out = this.fanfareBus || this.master;
     const t = ctx.currentTime + Math.max(0, when);
     const safeDur = Math.max(0.18, dur);
-    const panner = this.createFanfarePanner(ctx, opts.pan ?? 0.22);
-    panner.connect(out);
+    const panner = this.getFanfarePanner(ctx, 'timpani', opts.pan ?? 0.20);
+    const localNodes = [];
+    const sources = [];
 
-    const bodyFilter = ctx.createBiquadFilter();
-    bodyFilter.type = 'lowpass';
-    bodyFilter.frequency.setValueAtTime(Math.min(1200, Math.max(380, freq * 5)), t);
-    bodyFilter.Q.value = 0.72;
+    // Layer 1: single triangle kettle body with a subtle downward settle.
+    const body = ctx.createOscillator();
+    body.type = 'triangle';
+    const baseFreq = Math.max(24, freq);
+    body.frequency.setValueAtTime(baseFreq, t);
+    body.frequency.exponentialRampToValueAtTime(
+      Math.max(20, baseFreq * 0.94),
+      t + Math.min(safeDur * 0.42, Math.max(0.05, safeDur * 0.32)),
+    );
     const bodyGain = ctx.createGain();
-    bodyFilter.connect(bodyGain).connect(panner);
-    this.trackFanfareNode(bodyFilter);
-    this.trackFanfareNode(bodyGain);
-
-    const addBodyOsc = (type, ratio, weight, settleRatio = 0.94, stopAfter = safeDur) => {
-      const osc = ctx.createOscillator();
-      osc.type = type;
-      const baseFreq = Math.max(24, freq * ratio);
-      osc.frequency.setValueAtTime(baseFreq, t);
-      osc.frequency.exponentialRampToValueAtTime(
-        Math.max(20, baseFreq * settleRatio),
-        t + Math.min(stopAfter * 0.42, Math.max(0.05, safeDur * 0.32)),
-      );
-      const og = ctx.createGain();
-      og.gain.value = weight;
-      osc.connect(og).connect(bodyFilter);
-      osc.start(t);
-      osc.stop(t + stopAfter + 0.05);
-      this.trackFanfareNode(osc);
-      this.trackFanfareNode(og);
-    };
-    addBodyOsc('triangle', 1, 0.72);
-    addBodyOsc('sine', 1, 0.30);
-    addBodyOsc('sine', 1.504, 0.22, 0.955, Math.min(safeDur, 0.26));
-
     bodyGain.gain.setValueAtTime(0.0001, t);
-    bodyGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 1.08), t + 0.007);
+    bodyGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 1.04), t + 0.008);
     bodyGain.gain.exponentialRampToValueAtTime(
       Math.max(0.0001, vol * 0.36),
       t + Math.min(safeDur * 0.35, 0.18),
     );
     bodyGain.gain.exponentialRampToValueAtTime(0.0001, t + safeDur);
+    body.connect(bodyGain).connect(panner);
+    body.start(t);
+    body.stop(t + safeDur + 0.05);
+    this.trackFanfareNode(body);
+    this.trackFanfareNode(bodyGain);
+    sources.push(body);
+    localNodes.push(body, bodyGain);
 
-    if (!this.noiseBuffer) return;
-    try {
-      const src = ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
-      const filt = ctx.createBiquadFilter();
-      filt.type = 'lowpass';
-      filt.frequency.setValueAtTime(215, t);
-      filt.frequency.exponentialRampToValueAtTime(70, t + 0.1);
-      filt.Q.value = 0.8;
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.0001, t);
-      ng.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 0.42), t + 0.005);
-      ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
-      src.connect(filt).connect(ng).connect(panner);
-      src.start(t, Math.random() * 0.5, 0.17);
-      src.stop(t + 0.17);
-      this.trackFanfareNode(src);
-      this.trackFanfareNode(filt);
-      this.trackFanfareNode(ng);
-    } catch {}
+    // Layer 2: low-passed mallet attack noise.
+    if (this.noiseBuffer) {
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(215, t);
+        filt.frequency.exponentialRampToValueAtTime(70, t + 0.1);
+        filt.Q.value = 0.8;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.0001, t);
+        ng.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 0.42), t + 0.005);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+        src.connect(filt).connect(ng).connect(panner);
+        src.start(t, Math.random() * 0.5, 0.17);
+        src.stop(t + 0.17);
+        this.trackFanfareNode(src);
+        this.trackFanfareNode(filt);
+        this.trackFanfareNode(ng);
+        sources.push(src);
+        localNodes.push(src, filt, ng);
+      } catch {}
+    }
+
+    this.registerVoiceCleanup(sources, localNodes);
   }
 
   createFanfarePanner(ctx, pan = 0) {
@@ -348,13 +342,68 @@ class SoundEngine {
     return fallback;
   }
 
+  getFanfarePanner(ctx, key = 'center', pan = 0) {
+    const panners = this.fanfarePanners;
+    if (panners) {
+      if (panners[key]) return panners[key];
+      if (panners.center) return panners.center;
+    }
+    const fallback = this.createFanfarePanner(ctx, pan);
+    fallback.connect(this.fanfareBus || this.master);
+    return fallback;
+  }
+
+  registerVoiceCleanup(sources = [], nodes = []) {
+    const localNodes = [];
+    for (const node of nodes) {
+      if (node && !localNodes.includes(node)) localNodes.push(node);
+    }
+    const pending = new Set(sources.filter((src) => src && typeof src.stop === 'function'));
+    if (!pending.size) return;
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      for (const node of localNodes) {
+        try { node.disconnect(); } catch {}
+        if (this.fanfareNodes) {
+          const idx = this.fanfareNodes.indexOf(node);
+          if (idx >= 0) this.fanfareNodes.splice(idx, 1);
+        }
+      }
+    };
+    const handleEnded = (src) => {
+      pending.delete(src);
+      if (pending.size === 0) cleanup();
+    };
+    for (const src of pending) {
+      try { src.onended = () => handleEnded(src); } catch {}
+    }
+  }
+
   buildFanfareOutput(ctx, opts = {}) {
     const wetAmount = Math.max(0, Math.min(0.7, opts.reverbWet ?? 0.32));
     const bus = ctx.createGain();
     bus.gain.value = 1;
     this.fanfareBus = bus;
     this.fanfareNodes = [];
+    this.fanfarePanners = {};
     this.trackFanfareNode(bus);
+
+    const addSharedPanner = (key, pan) => {
+      const panner = this.createFanfarePanner(ctx, pan);
+      panner.connect(bus);
+      this.fanfarePanners[key] = panner;
+      return panner;
+    };
+    // Only six shared panners per fanfare instead of one per note.
+    addSharedPanner('lead', 0.06);
+    addSharedPanner('chordLeft', -0.28);
+    addSharedPanner('chordRight', 0.26);
+    addSharedPanner('snare', -0.16);
+    addSharedPanner('timpani', 0.20);
+    addSharedPanner('center', 0);
 
     const dry = ctx.createGain();
     dry.gain.value = Math.max(0.55, 1 - wetAmount * 0.55);
@@ -395,7 +444,7 @@ class SoundEngine {
     }
 
     const makeup = ctx.createGain();
-    makeup.gain.value = opts.makeup ?? 1.3;
+    makeup.gain.value = opts.makeup ?? 1.04;
 
     for (const node of [dry, convolver, wetHp, wetLp, wet, mix, comp, makeup]) {
       this.trackFanfareNode(node);
@@ -426,6 +475,7 @@ class SoundEngine {
       this.fanfareCleanupTimer = null;
       if (this.fanfareBus !== bus) return;
       this.fanfareBus = null;
+      this.fanfarePanners = null;
       const nodes = this.fanfareNodes;
       this.fanfareNodes = null;
       try { bus.disconnect(); } catch {}
@@ -439,6 +489,7 @@ class SoundEngine {
     const bus = this.fanfareBus;
     this.fanfareNodes = null;
     this.fanfareBus = null;
+    this.fanfarePanners = null;
     if (this.fanfareCleanupTimer) clearTimeout(this.fanfareCleanupTimer);
     this.fanfareCleanupTimer = null;
 
@@ -473,7 +524,6 @@ class SoundEngine {
   fmBrass(freq, dur = 0.2, vol = 0.08, when = 0, opts = {}) {
     const ctx = this.ensure();
     if (!ctx) return;
-    const out = this.fanfareBus || this.master;
     const t = ctx.currentTime + Math.max(0, when);
     const safeFreq = Math.max(20, freq);
     const safeDur = Math.max(0.055, dur);
@@ -481,8 +531,15 @@ class SoundEngine {
     const attack = Math.max(0.006, Math.min(safeDur * 0.45, opts.attack ?? (lead ? 0.016 : 0.022)));
     const bright = Math.max(0.78, Math.min(1.25, opts.leadBright ?? 1));
 
-    const panner = this.createFanfarePanner(ctx, opts.pan ?? (lead ? 0.08 : -0.22));
-    panner.connect(out);
+    let panKey = opts.pannerKey;
+    if (!panKey) {
+      if (lead) panKey = 'lead';
+      else {
+        const pan = opts.pan ?? -0.22;
+        panKey = pan >= 0.18 ? 'chordRight' : pan <= -0.04 ? 'chordLeft' : 'center';
+      }
+    }
+    const panner = this.getFanfarePanner(ctx, panKey, opts.pan ?? (lead ? 0.06 : -0.22));
 
     const filt = ctx.createBiquadFilter();
     filt.type = 'lowpass';
@@ -514,41 +571,34 @@ class SoundEngine {
       filt.frequency.exponentialRampToValueAtTime(base * 0.84, t + settleAt);
       filt.Q.value = 0.82;
     }
-    this.trackFanfareNode(filt);
-
     const g = ctx.createGain();
     filt.connect(g).connect(panner);
+    this.trackFanfareNode(filt);
     this.trackFanfareNode(g);
 
     const oscs = [];
-    const addOsc = (type, detuneCents, weight) => {
+    const addOsc = (type, detuneCents) => {
       const osc = ctx.createOscillator();
       osc.type = type;
       osc.frequency.setValueAtTime(safeFreq, t);
       if (detuneCents) osc.detune.setValueAtTime(detuneCents, t);
-      const og = ctx.createGain();
-      og.gain.value = weight;
-      osc.connect(og).connect(filt);
+      osc.connect(filt);
       osc.start(t);
       osc.stop(t + safeDur + 0.07);
       this.trackFanfareNode(osc);
-      this.trackFanfareNode(og);
       oscs.push(osc);
     };
     if (lead) {
-      const detune = opts.detune ?? 7;
-      addOsc('sawtooth', -detune, 0.32);
-      addOsc('sawtooth', 0, 0.34);
-      addOsc('sawtooth', detune, 0.30);
-      addOsc('triangle', 0, 0.42);
+      const detune = Math.max(6, Math.min(7, opts.detune ?? 6.5));
+      addOsc('sawtooth', -detune);
+      addOsc('sawtooth', detune);
+      addOsc('triangle', 0);
     } else {
-      const detune = opts.detune ?? 5;
-      addOsc('sawtooth', -detune, 0.36);
-      addOsc('sawtooth', detune, 0.32);
-      addOsc('triangle', 0, 0.46);
+      addOsc('sawtooth', opts.detune ?? 0);
+      addOsc('triangle', 0);
     }
 
-    const peakLevel = Math.max(0.0001, vol * (lead ? 0.95 : 0.92));
+    const peakLevel = Math.max(0.0001, vol * (lead ? 0.44 : 0.50));
     const sustainLevel = Math.max(0.0001, peakLevel * 0.82);
     const attackEnd = t + attack;
     const decayEnd = Math.min(t + safeDur * 0.62, attackEnd + 0.12);
@@ -559,10 +609,12 @@ class SoundEngine {
     if (releaseStart > decayEnd + 0.004) g.gain.setValueAtTime(sustainLevel, releaseStart);
     g.gain.exponentialRampToValueAtTime(0.0001, t + safeDur);
 
+    let lfo = null;
+    let depth = null;
     const vibratoOn = opts.vibrato ?? (lead && safeDur >= 0.45);
     if (vibratoOn && safeDur >= 0.3) {
-      const lfo = ctx.createOscillator();
-      const depth = ctx.createGain();
+      lfo = ctx.createOscillator();
+      depth = ctx.createGain();
       lfo.type = 'sine';
       lfo.frequency.setValueAtTime(opts.vibratoRate ?? 5.15, t);
       const vibStart = t + safeDur * (lead ? 0.48 : 0.56);
@@ -580,17 +632,98 @@ class SoundEngine {
       this.trackFanfareNode(lfo);
       this.trackFanfareNode(depth);
     }
+
+    const localNodes = [filt, g, ...oscs];
+    const sources = [...oscs];
+    if (lfo) {
+      localNodes.push(depth, lfo);
+      sources.push(lfo);
+    }
+    this.registerVoiceCleanup(sources, localNodes);
+  }
+
+  fmBrassChord(when, dur, notes, vols, opts = {}) {
+    const ctx = this.ensure();
+    if (!ctx || !notes || !notes.length) return;
+    const t = ctx.currentTime + Math.max(0, when);
+    const safeDur = Math.max(0.055, dur);
+    const attack = Math.max(0.006, Math.min(safeDur * 0.45, opts.attack ?? 0.022));
+    const base = Math.max(1200, Math.min(1800, opts.bright ?? 1540));
+    const volumeList = Array.isArray(vols) ? vols : notes.map(() => vols);
+    const groups = { left: [], right: [] };
+    for (let i = 0; i < notes.length; i++) {
+      const side = i % 2 === 0 ? 'left' : 'right';
+      groups[side].push({
+        midi: notes[i],
+        vol: volumeList[i] ?? volumeList[volumeList.length - 1] ?? 0.05,
+      });
+    }
+
+    for (const side of ['left', 'right']) {
+      const group = groups[side];
+      if (!group.length) continue;
+      const panner = this.getFanfarePanner(
+        ctx,
+        side === 'left' ? 'chordLeft' : 'chordRight',
+        side === 'left' ? -0.28 : 0.26,
+      );
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      const openTime = Math.min(safeDur * 0.45, Math.max(0.03, Math.min(0.11, attack * 2 + 0.02)));
+      const settleAt = Math.min(
+        safeDur * 0.9,
+        Math.max(openTime + 0.012, Math.min(safeDur * 0.74, openTime + Math.max(0.08, safeDur * 0.35))),
+      );
+      filt.frequency.setValueAtTime(base * 0.62, t);
+      filt.frequency.exponentialRampToValueAtTime(base, t + openTime);
+      filt.frequency.exponentialRampToValueAtTime(base * 0.84, t + settleAt);
+      filt.Q.value = 0.82;
+
+      const g = ctx.createGain();
+      filt.connect(g).connect(panner);
+      this.trackFanfareNode(filt);
+      this.trackFanfareNode(g);
+
+      const oscs = [];
+      let volSum = 0;
+      for (const note of group) {
+        const hz = Math.max(20, 440 * Math.pow(2, (note.midi - 69) / 12));
+        volSum += note.vol;
+        for (const type of ['sawtooth', 'triangle']) {
+          const osc = ctx.createOscillator();
+          osc.type = type;
+          osc.frequency.setValueAtTime(hz, t);
+          osc.connect(filt);
+          osc.start(t);
+          osc.stop(t + safeDur + 0.07);
+          this.trackFanfareNode(osc);
+          oscs.push(osc);
+        }
+      }
+
+      const groupVol = volSum / group.length;
+      const peakLevel = Math.max(0.0001, groupVol * (opts.peakScale ?? 0.50));
+      const sustainLevel = Math.max(0.0001, peakLevel * 0.82);
+      const attackEnd = t + attack;
+      const decayEnd = Math.min(t + safeDur * 0.62, attackEnd + 0.12);
+      const releaseStart = Math.max(decayEnd, t + safeDur * 0.84);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peakLevel, attackEnd);
+      if (decayEnd > attackEnd + 0.005) g.gain.exponentialRampToValueAtTime(sustainLevel, decayEnd);
+      if (releaseStart > decayEnd + 0.004) g.gain.setValueAtTime(sustainLevel, releaseStart);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + safeDur);
+
+      this.registerVoiceCleanup(oscs, [filt, g, ...oscs]);
+    }
   }
 
   fanfareNoise(dur = 0.08, vol = 0.1, freq = 1800, when = 0, type = 'highpass', q = 0.7, attack = 0.002, pan = 0) {
     const ctx = this.ensure();
     if (!ctx || !this.noiseBuffer) return;
-    const out = this.fanfareBus || this.master;
     const t = ctx.currentTime + Math.max(0, when);
     const safeDur = Math.max(0.02, dur);
-    const safeAttack = Math.max(0.001, Math.min(safeDur * 0.4, attack));
-    const panner = this.createFanfarePanner(ctx, pan);
-    panner.connect(out);
+    const safeAttack = Math.max(0.002, Math.min(safeDur * 0.4, attack));
+    const panner = this.getFanfarePanner(ctx, 'center', pan);
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filt = ctx.createBiquadFilter();
@@ -607,24 +740,23 @@ class SoundEngine {
     this.trackFanfareNode(src);
     this.trackFanfareNode(filt);
     this.trackFanfareNode(g);
+    this.registerVoiceCleanup([src], [src, filt, g]);
   }
 
   snare(when = 0, vol = 0.08) {
     const ctx = this.ensure();
     if (!ctx || !this.noiseBuffer) return;
-    const out = this.fanfareBus || this.master;
     const t = ctx.currentTime + Math.max(0, when);
-    const panner = this.createFanfarePanner(ctx, -0.18);
-    panner.connect(out);
+    const panner = this.getFanfarePanner(ctx, 'snare', -0.16);
 
-    // Short marching-drum shell body: 185Hz -> 115Hz triangle.
+    // Two layers: short marching-drum shell body + one bandpass snappy noise layer.
     const body = ctx.createOscillator();
     body.type = 'triangle';
     body.frequency.setValueAtTime(185, t);
     body.frequency.exponentialRampToValueAtTime(115, t + 0.052);
     const bodyGain = ctx.createGain();
     bodyGain.gain.setValueAtTime(0.0001, t);
-    bodyGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 0.34), t + 0.0025);
+    bodyGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 0.34), t + 0.003);
     bodyGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
     body.connect(bodyGain).connect(panner);
     body.start(t);
@@ -632,26 +764,27 @@ class SoundEngine {
     this.trackFanfareNode(body);
     this.trackFanfareNode(bodyGain);
 
-    const addWire = (filterType, freq, q, level, layerDur, attack = 0.0012) => {
-      const src = ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
-      const filt = ctx.createBiquadFilter();
-      filt.type = filterType;
-      filt.frequency.setValueAtTime(freq, t);
-      filt.Q.value = q;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(Math.max(0.0001, level), t + attack);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + layerDur);
-      src.connect(filt).connect(g).connect(panner);
-      src.start(t, Math.random() * 0.5, layerDur + 0.05);
-      src.stop(t + layerDur + 0.05);
-      this.trackFanfareNode(src);
-      this.trackFanfareNode(filt);
-      this.trackFanfareNode(g);
-    };
-    addWire('bandpass', 1700, 0.72, vol * 0.74, 0.085, 0.0014);
-    addWire('highpass', 4300, 0.8, vol * 0.52, 0.058, 0.001);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(1750, t);
+    filt.Q.value = 0.72;
+    const wireGain = ctx.createGain();
+    wireGain.gain.setValueAtTime(0.0001, t);
+    wireGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 0.92), t + 0.002);
+    wireGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+    src.connect(filt).connect(wireGain).connect(panner);
+    src.start(t, Math.random() * 0.5, 0.11);
+    src.stop(t + 0.105);
+    this.trackFanfareNode(src);
+    this.trackFanfareNode(filt);
+    this.trackFanfareNode(wireGain);
+
+    this.registerVoiceCleanup(
+      [body, src],
+      [body, bodyGain, src, filt, wireGain],
+    );
   }
 
   cymbal(when = 0, dur = 1.35, vol = 0.1) {
@@ -662,7 +795,7 @@ class SoundEngine {
     const ctx = this.ctx;
     if (!ctx) return null;
     if (this.fanfareIR && this.fanfareIR.sampleRate === ctx.sampleRate) return this.fanfareIR;
-    const seconds = 2.05;
+    const seconds = 1.20;
     const sr = ctx.sampleRate;
     const len = Math.max(1, Math.floor(sr * seconds));
     const ir = ctx.createBuffer(2, len, sr);
@@ -710,21 +843,17 @@ class SoundEngine {
     const addCheerLayer = (opts) => {
       const layerDur = safeDur * (opts.decayScale ?? 1);
       const attack = Math.max(0.05, Math.min(layerDur * 0.35, opts.attack ?? 0.16));
-      const panner = this.createFanfarePanner(ctx, opts.pan ?? 0);
-      panner.connect(this.master);
-
+      const panner = this.getFanfarePanner(ctx, opts.pannerKey, opts.pan ?? 0);
       const src = ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       src.loop = true;
       const filt = ctx.createBiquadFilter();
-      filt.type = opts.type;
+      filt.type = 'bandpass';
       filt.frequency.setValueAtTime(Math.max(40, opts.freq), t);
-      if (opts.endFreq != null) {
-        filt.frequency.exponentialRampToValueAtTime(
-          Math.max(40, opts.endFreq),
-          t + layerDur,
-        );
-      }
+      filt.frequency.exponentialRampToValueAtTime(
+        Math.max(40, opts.endFreq ?? opts.freq),
+        t + layerDur,
+      );
       filt.Q.value = opts.q ?? 0.6;
 
       const g = ctx.createGain();
@@ -746,13 +875,18 @@ class SoundEngine {
       this.trackFanfareNode(src);
       this.trackFanfareNode(filt);
       this.trackFanfareNode(g);
+      this.registerVoiceCleanup([src], [src, filt, g]);
     };
 
-    // Layered stadium roar: low body, stereo mid swell, and bright crowd sparkle.
-    addCheerLayer({ type: 'bandpass', freq: 390, endFreq: 470, q: 0.48, level: 0.20, pan: -0.42, attack: 0.24, holdScale: 0.38 });
-    addCheerLayer({ type: 'bandpass', freq: 760, endFreq: 1220, q: 0.56, level: 0.17, pan: 0.40, attack: 0.18, decayScale: 0.94 });
-    addCheerLayer({ type: 'bandpass', freq: 1460, endFreq: 940, q: 0.72, level: 0.10, pan: 0.08, attack: 0.12, decayScale: 0.82 });
-    addCheerLayer({ type: 'highpass', freq: 3200, q: 0.68, level: 0.07, pan: -0.18, attack: 0.10, decayScale: 0.72 });
+    // Two smooth layers: low stadium swell + warm mid-high crowd roar (no harsh top band).
+    addCheerLayer({
+      freq: 390, endFreq: 470, q: 0.48, level: 0.22,
+      pannerKey: 'chordLeft', pan: -0.28, attack: 0.24, holdScale: 0.38,
+    });
+    addCheerLayer({
+      freq: 760, endFreq: 1120, q: 0.52, level: 0.16,
+      pannerKey: 'chordRight', pan: 0.26, attack: 0.20, decayScale: 0.94,
+    });
   }
 
   quietCrowdForFanfare(returnAt = null) {
@@ -760,11 +894,15 @@ class SoundEngine {
     try {
       const t = this.ctx.currentTime;
       const gain = this.crowd.g.gain;
-      // Let the roar swell for an instant, then pull it down across ~0.38s.
-      gain.cancelScheduledValues(t);
-      gain.setValueAtTime(0.0001, t);
-      gain.exponentialRampToValueAtTime(0.026, t + 0.04);
-      gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+      // Smoothly pull the live crowd down from its current level (no 0ms gain jump).
+      if (typeof gain.cancelAndHoldAtTime === 'function') {
+        gain.cancelAndHoldAtTime(t);
+      } else {
+        const current = Math.max(0.0001, Number.isFinite(gain.value) ? gain.value : 0.0001);
+        gain.cancelScheduledValues(t);
+        if (current > 0.0002) gain.setValueAtTime(current, t);
+      }
+      gain.setTargetAtTime(0.0001, t, 0.08);
 
       if (returnAt != null) {
         const level = this.crowdLevel > 0 ? this.crowdLevel : 0.18;
@@ -819,21 +957,10 @@ class SoundEngine {
     }
 
     for (const [start, dur, notes, vol] of spec.chords || []) {
-      const pans = notes.length >= 4
-        ? [-0.36, 0.34, -0.14, 0.22, 0.0]
-        : notes.length === 3
-          ? [-0.32, 0.30, 0.02]
-          : notes.length === 2
-            ? [-0.22, 0.24]
-            : [0];
-      for (let i = 0; i < notes.length; i++) {
-        this.fmBrass(midiToHz(notes[i]), dur * beat, vol, start * beat, {
-          lead: false,
-          attack: Math.min(0.05, spec.brassAttack * 1.35),
-          bright: 1540,
-          pan: pans[i] ?? pans[pans.length - 1],
-        });
-      }
+      this.fmBrassChord(start * beat, dur * beat, notes, vol, {
+        attack: Math.min(0.05, spec.brassAttack * 1.35),
+        bright: 1540,
+      });
     }
 
     for (const [start, dur, midi, vol] of spec.bass || []) {
@@ -862,13 +989,11 @@ class SoundEngine {
   tubaBass(freq, when = 0, dur = 0.2, vol = 0.12) {
     const ctx = this.ensure();
     if (!ctx) return;
-    const out = this.fanfareBus || this.master;
     const t = ctx.currentTime + Math.max(0, when);
     const safeFreq = Math.max(20, freq);
     const safeDur = Math.max(0.08, dur);
 
-    const panner = this.createFanfarePanner(ctx, 0);
-    panner.connect(out);
+    const panner = this.getFanfarePanner(ctx, 'center', 0);
 
     const filt = ctx.createBiquadFilter();
     filt.type = 'lowpass';
@@ -883,25 +1008,28 @@ class SoundEngine {
     this.trackFanfareNode(filt);
     this.trackFanfareNode(g);
 
-    // Stable low-brass pitch: sine fundamental + triangle body + restrained saw warmth.
-    const addStableOsc = (type, weight) => {
-      const osc = ctx.createOscillator();
-      osc.type = type;
-      osc.frequency.setValueAtTime(safeFreq, t);
-      const og = ctx.createGain();
-      og.gain.value = weight;
-      osc.connect(og).connect(filt);
-      osc.start(t);
-      osc.stop(t + safeDur + 0.06);
-      this.trackFanfareNode(osc);
-      this.trackFanfareNode(og);
-    };
-    addStableOsc('sine', 0.62);
-    addStableOsc('triangle', 0.38);
-    addStableOsc('sawtooth', 0.20);
+    // Stable low-brass pitch: triangle body + restrained sawtooth warmth.
+    const triangle = ctx.createOscillator();
+    triangle.type = 'triangle';
+    triangle.frequency.setValueAtTime(safeFreq, t);
+    triangle.connect(filt);
+    triangle.start(t);
+    triangle.stop(t + safeDur + 0.06);
+
+    const saw = ctx.createOscillator();
+    saw.type = 'sawtooth';
+    saw.frequency.setValueAtTime(safeFreq, t);
+    const sawGain = ctx.createGain();
+    sawGain.gain.value = 0.28;
+    saw.connect(sawGain).connect(filt);
+    saw.start(t);
+    saw.stop(t + safeDur + 0.06);
+    this.trackFanfareNode(triangle);
+    this.trackFanfareNode(saw);
+    this.trackFanfareNode(sawGain);
 
     const attack = Math.max(0.016, Math.min(0.042, safeDur * 0.28));
-    const peakLevel = Math.max(0.0001, vol * 1.06);
+    const peakLevel = Math.max(0.0001, vol * 0.94);
     const sustainLevel = Math.max(0.0001, peakLevel * 0.86);
     const attackEnd = t + attack;
     const decayEnd = Math.min(t + safeDur * 0.55, attackEnd + 0.14);
@@ -911,16 +1039,19 @@ class SoundEngine {
     if (decayEnd > attackEnd + 0.005) g.gain.exponentialRampToValueAtTime(sustainLevel, decayEnd);
     if (releaseStart > decayEnd + 0.004) g.gain.setValueAtTime(sustainLevel, releaseStart);
     g.gain.exponentialRampToValueAtTime(0.0001, t + safeDur);
+
+    this.registerVoiceCleanup(
+      [triangle, saw],
+      [triangle, saw, sawGain, filt, g],
+    );
   }
 
   crashNoiseOnly(when = 0, dur = 1.0, vol = 0.1) {
     const ctx = this.ensure();
     if (!ctx || !this.noiseBuffer) return;
-    const out = this.fanfareBus || this.master;
     const t = ctx.currentTime + Math.max(0, when);
     const safeDur = Math.max(0.18, dur);
-    const panner = this.createFanfarePanner(ctx, 0.08);
-    panner.connect(out);
+    const panner = this.getFanfarePanner(ctx, 'center', 0);
 
     const addLayer = (filterType, freq, q, level, decayScale, attack) => {
       const layerDur = safeDur * decayScale;
@@ -945,12 +1076,11 @@ class SoundEngine {
       this.trackFanfareNode(src);
       this.trackFanfareNode(filt);
       this.trackFanfareNode(g);
+      this.registerVoiceCleanup([src], [src, filt, g]);
     };
 
     addLayer('highpass', 5600, 0.7, vol, 1, 0.004);
-    addLayer('bandpass', 3500, 0.68, vol * 0.58, 0.88, 0.003);
-    addLayer('bandpass', 1500, 0.55, vol * 0.28, 0.62, 0.004);
-    addLayer('bandpass', 8800, 0.6, vol * 0.22, 0.8, 0.002);
+    addLayer('bandpass', 3500, 0.68, vol * 0.62, 0.88, 0.003);
   }
 
   /** Spec-driven Kanto / classic score G1 fanfare. */
@@ -983,7 +1113,7 @@ class SoundEngine {
       ratio: 3.2,
       compAttack: 0.004,
       compRelease: 0.18,
-      makeup: 1.22,
+      makeup: 1.04,
     });
 
     // Three rising triadic calls (Bb - Eb - F) resolving into a broad Bb major chord.
@@ -1014,13 +1144,20 @@ class SoundEngine {
       // F
       [349.23, 1.84, 0.29, 0.06], [440.00, 1.84, 0.29, 0.045],
     ];
-    for (let i = 0; i < harmony.length; i++) {
-      const [freq, when, dur, vol] = harmony[i];
-      this.fmBrass(freq, dur, vol, when, {
-        lead: false,
+    const groupedHarmony = new Map();
+    for (const [freq, when, dur, vol] of harmony) {
+      let group = groupedHarmony.get(when);
+      if (!group) {
+        group = { dur, freqs: [], vols: [] };
+        groupedHarmony.set(when, group);
+      }
+      group.freqs.push(freq);
+      group.vols.push(vol);
+    }
+    for (const [when, group] of groupedHarmony) {
+      this.fmBrassChord(when, group.dur, group.freqs, group.vols, {
         attack: 0.018,
         bright: 1420,
-        pan: i % 2 === 0 ? -0.30 : -0.18,
       });
     }
 
@@ -1029,16 +1166,13 @@ class SoundEngine {
       [293.66, 2.14, 0.80, 0.055], [349.23, 2.14, 0.80, 0.052],
       [466.16, 2.14, 0.80, 0.045],
     ];
-    const finalPans = [-0.34, -0.18, 0.02, 0.24, 0.38];
-    for (let i = 0; i < finalChord.length; i++) {
-      const [freq, when, dur, vol] = finalChord[i];
-      this.fmBrass(freq, dur, vol, when, {
-        lead: false,
-        attack: 0.022,
-        bright: 1500,
-        pan: finalPans[i % finalPans.length],
-      });
-    }
+    this.fmBrassChord(
+      2.14,
+      0.80,
+      finalChord.map((note) => note[0]),
+      finalChord.map((note) => note[3]),
+      { attack: 0.022, bright: 1500 },
+    );
 
     const bass = [
       [116.54, 0.40, 0.31, 0.115], [155.56, 1.12, 0.31, 0.115],
