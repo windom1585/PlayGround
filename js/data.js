@@ -101,28 +101,38 @@ export const GOAL_TEXT = ROUTE_INFO['芝'].goalText;
 export const GROWTH_TYPES = [
   {
     id: 'early', label: '早熟', short: '早', color: '#c98032', startMonth: 1,
-    desc: '2〜3歳でぐんぐん伸びるが、ピークアウトも早い。',
+    desc: '入厩時から高い能力を備え、2〜3歳で即戦力に。成長は早く、ピークアウトも早い。',
     peakStart: 2.85, peakEnd: 3.55, maintainEnd: 4.25,
+    initialBonus: 10, capBonus: -6,
+    growthBase: 1.03, growthRise: 0.15, peakBase: 1.19, peakAmp: 0.05, maintainRate: 0.98,
   },
   {
     id: 'normal', label: '普通', short: '普', color: '#2f7a63', startMonth: 3,
-    desc: '3〜5歳にかけて順調に成長し、長く活躍できる。',
+    desc: '入厩時は標準的な能力。3〜5歳にかけて順調に成長し、長く活躍できる。',
     peakStart: 3.85, peakEnd: 5.05, maintainEnd: 5.85,
+    initialBonus: 0, capBonus: 0,
+    growthBase: 1.06, growthRise: 0.17, peakBase: 1.25, peakAmp: 0.05, maintainRate: 1.02,
   },
   {
     id: 'late', label: '晩成', short: '晩', color: '#3c67ab', startMonth: 6,
-    desc: '成長はゆっくりだが、5〜6歳で大きなピークを迎える。',
+    desc: '入厩時は控えめだが、3歳秋から古馬にかけて伸び続け、5〜6歳で大きく開花する大器晩成型。',
     peakStart: 4.95, peakEnd: 6.05, maintainEnd: 6.65,
+    initialBonus: -6, capBonus: 6,
+    growthBase: 1.08, growthRise: 0.24, peakBase: 1.28, peakAmp: 0.06, maintainRate: 1.04,
   },
   {
     id: 'earlyLong', label: '早熟持続', short: '早持', color: '#b86420', startMonth: 1,
-    desc: '早くから成長し、ピークを長く保つ希少な成長型。',
+    desc: '入厩時から高く、早くから成長しながらピークを長く保つ希少な成長型。',
     peakStart: 2.85, peakEnd: 4.35, maintainEnd: 5.45,
+    initialBonus: 8, capBonus: -2,
+    growthBase: 1.04, growthRise: 0.16, peakBase: 1.22, peakAmp: 0.05, maintainRate: 1.03,
   },
   {
     id: 'lateLong', label: '晩成持続', short: '晩持', color: '#2d4f91', startMonth: 6,
-    desc: '晩成ながら7歳まで高い成長効率を維持する希少型。',
+    desc: '入厩時は最も控えめだが、晩成ながら7歳まで高い成長効率を維持し、最も高い到達点を狙える希少型。',
     peakStart: 5.05, peakEnd: 6.85, maintainEnd: 7.6,
+    initialBonus: -8, capBonus: 9,
+    growthBase: 1.08, growthRise: 0.26, peakBase: 1.28, peakAmp: 0.06, maintainRate: 1.05,
   },
 ];
 export const GROWTH_TYPE_LABELS = { growth: '成長', peak: 'ピーク', maintain: '維持', decline: 'ピークアウト' };
@@ -144,14 +154,19 @@ export function growthProfileAt(typeId, monthIndex) {
   const def = getGrowthType(typeId);
   const p = periodFromIndex(monthIndex);
   const t = p.age + (p.month - 1) / 12;
+  const growthBase = Number.isFinite(def.growthBase) ? def.growthBase : 1.06;
+  const growthRise = Number.isFinite(def.growthRise) ? def.growthRise : 0.17;
+  const peakBase = Number.isFinite(def.peakBase) ? def.peakBase : 1.25;
+  const peakAmp = Number.isFinite(def.peakAmp) ? def.peakAmp : 0.05;
+  const maintainRate = Number.isFinite(def.maintainRate) ? def.maintainRate : 1.02;
   let status = 'growth';
-  let rate = 1.08;
+  let rate = growthBase;
   if (t >= def.peakStart && t <= def.peakEnd) {
     status = 'peak';
-    rate = 1.25 + 0.05 * Math.max(0, 1 - Math.abs((t - (def.peakStart + def.peakEnd) / 2) / Math.max(0.01, (def.peakEnd - def.peakStart) / 2)));
+    rate = peakBase + peakAmp * Math.max(0, 1 - Math.abs((t - (def.peakStart + def.peakEnd) / 2) / Math.max(0.01, (def.peakEnd - def.peakStart) / 2)));
   } else if (t > def.peakEnd && t <= def.maintainEnd) {
     status = 'maintain';
-    rate = 1.02;
+    rate = maintainRate;
   } else if (t > def.maintainEnd) {
     status = 'decline';
     const span = Math.max(0.25, CAREER_MAX_AGE + (CAREER_MAX_MONTH - 1) / 12 - def.maintainEnd);
@@ -159,7 +174,7 @@ export function growthProfileAt(typeId, monthIndex) {
     rate = 0.74 - decay * 0.34;
   } else {
     const rise = Math.min(1, Math.max(0, (t - (CAREER_START_AGE + (CAREER_START_MONTH - 1) / 12)) / Math.max(0.05, def.peakStart - (CAREER_START_AGE + (CAREER_START_MONTH - 1) / 12))));
-    rate = 1.06 + 0.17 * rise;
+    rate = growthBase + growthRise * rise;
   }
   return {
     type: def,
@@ -332,12 +347,27 @@ export function statGrowthBrake(value) {
 }
 
 // Growth-type starting ability differences (early high / normal standard / late modest).
+// Each type also adjusts new-horse stat caps so early bloomers plateau earlier
+// while late bloomers keep growing into a higher career ceiling.
 export function startingStatsForGrowthType(stats, growthType) {
-  const bonus = { early: 4, earlyLong: 3, normal: 0, late: -3, lateLong: -4 }[growthType] ?? 0;
+  const def = GROWTH_TYPES.find((g) => g.id === growthType);
+  const bonus = def && Number.isFinite(def.initialBonus) ? def.initialBonus : 0;
   const out = {};
   for (const m of STAT_META) {
     const base = Number.isFinite(Number(stats?.[m.key])) ? Number(stats[m.key]) : 50;
     out[m.key] = Math.max(20, Math.min(127, Math.round(base + bonus)));
+  }
+  return out;
+}
+
+export function startingStatCapsForGrowthType(statCaps, startingStats, growthType) {
+  const def = GROWTH_TYPES.find((g) => g.id === growthType);
+  const bonus = def && Number.isFinite(def.capBonus) ? def.capBonus : 0;
+  const out = {};
+  for (const m of STAT_META) {
+    const base = Number.isFinite(Number(statCaps?.[m.key])) ? Number(statCaps[m.key]) : 127;
+    const start = Number.isFinite(Number(startingStats?.[m.key])) ? Number(startingStats[m.key]) : 20;
+    out[m.key] = Math.max(start + 4, Math.min(127, Math.round(base + bonus)));
   }
   return out;
 }
