@@ -90,11 +90,44 @@ export function randomSeed() {
   return (Math.random() * 0xFFFFFFFF) >>> 0;
 }
 
+// Distance boundaries match DISTANCE_APTITUDES in data.js:
+// sprint <=1400m, mile <=1800m, middle <=2400m, long >2400m.
 function statWeights(distance) {
-  if (distance <= 1600) return { speed: 0.32, stamina: 0.14, kick: 0.22, start: 0.18, grit: 0.14 };
-  if (distance <= 1800) return { speed: 0.28, stamina: 0.22, kick: 0.24, start: 0.14, grit: 0.12 };
-  if (distance <= 2000) return { speed: 0.25, stamina: 0.28, kick: 0.24, start: 0.11, grit: 0.12 };
-  return { speed: 0.22, stamina: 0.33, kick: 0.24, start: 0.09, grit: 0.12 };
+  if (distance <= 1400) return { speed: 0.34, stamina: 0.12, kick: 0.21, start: 0.20, grit: 0.13 };
+  if (distance <= 1800) return { speed: 0.29, stamina: 0.20, kick: 0.24, start: 0.15, grit: 0.12 };
+  if (distance <= 2400) return { speed: 0.25, stamina: 0.28, kick: 0.24, start: 0.11, grit: 0.12 };
+  return { speed: 0.20, stamina: 0.38, kick: 0.22, start: 0.08, grit: 0.12 };
+}
+
+const DRAIN_SCALE_ANCHORS = [
+  [1200, 0.84],
+  [1600, 0.94],
+  [2000, 1.04],
+  [2400, 1.13],
+  [3000, 1.25],
+  [3200, 1.29],
+];
+
+// Long-trip stamina reserve keeps standard-stamina rivals alive in 3000-3200m
+// races after the higher distance drain is applied, so fields do not all stall.
+export function longTripStaminaReserve(distance) {
+  const d = Number.isFinite(Number(distance)) ? Number(distance) : 1600;
+  return clamp((d - 2400) / 800, 0, 1) * 0.08;
+}
+
+// Piecewise-linear distance stamina load: gradual from 1200m through 3200m.
+export function drainScaleForDistance(distance) {
+  const d = Number.isFinite(Number(distance)) ? Number(distance) : 1600;
+  const first = DRAIN_SCALE_ANCHORS[0];
+  const last = DRAIN_SCALE_ANCHORS[DRAIN_SCALE_ANCHORS.length - 1];
+  if (d <= first[0]) return first[1];
+  if (d >= last[0]) return last[1];
+  for (let i = 0; i < DRAIN_SCALE_ANCHORS.length - 1; i++) {
+    const [d0, v0] = DRAIN_SCALE_ANCHORS[i];
+    const [d1, v1] = DRAIN_SCALE_ANCHORS[i + 1];
+    if (d <= d1) return v0 + ((d - d0) / (d1 - d0)) * (v1 - v0);
+  }
+  return last[1];
 }
 
 function baseSpeedFor(distance) {
@@ -248,7 +281,8 @@ export function buildRaceContext(race, horses) {
   const baseTime = distance / baseSpeed;
   // Longer trips demand more from the stamina budget, making stamina a live
   // factor rather than only a weight in the overall ability score.
-  const drainScale = 0.86 + clamp((distance - 1200) / 1200, 0, 1) * 0.24;
+  const drainScale = drainScaleForDistance(distance);
+  const longReserve = longTripStaminaReserve(distance);
   const duelRange = 3.7 / distance;
 
   const runners = horses.map((h, i) => {
@@ -284,8 +318,11 @@ export function buildRaceContext(race, horses) {
     const trackStyleMul = trackStyleMultiplier(race, h.style)
       * courseStyleMultiplier(race, h.style)
       * venueStyleMultiplier(race, h.style);
-    // Hidden and revealed distance aptitudes both lightly shape race performance.
-    const aptitudeTerm = (Number.isFinite(Number(h.aptitudeMod)) ? Number(h.aptitudeMod) : 0) * 0.45;
+    // Hidden and revealed distance aptitudes both shape race performance and stamina use.
+    const aptitudeTerm = Number.isFinite(Number(h.aptitudeMod)) ? Number(h.aptitudeMod) : 0;
+    const aptitudeStaminaMul = Number.isFinite(Number(h.aptitudeStaminaMul)) && Number(h.aptitudeStaminaMul) > 0
+      ? Number(h.aptitudeStaminaMul)
+      : 1;
     const surface = race?.surface === 'ダート' ? 'ダート' : '芝';
     const surfaceTrainerBonus = trainerMods?.surfaceRaceBonus?.[surface] || 0;
     const wetTrainerBonus = trackCondition !== '良' ? (trainerMods?.wetAbilityBonus || 0) : 0;
@@ -309,6 +346,7 @@ export function buildRaceContext(race, horses) {
       gearMods,
       trackStaminaMul,
       trackStyleMul,
+      aptitudeStaminaMul,
       abilityTerm: (raw[i] - meanRaw) * ABILITY_COEF + formBoost + aptitudeTerm
         + (jockeyMods?.abilityBonus || 0) + (gearMods?.abilityBonus || 0)
         + invitedAbilityBonus
@@ -317,7 +355,7 @@ export function buildRaceContext(race, horses) {
       startTerm: ((s.start - 70) / 100) * START_COEF + (jockeyMods?.startBonus || 0) + (gearMods?.startBonus || 0) + invitedStartBonus,
       gritTerm: ((s.grit - 80) / 100) * GRIT_COEF + (jockeyMods?.gritBonus || 0) + (gearMods?.gritBonus || 0),
       kickAmp,
-      staminaPool: 0.50 + clamp(s.stamina, 0, 120) / 100 * 0.62
+      staminaPool: 0.50 + clamp(s.stamina, 0, 120) / 100 * 0.62 + longReserve
         + (jockeyMods?.staminaBonus || 0) + (gearMods?.staminaBonus || 0),
       staminaStat: s.stamina,
       kickStat: s.kick,
@@ -570,7 +608,7 @@ function runRace(ctx, rng, { steps, maxSteps, recordPaths }) {
         if (gm) drainMul *= gm.drainMul;
         drain *= drainMul;
       }
-      drain *= r.trackStaminaMul;
+      drain *= r.trackStaminaMul * r.aptitudeStaminaMul;
       stamina[i] -= drain * dt;
       if (stamina[i] < -0.35 * r.staminaPool) stamina[i] = -0.35 * r.staminaPool;
       if (tau >= 0.58 && stamina[i] <= 0) lateExhausted[i] = 1;
@@ -953,7 +991,7 @@ export function buildCallEvents(sim, opts = {}) {
 const oddsCache = new Map();
 
 export function oddsCacheKey(race, horses) {
-  return race.id + '|' + resolveTrackCondition(race) + '|' + resolveCourseTags(race).join(',') + '|' + horses.map((h) => `${h.num}:${h.name}:${h.style}:${h.jockeyId || ''}:${h.trainerId || ''}:${h.raceStyle || ''}:${h.tempoInstruction || ''}:${h.stats.speed},${h.stats.stamina},${h.stats.kick},${h.stats.start},${h.stats.grit}:${(h.formBoost || 0).toFixed(4)}:${h.gearId || 'none'}:${h.gearFirstBlinker ? '1' : '0'}:${h.highTension ? 'H' : 'n'}`).join('|');
+  return race.id + '|' + resolveTrackCondition(race) + '|' + resolveCourseTags(race).join(',') + '|' + horses.map((h) => `${h.num}:${h.name}:${h.style}:${h.jockeyId || ''}:${h.trainerId || ''}:${h.raceStyle || ''}:${h.tempoInstruction || ''}:${h.stats.speed},${h.stats.stamina},${h.stats.kick},${h.stats.start},${h.stats.grit}:${(h.formBoost || 0).toFixed(4)}:${Number(h.aptitudeMod) || 0}:${Number(h.aptitudeStaminaMul) || 1}:${h.gearId || 'none'}:${h.gearFirstBlinker ? '1' : '0'}:${h.highTension ? 'H' : 'n'}`).join('|');
 }
 
 export function computeOdds(ctx, nSims = 1600) {

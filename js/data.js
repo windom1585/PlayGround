@@ -200,7 +200,11 @@ export const DISTANCE_APTITUDES = [
 ];
 export const DISTANCE_APTITUDE_ORDER = DISTANCE_APTITUDES.map((d) => d.id);
 export const APTITUDE_GRADES = ['◎', '○', '△', '×'];
-export const APTITUDE_PERFORMANCE = { '◎': 0.010, '○': 0.0045, '△': -0.003, '×': -0.008 };
+// Effective race ability offset applied directly to the runner's base speed term.
+export const APTITUDE_PERFORMANCE = { '◎': 0.0055, '○': 0.0022, '△': -0.0040, '×': -0.0105 };
+// Distance aptitude also shapes stamina consumption during the race.
+export const APTITUDE_STAMINA_MULTIPLIER = { '◎': 0.95, '○': 1.00, '△': 1.08, '×': 1.20 };
+const APTITUDE_SCORE_CALIBRATION = { sprint: 0.78, mile: 1.08, middle: 1.08, long: 0.86 };
 
 export function getDistanceCategory(distance) {
   const d = Number(distance) || 1600;
@@ -224,14 +228,19 @@ function aptitudeHash(text) {
 }
 
 /**
- * Deterministically derive 4 distance aptitudes from a horse's current stats.
+ * Deterministically derive 4 distance aptitudes from a horse's relative stat balance.
+ * Stats are centered on the horse's own average so uniform growth-type starting
+ * bonuses (early +10, late -6, etc.) cannot shift the aptitude profile.
  * Neighboring categories are lightly smoothed together and the best distance
  * always keeps at least one adjacent ○/△, avoiding an unnatural single ◎ with
  * three × aptitudes.
  */
 export function generateDistanceAptitude(stats, seed = 0) {
   const s = stats || {};
-  const get = (key) => (Number.isFinite(Number(s[key])) ? Number(s[key]) : 50);
+  const rawStat = (key) => (Number.isFinite(Number(s[key])) ? Number(s[key]) : 50);
+  const statKeys = ['speed', 'stamina', 'kick', 'start', 'grit'];
+  const mean = statKeys.reduce((sum, key) => sum + rawStat(key), 0) / statKeys.length;
+  const get = (key) => rawStat(key) - mean;
   const base = {
     sprint: get('speed') * 0.45 + get('start') * 0.38 + get('kick') * 0.17,
     mile: get('speed') * 0.40 + get('kick') * 0.26 + get('start') * 0.18 + get('stamina') * 0.16,
@@ -248,12 +257,13 @@ export function generateDistanceAptitude(stats, seed = 0) {
     raw[key] = base[key] + (rng() * 2 - 1) * 7.5;
   }
   // Blend a little of the adjacent categories so closely related distances
-  // do not swing to opposite extremes from a single roll.
+  // do not swing to opposite extremes from a single roll. Calibrate each
+  // category's score spread so sprint/long are not over-represented by variance.
   const scores = {};
   DISTANCE_APTITUDE_ORDER.forEach((key, index, order) => {
     const neighbors = [order[index - 1], order[index + 1]].filter(Boolean);
     const neighborAvg = neighbors.reduce((sum, k) => sum + raw[k], 0) / neighbors.length;
-    scores[key] = raw[key] * 0.82 + neighborAvg * 0.18;
+    scores[key] = (raw[key] * 0.82 + neighborAvg * 0.18) * (APTITUDE_SCORE_CALIBRATION[key] || 1);
   });
   const bestKey = DISTANCE_APTITUDE_ORDER.reduce((a, b) => (scores[b] > scores[a] ? b : a));
   const bestIndex = DISTANCE_APTITUDE_ORDER.indexOf(bestKey);

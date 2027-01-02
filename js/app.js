@@ -9,7 +9,7 @@ import {
   isEventOnlyRace,
   getRacesForPeriod, raceAgeLabel, periodFromIndex, periodIndexFromAgeMonth, periodLabel,
   getGrowthType, getGrowthStartMonth, growthProfileAt, isPreDebutPeriod,
-  DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, getDistanceCategory,
+  DISTANCE_APTITUDES, APTITUDE_PERFORMANCE, APTITUDE_STAMINA_MULTIPLIER, getDistanceCategory,
   isFillyOnlyRace, isGradedRace, isNewHorseRace, isRaceEligibleForSex,
   startingStatsForGrowthType, startingStatCapsForGrowthType,
   getRaceFirstPrize, getRacePrize,
@@ -17,12 +17,12 @@ import {
   SUMMER_SPRINT_SERIES, isSummerSprintRace, summerSprintPointsForPos,
   isJockeyInvitationalRace, INVITED_JOCKEYS,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix14';
+} from './data.js?v=marketfix15';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
   progressAt, buildCallEvents,
-} from './engine.js';
+} from './engine.js?v=marketfix15';
 import {
   breedFoal, getAvailableRaces, getUpcomingRace, computeAutoTraining,
   trainingParams, previewTrainingGain, applyTraining, grantRaceRewards,
@@ -32,10 +32,10 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix14';
+} from './career.js?v=marketfix15';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
-import { createRaceRenderer } from './render.js';
+import { createRaceRenderer } from './render.js?v=marketfix15';
 import {
   JOCKEYS, STYLE_CHOICES, TEMPO_INSTRUCTIONS, DEFAULT_JOCKEY_ID, DEFAULT_TEMPO_INSTRUCTION,
   getDefaultJockey, getJockeyById, hasJockeyId, getHorseJockeySetup, normalizeHorseJockeySetup,
@@ -1662,7 +1662,9 @@ function createState(naming) {
     autoLog: [],
     createdAt: Date.now(),
   };
-  normalizeDistanceAptitudeState(newState);
+  // Derive new-horse aptitudes from the pre-growth base stats so late bloomers
+  // are judged on relative balance, not their lowered starting totals.
+  normalizeDistanceAptitudeState(newState, foal.stats);
   return newState;
 }
 
@@ -1672,6 +1674,7 @@ function buildField(race) {
   const setup = getHorseJockeySetup(state.horse);
   const playerGear = getHorseGearState(state.horse);
   const monthIdx = stateMonthIndex(state);
+  const playerAptGrade = state.distanceAptitude?.[getDistanceCategory(race?.distance).id];
   const player = {
     num: 8,
     name: state.horse.name,
@@ -1692,7 +1695,8 @@ function buildField(race) {
     profile: playerProfileFor(race),
     isPlayer: true,
     formBoost: formBoostFrom(state.energy, state.condition),
-    aptitudeMod: APTITUDE_PERFORMANCE[state.distanceAptitude?.[getDistanceCategory(race?.distance).id]] || 0,
+    aptitudeMod: APTITUDE_PERFORMANCE[playerAptGrade] || 0,
+    aptitudeStaminaMul: APTITUDE_STAMINA_MULTIPLIER[playerAptGrade] || 1,
   };
   const isInvitational = isJockeyInvitationalRace(race);
   const invitedPool = isInvitational
