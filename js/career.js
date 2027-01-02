@@ -13,8 +13,8 @@ import {
   isNewHorseRace, isMaidenRace, isGradedRace,
   PRIZE_PLACE_SHARES, getRacePrize,
   BREEDING_SIRES, BREEDING_DAMS,
-} from './data.js?v=marketfix14';
-import { clamp, mulberry32, hashString, progressAt } from './engine.js';
+} from './data.js?v=marketfix15';
+import { clamp, mulberry32, hashString, progressAt } from './engine.js?v=marketfix15';
 import { trackStaminaMultiplier, courseStaminaMultiplier } from './track.js';
 import { getTrainerMods } from './trainers.js';
 
@@ -512,9 +512,12 @@ export function growthFor(state, monthIndex = stateMonthIndex(state)) {
 // ---------------------------------------------------------------------------
 // Distance aptitude state (safe migration for existing saves)
 // ---------------------------------------------------------------------------
-export function normalizeDistanceAptitudeState(state) {
+export function normalizeDistanceAptitudeState(state, aptitudeSourceStats = null) {
   if (!state || typeof state !== 'object') return null;
-  const generated = generateDistanceAptitude(state.stats || {}, state.seed ?? 0);
+  const sourceStats = aptitudeSourceStats && typeof aptitudeSourceStats === 'object'
+    ? aptitudeSourceStats
+    : (state.stats || {});
+  const generated = generateDistanceAptitude(sourceStats, state.seed ?? 0);
   const apt = state.distanceAptitude && typeof state.distanceAptitude === 'object'
     ? state.distanceAptitude
     : {};
