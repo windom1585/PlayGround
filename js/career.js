@@ -383,7 +383,7 @@ export function breedFoal(sire, dam, seed) {
     stats,
     statCaps,
     breedingEffects,
-    growthType: rollGrowthType(`${seed}:${sire.id}:${dam.id}:growth-type`),
+    growthType: rollFoalGrowthType(sire, dam, seed, diagnosis.interesting?.isInteresting === true),
     sex,
     style,
     styleFrom: styleFromSire ? '父ゆずり' : '母ゆずり',
@@ -513,6 +513,60 @@ export function resolveParentGrowthType(horse, role = 'sire') {
   }
   const id = horse?.id || horse?.nameEn || horse?.name || 'parent';
   return rollGrowthType(`parent:${role}:${id}`);
+}
+
+function growthTimingProfile(typeId) {
+  return {
+    period: typeId === 'early' || typeId === 'earlyLong'
+      ? 'early'
+      : typeId === 'late' || typeId === 'lateLong' ? 'late' : 'normal',
+    isLong: typeId === 'earlyLong' || typeId === 'lateLong',
+  };
+}
+
+/** Deterministically inherit a foal growth type from both parents with 35/35/30 timing and long-type promotion. */
+export function rollFoalGrowthType(sire, dam, seed, interestingBonus = false) {
+  const sireProfile = growthTimingProfile(resolveParentGrowthType(sire, 'sire'));
+  const damProfile = growthTimingProfile(resolveParentGrowthType(dam, 'dam'));
+  const rng = mulberry32(hashString(`${seed}:${sire?.id || ''}:${dam?.id || ''}:inherited-growth-type`));
+  const pick = rng();
+  const mixRoll = rng();
+  let period;
+  if (pick < 0.35) {
+    period = sireProfile.period;
+  } else if (pick < 0.70) {
+    period = damProfile.period;
+  } else {
+    const samePeriod = sireProfile.period === damProfile.period;
+    const rank = { early: 0, normal: 1, late: 2 };
+    if (samePeriod) {
+      if (sireProfile.period === 'early') {
+        period = mixRoll < 0.72 ? 'early' : 'normal';
+      } else if (sireProfile.period === 'late') {
+        period = mixRoll < 0.72 ? 'late' : 'normal';
+      } else if (mixRoll < 0.80) {
+        period = 'normal';
+      } else {
+        period = mixRoll < 0.90 ? 'early' : 'late';
+      }
+    } else {
+      const low = Math.min(rank[sireProfile.period], rank[damProfile.period]);
+      const high = Math.max(rank[sireProfile.period], rank[damProfile.period]);
+      if (low === 0 && high === 2) {
+        period = mixRoll < 0.70 ? 'normal' : mixRoll < 0.85 ? 'early' : 'late';
+      } else if (low === 0 && high === 1) {
+        period = mixRoll < 0.55 ? 'normal' : mixRoll < 0.90 ? 'early' : 'late';
+      } else {
+        period = mixRoll < 0.55 ? 'normal' : mixRoll < 0.90 ? 'late' : 'early';
+      }
+    }
+  }
+  if (period === 'normal') return 'normal';
+  const longParents = Number(sireProfile.isLong) + Number(damProfile.isLong);
+  const basePromotion = longParents === 2 ? 0.50 : longParents === 1 ? 0.30 : 0.12;
+  const promotionRate = Math.min(1, basePromotion + (interestingBonus ? 0.05 : 0));
+  if (rng() >= promotionRate) return period;
+  return period === 'early' ? 'earlyLong' : 'lateLong';
 }
 
 export function growthFor(state, monthIndex = stateMonthIndex(state)) {

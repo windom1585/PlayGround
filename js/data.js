@@ -418,6 +418,7 @@ export const BREEDING_SIRES = [
   {
     surface: '芝',
     id: 'deep-impact', name: 'ディープインパクト', nameEn: 'Deep Impact', born: 2002, coat: 1, style: '差し',
+    growthType: 'normal',
     note: '無敗の三冠馬。圧倒的な末脚で知られ、種牡馬としても数多くのGI馬を輩出した。',
     stats: { speed: 92, stamina: 90, kick: 96, start: 74, grit: 86 },
     line: 'サンデーサイレンス系', pedigree: { sire: 'サンデーサイレンス', damSire: 'ノーザンテースト', dam: 'ウインドインハーヘア' },
@@ -429,6 +430,7 @@ export const BREEDING_SIRES = [
   {
     surface: '芝',
     id: 'king-kamehameha', name: 'キングカメハメハ', nameEn: 'King Kamehameha', born: 2001, coat: 1, style: '先行',
+    growthType: 'normal',
     note: 'NHKマイルカップと東京優駿を制した変則二冠馬。スピードと先行力を兼備する。',
     stats: { speed: 90, stamina: 84, kick: 82, start: 88, grit: 84 },
     line: 'ミスタープロスペクター系', pedigree: { sire: 'キングマンボ', damSire: 'ラストタイクーン', dam: 'マンファス' },
@@ -440,6 +442,7 @@ export const BREEDING_SIRES = [
   {
     surface: '芝',
     id: 'orfevre', name: 'オルフェーヴル', nameEn: 'Orfevre', born: 2008, coat: 0, style: '差し',
+    growthType: 'lateLong',
     note: '皐月賞・東京優駿・菊花賞の三冠馬。有馬記念連覇とエトワール大賞2着2回の実績を持つ。',
     stats: { speed: 86, stamina: 92, kick: 93, start: 78, grit: 96 },
     line: 'サンデーサイレンス系', pedigree: { sire: 'ステイゴールド', damSire: 'メジロマックイーン', dam: 'オリエンタルアート' },
@@ -451,6 +454,7 @@ export const BREEDING_SIRES = [
   {
     surface: '芝',
     id: 'lord-kanaloa', name: 'ロードカナロア', nameEn: 'Lord Kanaloa', born: 2008, coat: 1, style: '先行',
+    growthType: 'late',
     note: 'スプリンターズステークス連覇、香港スプリント3連覇を達成した世界最速のスプリンター。',
     stats: { speed: 96, stamina: 68, kick: 90, start: 94, grit: 86 },
     line: 'ミスタープロスペクター系', pedigree: { sire: 'キングカメハメハ', damSire: 'ストームキャット', dam: 'レディブラッサム' },
@@ -462,6 +466,7 @@ export const BREEDING_SIRES = [
   {
     surface: '芝',
     id: 'contrail', name: 'コントレイル', nameEn: 'Contrail', born: 2017, coat: 2, style: '先行',
+    growthType: 'early',
     note: '無敗で三冠を達成。菊花賞後のジャパンカップや引退レースの有馬記念でも頂点に立った。',
     stats: { speed: 92, stamina: 92, kick: 90, start: 82, grit: 90 },
     line: 'サンデーサイレンス系', pedigree: { sire: 'ディープインパクト', damSire: 'アンブライドルズソング', dam: 'ロードクロサイト' },
@@ -473,6 +478,7 @@ export const BREEDING_SIRES = [
   {
     surface: '芝',
     id: 'equinox', name: 'イクイノックス', nameEn: 'Equinox', born: 2019, coat: 2, style: '先行',
+    growthType: 'normal',
     note: '天皇賞（秋）連覇、有馬記念、ドバイシーマクラシックを制した現代の名馬。',
     stats: { speed: 96, stamina: 94, kick: 94, start: 86, grit: 92 },
     line: 'サンデーサイレンス系', pedigree: { sire: 'キタサンブラック', damSire: 'キングヘイロー', dam: 'シャトーブランシュ' },
@@ -484,6 +490,7 @@ export const BREEDING_SIRES = [
   {
     surface: '芝',
     id: 'epiphaneia', name: 'エピファネイア', nameEn: 'Epiphaneia', born: 2010, coat: 1, style: '差し',
+    growthType: 'early',
     note: '菊花賞とジャパンカップを制した長距離型。産駒にもGI馬を多数送り出す。',
     stats: { speed: 86, stamina: 94, kick: 88, start: 76, grit: 90 },
     line: 'ロベルト系', pedigree: { sire: 'シンボリクリスエス', damSire: 'スペシャルウィーク', dam: 'シーザリオ' },
@@ -495,6 +502,7 @@ export const BREEDING_SIRES = [
   {
     surface: '芝',
     id: 'do-deuce', name: 'ドウデュース', nameEn: 'Do Deuce', born: 2019, coat: 1, style: '差し',
+    growthType: 'earlyLong',
     note: '朝日杯フューチュリティステークス、東京優駿、有馬記念、天皇賞（秋）を制した名馬。',
     stats: { speed: 90, stamina: 90, kick: 95, start: 78, grit: 92 },
     line: 'サンデーサイレンス系', pedigree: { sire: 'ハーツクライ', damSire: 'ヴィンディケーション', dam: 'ダストアンドダイヤモンズ' },
@@ -507,6 +515,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'kurofune', name: 'クロフネ', nameEn: 'Kurofune', born: 1998, coat: 3, style: '先行',
+    growthType: 'early',
     note: 'NHKマイルカップとジャパンカップダートを制したダートの名馬。種牡馬としても多くの砂の重賞馬を送り出した。',
     stats: { speed: 94, stamina: 86, kick: 86, start: 90, grit: 88 },
     line: 'dm', pedigree: { sire: 'フレンチデピュティ', damSire: 'フォーティナイナー', dam: 'ブルーアヴェニュー' },
@@ -518,6 +527,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'gold-allure', name: 'ゴールドアリュール', nameEn: 'Gold Allure', born: 1999, coat: 0, style: '先行',
+    growthType: 'late',
     note: '如月ステークスとジャパンカップダートを制したダート王者。産駒からも数々のダートGI馬が誕生した。',
     stats: { speed: 90, stamina: 90, kick: 84, start: 88, grit: 92 },
     line: 'ss', pedigree: { sire: 'サンデーサイレンス', damSire: 'フォーティナイナー', dam: 'グッバイハロー' },
@@ -529,6 +539,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'sinister-minister', name: 'シニスターミニスター', nameEn: 'Sinister Minister', born: 2003, coat: 0, style: '逃げ',
+    growthType: 'late',
     note: '米国のダート重賞を制し、日本では種牡馬としてダート路線に多くの重賞馬を輩出した快速種牡馬。',
     stats: { speed: 92, stamina: 82, kick: 78, start: 95, grit: 84 },
     line: 'brSeattle', pedigree: { sire: 'オールドトリック', damSire: 'フォーティナイナー', dam: 'エクストラオーダー' },
@@ -540,6 +551,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'henny-hughes', name: 'ヘニーヒューズ', nameEn: 'Henny Hughes', born: 2003, coat: 0, style: '先行',
+    growthType: 'early',
     note: '米国の快速スプリンター。種牡馬として日本でダートの短距離〜マイル路線を中心に活躍馬を送り出した。',
     stats: { speed: 95, stamina: 78, kick: 84, start: 93, grit: 85 },
     line: 'sc', pedigree: { sire: 'ヘネシー', damSire: 'ストームキャット', dam: 'メドウフライヤー' },
@@ -551,6 +563,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'vermilion', name: 'ヴァーミリアン', nameEn: 'Vermilion', born: 2002, coat: 1, style: '先行',
+    growthType: 'lateLong',
     note: '錦秋ダートクラシック、東都大賞典、京浜記念などダートGIを多数制覇。息の長い活躍を見せたダートの名馬。',
     stats: { speed: 88, stamina: 93, kick: 86, start: 84, grit: 94 },
     line: 'mrp', pedigree: { sire: 'エルコンドルパサー', damSire: 'サンデーサイレンス', dam: 'スカーレットブーケ' },
@@ -562,6 +575,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'espoir-city', name: 'エスポワールシチー', nameEn: 'Espoir City', born: 2005, coat: 0, style: '先行',
+    growthType: 'normal',
     note: 'ジャパンカップダートと如月ステークスを制した快速馬。2010年のアラビアンワールドカップでは3着に健闘した。',
     stats: { speed: 92, stamina: 88, kick: 80, start: 92, grit: 88 },
     line: 'ss', pedigree: { sire: 'ゴールドアリュール', damSire: 'サンデーサイレンス', dam: 'エミネントシチー' },
@@ -573,6 +587,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'curlin', name: 'カーリン', nameEn: 'Curlin', born: 2004, coat: 0, style: '先行',
+    growthType: 'normal',
     note: '2007年・2008年の米国年度代表馬。2008年のアラビアンワールドカップを制し、世界のダート路線を代表する存在となった。',
     stats: { speed: 94, stamina: 92, kick: 88, start: 88, grit: 94 },
     line: 'mrp', pedigree: { sire: 'スマートストライク', damSire: 'ストームキャット', dam: 'シャーリナウ' },
@@ -584,6 +599,7 @@ export const BREEDING_SIRES = [
   {
     surface: 'ダート',
     id: 'south-vigorous', name: 'サウスヴィグラス', nameEn: 'South Vigorous', born: 1996, coat: 1, style: '逃げ',
+    growthType: 'early',
     note: 'ダート短距離路線で活躍した快速馬。種牡馬としても多くのダートスプリントホースを輩出した。',
     stats: { speed: 94, stamina: 76, kick: 82, start: 96, grit: 82 },
     line: 'mrp', pedigree: { sire: 'ロングワン', damSire: 'ノーザンダンサー', dam: 'イグアス' },
@@ -598,6 +614,7 @@ export const BREEDING_DAMS = [
   {
     surface: '芝',
     id: 'gentildonna', name: 'ジェンティルドンナ', nameEn: 'Gentildonna', born: 2009, coat: 1, style: '先行',
+    growthType: 'earlyLong',
     note: '牝馬三冠を達成し、ジャパンカップ連覇と有馬記念制覇も果たした歴史的名牝。',
     stats: { speed: 90, stamina: 94, kick: 93, start: 80, grit: 96 },
     line: 'サンデーサイレンス系', pedigree: { sire: 'ディープインパクト', damSire: 'バートリニ', dam: 'ドナブリーニ' },
@@ -609,6 +626,7 @@ export const BREEDING_DAMS = [
   {
     surface: '芝',
     id: 'chrono-genesis', name: 'クロノジェネシス', nameEn: 'Chrono Genesis', born: 2016, coat: 3, style: '差し',
+    growthType: 'late',
     note: '秋華賞を制し、有馬記念と宝塚記念連覇を達成。大舞台に強い末脚の持ち主。',
     stats: { speed: 90, stamina: 94, kick: 94, start: 78, grit: 92 },
     line: 'ブラッシンググルーム系', pedigree: { sire: 'バゴ', damSire: 'クロフネ', dam: 'クロノロジスト' },
@@ -620,6 +638,7 @@ export const BREEDING_DAMS = [
   {
     surface: '芝',
     id: 'lys-gracieux', name: 'リスグラシュー', nameEn: 'Lys Gracieux', born: 2014, coat: 1, style: '差し',
+    growthType: 'late',
     note: '優駿牝馬を制し、宝塚記念・コックスプレート・有馬記念を制覇した万能型。',
     stats: { speed: 90, stamina: 92, kick: 92, start: 82, grit: 90 },
     line: 'サンデーサイレンス系', pedigree: { sire: 'ハーツクライ', damSire: 'アメリカンポスト', dam: 'リリサイド' },
@@ -631,6 +650,7 @@ export const BREEDING_DAMS = [
   {
     surface: '芝',
     id: 'buena-vista', name: 'ブエナビスタ', nameEn: 'Buena Vista', born: 2006, coat: 2, style: '差し',
+    growthType: 'normal',
     note: '牝馬三冠を達成し、天皇賞（秋）やジャパンカップも制した名牝。',
     stats: { speed: 90, stamina: 88, kick: 94, start: 80, grit: 90 },
     line: 'サンデーサイレンス系', pedigree: { sire: 'スペシャルウィーク', damSire: 'カーリアン', dam: 'ビワハイジ' },
@@ -642,6 +662,7 @@ export const BREEDING_DAMS = [
   {
     surface: '芝',
     id: 'almond-eye', name: 'アーモンドアイ', nameEn: 'Almond Eye', born: 2015, coat: 1, style: '差し',
+    growthType: 'earlyLong',
     note: '牝馬三冠とGI最多タイの9勝を達成。国内外で圧倒的な強さを見せた。',
     stats: { speed: 95, stamina: 88, kick: 96, start: 86, grit: 90 },
     line: 'ミスタープロスペクター系', pedigree: { sire: 'ロードカナロア', damSire: 'サンデーサイレンス', dam: 'フサイチパンドラ' },
@@ -653,6 +674,7 @@ export const BREEDING_DAMS = [
   {
     surface: '芝',
     id: 'sodashi', name: 'ソダシ', nameEn: 'Sodashi', born: 2018, coat: 5, style: '逃げ',
+    growthType: 'early',
     note: '白毛のアイドルホース。阪神ジュベナイルフィリーズと桜花賞を制した快速牝馬。',
     stats: { speed: 92, stamina: 82, kick: 86, start: 92, grit: 88 },
     line: 'デピュティミニスター系', pedigree: { sire: 'クロフネ', damSire: 'キングカメハメハ', dam: 'ブチコ' },
@@ -664,6 +686,7 @@ export const BREEDING_DAMS = [
   {
     surface: '芝',
     id: 'stars-on-earth', name: 'スターズオンアース', nameEn: 'Stars on Earth', born: 2019, coat: 1, style: '差し',
+    growthType: 'normal',
     note: '桜花賞と優駿牝馬を制した牝馬二冠馬。しぶとい末脚が武器。',
     stats: { speed: 88, stamina: 90, kick: 88, start: 80, grit: 90 },
     line: 'ミスタープロスペクター系', pedigree: { sire: 'ドゥラメンテ', damSire: 'スマートストライク', dam: 'サザンスターズ' },
@@ -675,6 +698,7 @@ export const BREEDING_DAMS = [
   {
     surface: '芝',
     id: 'harp-star', name: 'ハープスター', nameEn: 'Harp Star', born: 2011, coat: 2, style: '追込',
+    growthType: 'early',
     note: '桜花賞馬。札幌2歳ステークスでは圧巻の末脚を見せ、エトワール大賞にも挑戦した。',
     stats: { speed: 88, stamina: 86, kick: 96, start: 78, grit: 84 },
     line: 'サンデーサイレンス系', pedigree: { sire: 'ディープインパクト', damSire: 'ファルブラヴ', dam: 'ヒストリックスター' },
@@ -687,6 +711,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'marche-lorraine', name: 'マルシュロレーヌ', nameEn: 'Marche Lorraine', born: 2016, coat: 1, style: '差し',
+    growthType: 'late',
     note: '2021年のワールドダートディスタフを制し、日本の牝馬としてダートの世界制覇を果たした。',
     stats: { speed: 88, stamina: 92, kick: 90, start: 82, grit: 94 },
     line: 'ss', pedigree: { sire: 'オルフェーヴル', damSire: 'ストームキャット', dam: 'ヴィートマルシェ' },
@@ -698,6 +723,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'la-verita', name: 'ラヴェリータ', nameEn: 'La Verita', born: 2005, coat: 1, style: '先行',
+    growthType: 'normal',
     note: '錦秋ダートレディスクラシックやエンプレス杯を制したダート牝馬。パワフルな先行力で砂の重賞を席巻した。',
     stats: { speed: 88, stamina: 88, kick: 84, start: 88, grit: 90 },
     line: 'mrp', pedigree: { sire: 'フジキセキ', damSire: 'サンデーサイレンス', dam: 'トキオリアリティ' },
@@ -709,6 +735,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'medea', name: 'メーデイア', nameEn: 'Medea', born: 2008, coat: 1, style: '先行',
+    growthType: 'late',
     note: '錦秋ダートレディスクラシックとTCK女王盃を制したダート牝馬。粘り強い走りで知られる。',
     stats: { speed: 86, stamina: 90, kick: 84, start: 84, grit: 92 },
     line: 'dm', pedigree: { sire: 'ステイゴールド', damSire: 'サンデーサイレンス', dam: 'タムロウ' },
@@ -720,6 +747,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'gold-tiara', name: 'ゴールドティアラ', nameEn: 'Gold Tiara', born: 1996, coat: 0, style: '先行',
+    growthType: 'normal',
     note: '錦秋ダートスプリントを制した快速牝馬。ダート短距離路線で存在感を示した。',
     stats: { speed: 92, stamina: 78, kick: 84, start: 92, grit: 84 },
     line: 'mrp', pedigree: { sire: 'ブライアンズタイム', damSire: 'サンデーサイレンス', dam: 'ゴールドティアラ' },
@@ -731,6 +759,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'zenyatta', name: 'ゼニヤッタ', nameEn: 'Zenyatta', born: 2004, coat: 1, style: '追込',
+    growthType: 'lateLong',
     note: '2010年のワールドダートクラシックを制し、無敗の19連勝を達成した米国の伝説的牝馬。',
     stats: { speed: 92, stamina: 94, kick: 96, start: 78, grit: 96 },
     line: 'mrp', pedigree: { sire: 'ストリートクライ', damSire: 'ストームキャット', dam: 'ヴェルティゴア' },
@@ -742,6 +771,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'rachel-alexandra', name: 'レイチェルアレクサンドラ', nameEn: 'Rachel Alexandra', born: 2006, coat: 1, style: '先行',
+    growthType: 'early',
     note: '2009年の米国年度代表馬。チェサピークステークスなどで牡馬を破り、ダート牝馬の歴史に名を刻んだ。',
     stats: { speed: 94, stamina: 90, kick: 88, start: 90, grit: 94 },
     line: 'mrp', pedigree: { sire: 'メダグリアドーロ', damSire: 'ストームキャット', dam: 'ロッキンリビー' },
@@ -753,6 +783,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'royal-delta', name: 'ロイヤルデルタ', nameEn: 'Royal Delta', born: 2008, coat: 1, style: '先行',
+    growthType: 'normal',
     note: 'ワールドダートレディスクラシックを2度制覇した米国の名牝。ダート中距離で圧倒的な強さを見せた。',
     stats: { speed: 90, stamina: 92, kick: 88, start: 86, grit: 92 },
     line: 'mrp', pedigree: { sire: 'エンパイアメーカー', damSire: 'ストームキャット', dam: 'デルタプリンセス' },
@@ -764,6 +795,7 @@ export const BREEDING_DAMS = [
   {
     surface: 'ダート',
     id: 'beholder', name: 'ビホルダー', nameEn: 'Beholder', born: 2010, coat: 1, style: '先行',
+    growthType: 'earlyLong',
     note: 'ワールドダートディスタフを3度制覇。2015年にはパシフィッククラシックで牡馬相手に勝利した名牝。',
     stats: { speed: 93, stamina: 90, kick: 90, start: 90, grit: 95 },
     line: 'sc', pedigree: { sire: 'ヘニーヒューズ', damSire: 'ストームキャット', dam: 'レスビホルダ' },

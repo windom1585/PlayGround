@@ -17,12 +17,12 @@ import {
   SUMMER_SPRINT_SERIES, isSummerSprintRace, summerSprintPointsForPos,
   isJockeyInvitationalRace, INVITED_JOCKEYS,
   BREEDING_DAMS, BREEDING_LINES,
-} from './data.js?v=marketfix17';
+} from './data.js?v=marketfix18';
 import {
   buildRaceContext, simulateRaceDetailed, getOdds, formBoostFrom, randomSeed, hashString,
   formatTime, marginLabel, paceForecast, clamp, orderAtTau, gapAtTau,
   progressAt, buildCallEvents,
-} from './engine.js?v=marketfix17';
+} from './engine.js?v=marketfix18';
 import {
   breedFoal, getAvailableRaces, getUpcomingRace, computeAutoTraining,
   trainingParams, previewTrainingGain, applyTraining, grantRaceRewards,
@@ -32,10 +32,10 @@ import {
   PRE_DEBUT_POLICIES, getPreDebutPolicy, preDebutMonthsRemaining,
   canPreDebutAutoTrain, runPreDebutAutoTraining, normalizeDistanceAptitudeState,
   hasGradedWin, hasGIWin, breedingRegistrationEligibility, evaluateBreeding,
-} from './career.js?v=marketfix17';
+} from './career.js?v=marketfix18';
 import { silkSVG, shade } from './silk.js';
 import { sound } from './sound.js';
-import { createRaceRenderer } from './render.js?v=marketfix17';
+import { createRaceRenderer } from './render.js?v=marketfix18';
 import {
   JOCKEYS, STYLE_CHOICES, TEMPO_INSTRUCTIONS, DEFAULT_JOCKEY_ID, DEFAULT_TEMPO_INSTRUCTION,
   getDefaultJockey, getJockeyById, hasJockeyId, getHorseJockeySetup, normalizeHorseJockeySetup,
@@ -3707,6 +3707,7 @@ function registerBreedingStock() {
     coat: Number.isFinite(Number(horse.coat)) ? Number(horse.coat) : 0,
     born: state.startMonthIndex || 0,
     stats: { ...(state.stats || {}) },
+    growthType: state?.growthType,
     line: horse.line || '自家育成系',
     pedigree: horse.pedigree || null,
     pedigreeTree: normalizePedigreeTree(horse.pedigreeTree, horse),
