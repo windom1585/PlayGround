@@ -11,6 +11,7 @@ import {
   DISTANCE_APTITUDE_ORDER, APTITUDE_GRADES, getDistanceCategory, getDistanceCategoryById,
   generateDistanceAptitude, createRevealedAptitudeMap, isRaceEligibleForSex, statGrowthBrake,
   isNewHorseRace, isMaidenRace, isGradedRace, GROWTH_TYPES,
+  startingStatsForGrowthType, startingStatCapsForGrowthType,
   PRIZE_PLACE_SHARES, getRacePrize,
   BREEDING_SIRES, BREEDING_DAMS,
 } from './data.js?v=marketfix17';
@@ -379,11 +380,18 @@ export function breedFoal(sire, dam, seed) {
       127,
     );
   }
+  const growthType = rollFoalGrowthType(sire, dam, seed, diagnosis.interesting?.isInteresting === true);
+  // Keep the pre-growth base stats separate for distance aptitude generation,
+  // and expose growth-adjusted starting stats as foal.stats for preview/entry.
+  const baseStats = stats;
+  const startingStats = startingStatsForGrowthType(baseStats, growthType);
+  const startingCaps = startingStatCapsForGrowthType(statCaps, startingStats, growthType);
   return {
-    stats,
-    statCaps,
+    baseStats,
+    stats: startingStats,
+    statCaps: startingCaps,
     breedingEffects,
-    growthType: rollFoalGrowthType(sire, dam, seed, diagnosis.interesting?.isInteresting === true),
+    growthType,
     sex,
     style,
     styleFrom: styleFromSire ? '父ゆずり' : '母ゆずり',
@@ -391,7 +399,7 @@ export function breedFoal(sire, dam, seed) {
     coatFrom,
     potential,
     potentialGrade: potentialGrade(potential),
-    overall: Math.round(STAT_META.reduce((a, m) => a + stats[m.key], 0) / STAT_META.length),
+    overall: Math.round(STAT_META.reduce((a, m) => a + startingStats[m.key], 0) / STAT_META.length),
     line: rng() < 0.5 ? (sire.line || '') : (dam.line || ''),
     pedigree: {
       sire: sire.name || sire.nameEn || '',
